@@ -5,6 +5,7 @@ import {
     buildPlayerOfTheWeekNews,
     buildPostMatchNews,
     cleanHeadlineText,
+    dedupeNewsFeed,
     getRegionalMediaSource
 } from '../newsEngine';
 import { formatDate, isTransferWindowOpen } from '../../utils';
@@ -250,8 +251,15 @@ export async function generateWeeklyNewsAndOffers(
         });
     }
 
+    const existingHeadlines = new Set(
+        (gameState.newsFeed || []).map(n => cleanHeadlineText(n.headline).toLowerCase())
+    );
+    const filteredNews = dedupeNewsFeed(newsToAdd).filter(
+        n => !existingHeadlines.has(cleanHeadlineText(n.headline).toLowerCase())
+    );
+
     return {
-        newsToAdd,
+        newsToAdd: filteredNews,
         generatedOffers
     };
 }

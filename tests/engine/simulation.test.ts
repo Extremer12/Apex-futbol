@@ -259,3 +259,18 @@ test('Rankings & Squad Sorting: Resolves CONMEBOL and UEFA club rankings and sor
     assert.ok(invDefIndex < invCenIndex, 'Defensas must precede Centrocampistas in inverted sort');
     assert.ok(invCenIndex < invDelIndex, 'Centrocampistas must precede Delanteros in inverted sort');
 });
+
+test('Live Commentary omits unnatural "el/del" article before club names', () => {
+    const boca = TEAMS.find(t => t.id === 701)!;
+    const indep = TEAMS.find(t => t.id === 704)!;
+    const result = simulateMatch(boca, indep, undefined, undefined, true);
+    assert.ok(Array.isArray(result.events));
+    for (const line of result.events) {
+        assert.ok(!line.includes(`el ${boca.name}`), `Commentary should not contain "el ${boca.name}": ${line}`);
+        assert.ok(!line.includes(`El ${boca.name}`), `Commentary should not contain "El ${boca.name}": ${line}`);
+        assert.ok(!line.includes(`del ${boca.name}`), `Commentary should not contain "del ${boca.name}": ${line}`);
+        assert.ok(!line.includes(`el ${indep.name}`), `Commentary should not contain "el ${indep.name}": ${line}`);
+        assert.ok(!line.includes(`El ${indep.name}`), `Commentary should not contain "El ${indep.name}": ${line}`);
+        assert.ok(!line.includes(`del ${indep.name}`), `Commentary should not contain "del ${indep.name}": ${line}`);
+    }
+});

@@ -33,6 +33,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate, 
         { screen: Screen.Settings, icon: SettingsIcon, label: 'Ajustes' },
     ];
 
+    const isSecondaryActive = secondaryItems.some(item => item.screen === activeScreen);
+
     const handleNavigate = (screen: Screen) => {
         onNavigate(screen);
         setIsMenuOpen(false);
@@ -153,8 +155,20 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate, 
                     <motion.button
                         whileTap={{ scale: 0.9 }}
                         onClick={() => setIsMenuOpen(!isMenuOpen)}
-                        className="relative flex flex-col items-center justify-center flex-1 py-3 cursor-pointer"
+                        className="relative flex flex-col items-center justify-center flex-1 py-2.5 cursor-pointer"
                     >
+                        {!isMenuOpen && isSecondaryActive && (
+                            <motion.div
+                                layoutId="activeTab"
+                                transition={{ type: 'spring', damping: 26, stiffness: 320 }}
+                                className="absolute inset-x-1.5 inset-y-1.5 rounded-2xl"
+                                style={{
+                                    background: 'linear-gradient(180deg, rgba(45,212,255,0.18), rgba(61,123,255,0.06))',
+                                    border: '1px solid rgba(45,212,255,0.35)',
+                                    boxShadow: '0 0 18px -4px rgba(45,212,255,0.45), inset 0 1px 0 rgba(255,255,255,0.08)'
+                                }}
+                            />
+                        )}
                         {isMenuOpen && (
                             <div className="absolute top-0 h-[2px] w-8 rounded-b-full shadow-[0_0_10px_rgba(200,168,78,0.5)]"
                                  style={{ background: 'var(--apex-gold)' }} />
@@ -164,7 +178,22 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate, 
                                 animate={{ rotate: isMenuOpen ? 90 : 0 }}
                                 transition={{ type: 'spring', damping: 20 }}
                             >
-                                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: isMenuOpen ? 'var(--apex-gold)' : 'var(--apex-text-muted)' }}>
+                                <svg
+                                    className="h-6 w-6 transition-colors"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                    style={{
+                                        color: isMenuOpen
+                                            ? 'var(--apex-gold)'
+                                            : isSecondaryActive
+                                                ? 'var(--apex-brand)'
+                                                : 'var(--apex-text-muted)',
+                                        filter: !isMenuOpen && isSecondaryActive
+                                            ? 'drop-shadow(0 0 6px rgba(45,212,255,0.6))'
+                                            : 'none'
+                                    }}
+                                >
                                     {isMenuOpen ? (
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                                     ) : (
@@ -176,8 +205,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeScreen, onNavigate, 
                                 <div className="absolute inset-0 bg-yellow-500 blur-md opacity-20" />
                             )}
                         </div>
-                        <span className="text-[9px] font-bold uppercase tracking-wider"
-                              style={{ color: isMenuOpen ? 'var(--apex-gold)' : 'var(--apex-text-muted)' }}>
+                        <span
+                            className={`relative text-[9px] uppercase tracking-wider ${!isMenuOpen && isSecondaryActive ? 'font-extrabold' : 'font-bold'}`}
+                            style={{
+                                color: isMenuOpen
+                                    ? 'var(--apex-gold)'
+                                    : isSecondaryActive
+                                        ? '#FFFFFF'
+                                        : 'var(--apex-text-muted)'
+                            }}
+                        >
                             Más
                         </span>
                     </motion.button>

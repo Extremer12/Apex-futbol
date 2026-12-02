@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { NewsCategory, NewsItem, Player, Team } from '../../../types';
-import { NormalizedNewsItem, normalizeNewsItem } from '../../../services/newsEngine';
+import { NormalizedNewsItem, dedupeNewsFeed, normalizeNewsItem } from '../../../services/newsEngine';
 import { getNewsCategoryTheme } from './newsTheme';
 import { TeamLogo } from '../../../data/teams/helpers';
 import { PlayerAvatar } from '../../ui/PlayerAvatar';
@@ -71,9 +71,9 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
     );
 
     const normalizedFeed: NormalizedNewsItem[] = useMemo(() => {
-        const list = (newsFeed || []).map(n => normalizeNewsItem(n, userTeam));
+        const list = dedupeNewsFeed((newsFeed || []).map(n => normalizeNewsItem(n, userTeam)));
         if (!list.some(n => n.id === initialNormArticle.id)) {
-            list.unshift(initialNormArticle);
+            return dedupeNewsFeed([initialNormArticle, ...list]);
         }
         return list;
     }, [newsFeed, initialNormArticle, userTeam]);

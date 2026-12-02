@@ -50,6 +50,7 @@ export const StaffRoleCard: React.FC<StaffRoleCardProps> = React.memo(({
     extraAction,
 }) => {
     const powerColor = power >= 85 ? 'text-emerald-400' : power >= 70 ? 'text-sky-400' : power >= 55 ? 'text-amber-400' : 'text-rose-400';
+    const powerBarColor = power >= 85 ? 'bg-emerald-500' : power >= 70 ? 'bg-sky-500' : power >= 55 ? 'bg-amber-500' : 'bg-rose-500';
 
     return (
         <div className={`relative flex flex-col justify-between rounded-2xl border p-4 transition-all ${
@@ -93,7 +94,7 @@ export const StaffRoleCard: React.FC<StaffRoleCardProps> = React.memo(({
                 {/* Power Bar */}
                 <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-3">
                     <div
-                        className={`h-full rounded-full transition-all duration-500 ${isVacant ? 'bg-rose-500/60' : BAR_MAP[accentColor]}`}
+                        className={`h-full rounded-full transition-all duration-500 ${isVacant ? 'bg-rose-500/60' : powerBarColor}`}
                         style={{ width: `${Math.min(100, Math.max(8, power))}%` }}
                     />
                 </div>

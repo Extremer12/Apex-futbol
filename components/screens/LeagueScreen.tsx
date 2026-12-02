@@ -158,10 +158,16 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = ({ gameState }) => {
     const getLiveStatus = (comp: CompetitionItem): { label: string; team?: Team } => {
         if (comp.type === 'LEAGUE') {
             const table = gameState.leagueTables[comp.id];
-            if (table && table.length > 0 && table[0].played > 0) {
-                const leader = teamsById.get(table[0].teamId);
+            if (table && table.length > 0 && table.some(r => r.played > 0)) {
+                const sorted = [...table].sort(
+                    (a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+                );
+                const topRow = sorted[0];
+                const leader = teamsById.get(topRow.teamId);
+                const leaderName = leader?.shortName || leader?.name || 'Líder';
+                const zoneTag = topRow.zone ? `Zona ${topRow.zone} · ` : '';
                 return {
-                    label: `1.º ${leader?.shortName || table[0].teamName} (${table[0].points} pts)`,
+                    label: `${zoneTag}1.º ${leaderName} (${topRow.points} pts)`,
                     team: leader,
                 };
             }

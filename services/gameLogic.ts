@@ -31,24 +31,24 @@ export interface OfferResponse {
 // --- TEMPLATES ---
 
 const GENERAL_NEWS_TEMPLATES = [
-    (team: string) => ({ headline: "Ambiente en el Vestuario", body: `Fuentes internas del ${team} aseguran que el ambiente en el vestuario es muy profesional de cara a los próximos compromisos.` }),
-    (team: string) => ({ headline: "Entrenamiento Intensivo", body: `El cuerpo técnico del ${team} ha incrementado la carga física esta semana. Los jugadores responden bien al desafío.` }),
-    (team: string) => ({ headline: "Apoyo de la Afición", body: `La venta de entradas para el próximo partido del ${team} va a buen ritmo. La afición está volcada con el proyecto.` }),
-    (team: string) => ({ headline: "Rumores de Mercado", body: `Varios ojeadores han sido vistos en el último entrenamiento del ${team}, aunque el club mantiene silencio sobre posibles salidas.` }),
-    (team: string) => ({ headline: "Declaraciones del Capitán", body: `El capitán del ${team} ha pedido concentración máxima: "No podemos relajarnos ni un segundo en esta liga".` }),
-    (team: string) => ({ headline: "Análisis Táctico", body: `Los analistas elogian la solidez defensiva mostrada por el ${team} en las últimas sesiones preparatorias.` }),
+    (team: string) => ({ headline: "Ambiente en el Vestuario", body: `Fuentes internas de ${team} aseguran que el ambiente en el vestuario es muy profesional de cara a los próximos compromisos.` }),
+    (team: string) => ({ headline: "Entrenamiento Intensivo", body: `El cuerpo técnico de ${team} ha incrementado la carga física esta semana. Los jugadores responden bien al desafío.` }),
+    (team: string) => ({ headline: "Apoyo de la Afición", body: `La venta de entradas para el próximo partido de ${team} va a buen ritmo. La afición está volcada con el proyecto.` }),
+    (team: string) => ({ headline: "Rumores de Mercado", body: `Varios ojeadores han sido vistos en el último entrenamiento de ${team}, aunque el club mantiene silencio sobre posibles salidas.` }),
+    (team: string) => ({ headline: "Declaraciones del Capitán", body: `El capitán de ${team} ha pedido concentración máxima: "No podemos relajarnos ni un segundo en esta liga".` }),
+    (team: string) => ({ headline: "Análisis Táctico", body: `Los analistas elogian la solidez defensiva mostrada por ${team} en las últimas sesiones preparatorias.` }),
 ];
 
 const MATCH_WIN_TEMPLATES = [
-    (winner: string, loser: string, score: string) => ({ headline: `¡Victoria para el ${winner}!`, body: `El ${winner} se impuso con autoridad al ${loser} por ${score}. Tres puntos de oro para el equipo.` }),
-    (winner: string, loser: string, score: string) => ({ headline: `${winner} domina el encuentro`, body: `Gran actuación del ${winner} venciendo ${score} contra el ${loser}. La afición se va a casa celebrando.` }),
-    (winner: string, loser: string, score: string) => ({ headline: `Triunfo trabajado del ${winner}`, body: `En un partido intenso, el ${winner} logró superar al ${loser} con un marcador final de ${score}.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `¡Victoria para ${winner}!`, body: `${winner} se impuso con autoridad ante ${loser} por ${score}. Tres puntos de oro para el equipo.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `${winner} domina el encuentro`, body: `Gran actuación de ${winner} venciendo ${score} contra ${loser}. La afición se va a casa celebrando.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `Triunfo trabajado de ${winner}`, body: `En un partido intenso, ${winner} logró superar a ${loser} con un marcador final de ${score}.` }),
 ];
 
 const MATCH_LOSS_TEMPLATES = [
-    (loser: string, winner: string, score: string) => ({ headline: `Dura derrota para el ${loser}`, body: `El ${loser} no pudo contener al ${winner} y cayó derrotado por ${score}. Toca levantar la cabeza.` }),
-    (loser: string, winner: string, score: string) => ({ headline: `El ${loser} tropieza`, body: `Jornada para olvidar. El ${winner} superó tácticamente al ${loser}, dejando el marcador en ${score}.` }),
-    (loser: string, winner: string, score: string) => ({ headline: `Decepción en el ${loser}`, body: `A pesar del esfuerzo, el ${loser} acabó perdiendo ${score} contra un ${winner} muy efectivo.` }),
+    (loser: string, winner: string, score: string) => ({ headline: `Dura derrota para ${loser}`, body: `${loser} no pudo contener a ${winner} y cayó derrotado por ${score}. Toca levantar la cabeza.` }),
+    (loser: string, winner: string, score: string) => ({ headline: `${loser} tropieza`, body: `Jornada para olvidar. ${winner} superó tácticamente a ${loser}, dejando el marcador en ${score}.` }),
+    (loser: string, winner: string, score: string) => ({ headline: `Decepción en ${loser}`, body: `A pesar del esfuerzo, ${loser} acabó perdiendo ${score} contra un ${winner} muy efectivo.` }),
 ];
 
 const MATCH_DRAW_TEMPLATES = [
@@ -58,27 +58,27 @@ const MATCH_DRAW_TEMPLATES = [
 ];
 
 const OFFER_MESSAGES = [
-    (player: string, team: string) => `Hemos seguido la progresión de ${player} y creemos que encajaría perfectamente en el esquema del ${team}.`,
-    (player: string, team: string) => `El ${team} está muy interesado en hacerse con los servicios de ${player}. Aquí tienen nuestra oferta formal.`,
-    (player: string, team: string) => `Consideramos que ${player} necesita un cambio de aires y el ${team} es el lugar ideal. Esperamos su respuesta.`,
+    (player: string, team: string) => `Hemos seguido la progresión de ${player} y creemos que encajaría perfectamente en el esquema de ${team}.`,
+    (player: string, team: string) => `${team} está muy interesado en hacerse con los servicios de ${player}. Aquí tienen nuestra oferta formal.`,
+    (player: string, team: string) => `Consideramos que ${player} necesita un cambio de aires y ${team} es el lugar ideal. Esperamos su respuesta.`,
     (player: string, team: string) => `Estamos dispuestos a hacer un esfuerzo económico por ${player}. Creemos que es una oferta justa.`,
 ];
 
 // --- IMPORTANT NEWS TEMPLATES (REPLACING AI) ---
 
 const THRASHING_TEMPLATES = [
-    (winner: string, loser: string, score: string) => ({ headline: `¡Baño Histórico!`, body: `El ${winner} aplastó al ${loser} con un contundente ${score}. Una exhibición de fútbol total que será recordada por años.` }),
-    (winner: string, loser: string, score: string) => ({ headline: `Humillación en el Campo`, body: `Noche negra para el ${loser}, que cayó ${score} ante un ${winner} imparable. La afición pide explicaciones.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `¡Baño Histórico!`, body: `${winner} aplastó a ${loser} con un contundente ${score}. Una exhibición de fútbol total que será recordada por años.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `Humillación en el Campo`, body: `Noche negra para ${loser}, que cayó ${score} ante un ${winner} imparable. La afición pide explicaciones.` }),
 ];
 
 const UPSET_TEMPLATES = [
-    (winner: string, loser: string, score: string) => ({ headline: `¡El Matagigantes!`, body: `Sorpresa mayúscula: el modesto ${winner} tumbó al poderoso ${loser} (${score}). David venció a Goliat.` }),
-    (winner: string, loser: string, score: string) => ({ headline: `Campanada de la Jornada`, body: `Nadie lo esperaba, pero el ${winner} se llevó los tres puntos ante el ${loser} con un ${score} heroico.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `¡El Matagigantes!`, body: `Sorpresa mayúscula: ${winner} tumbó a ${loser} (${score}). David venció a Goliat.` }),
+    (winner: string, loser: string, score: string) => ({ headline: `Campanada de la Jornada`, body: `Nadie lo esperaba, pero ${winner} se llevó los tres puntos ante ${loser} con un ${score} heroico.` }),
 ];
 
 const BAD_LOSS_TEMPLATES = [
-    (loser: string, winner: string, score: string) => ({ headline: `Crisis Total`, body: `El ${loser} toca fondo tras caer ${score} contra el ${winner}. La continuidad del técnico podría estar en el aire.` }),
-    (loser: string, winner: string, score: string) => ({ headline: `Vergüenza Ajena`, body: `Imagen lamentable del ${loser} en su derrota por ${score} ante el ${winner}. Se esperan medidas drásticas.` }),
+    (loser: string, winner: string, score: string) => ({ headline: `Crisis Total`, body: `${loser} toca fondo tras caer ${score} contra ${winner}. La continuidad del técnico podría estar en el aire.` }),
+    (loser: string, winner: string, score: string) => ({ headline: `Vergüenza Ajena`, body: `Imagen lamentable de ${loser} en su derrota por ${score} ante ${winner}. Se esperan medidas drásticas.` }),
 ];
 
 // --- NEGOTIATION TEMPLATES (REPLACING AI) ---

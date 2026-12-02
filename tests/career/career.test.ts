@@ -847,6 +847,24 @@ test('56. Digital News Hub: single enriched post-match chronicle (no duplicates)
     const ctx1 = buildContextualClubNews(state);
     assert.ok(ctx1.subheadline && ctx1.sourceName);
 
+    const { dedupeNewsFeed } = await import('../../services/newsEngine');
+    const ctxRepeatCheck = buildContextualClubNews({
+        ...state,
+        newsFeed: [ctx1, ...state.newsFeed]
+    });
+    assert.notEqual(
+        ctxRepeatCheck.headline,
+        ctx1.headline,
+        'Contextual news must not immediately repeat an already-present headline'
+    );
+
+    const deduped = dedupeNewsFeed([
+        { id: 'dup_1', headline: 'Agenda de despachos: el futuro de J. García entra en etapa clave', body: 'A', date: '18 ene 2026' },
+        { id: 'dup_2', headline: 'Agenda de despachos: el futuro de J. García entra en etapa clave', body: 'B', date: '15 ene 2026' }
+    ]);
+    assert.equal(deduped.length, 1, 'dedupeNewsFeed must collapse duplicate headlines keeping the newest entry');
+    assert.equal(deduped[0].id, 'dup_1');
+
     // 4. Legacy emoji-prefixed item normalizes cleanly without emojis
     const normalized = normalizeNewsItem({
         id: 'legacy_1',

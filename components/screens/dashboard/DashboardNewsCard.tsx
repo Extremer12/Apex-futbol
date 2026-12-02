@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { NewsItem, Player, Team } from '../../../types';
 import { TeamLogo } from '../../../data/teams/helpers';
 import { PlayerAvatar } from '../../ui/PlayerAvatar';
-import { NormalizedNewsItem, normalizeNewsItem } from '../../../services/newsEngine';
+import { NormalizedNewsItem, dedupeNewsFeed, normalizeNewsItem } from '../../../services/newsEngine';
 import { getNewsCategoryTheme } from '../news/newsTheme';
 import { ChevronRight, ExternalLink, Newspaper } from 'lucide-react';
 import { playUiClick } from '../../../services/soundService';
@@ -28,9 +28,9 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = React.memo(({
     onOpenArticle
 }) => {
     const visibleItems: EnrichedDashboardNews[] = useMemo(() => {
-        return newsFeed.slice(0, 4).map(raw => ({
-            item: normalizeNewsItem(raw, userTeam),
-            assocPlayer: findAssociatedPlayer(raw),
+        return dedupeNewsFeed(newsFeed.map(raw => normalizeNewsItem(raw, userTeam)), 4).map(item => ({
+            item,
+            assocPlayer: findAssociatedPlayer(item),
         }));
     }, [newsFeed, userTeam, findAssociatedPlayer]);
 

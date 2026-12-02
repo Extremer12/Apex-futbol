@@ -36,6 +36,33 @@ export function cleanHeadlineText(text: string): string {
         .trim();
 }
 
+/**
+ * Deduplicates a list of news articles by id and normalized headline (preserving order, newest first).
+ */
+export function dedupeNewsFeed<T extends { id?: string; headline: string }>(
+    items: T[],
+    maxItems?: number
+): T[] {
+    const seenIds = new Set<string>();
+    const seenHeadlines = new Set<string>();
+    const result: T[] = [];
+
+    for (const item of items || []) {
+        if (!item) continue;
+        const normHeadline = cleanHeadlineText(item.headline).toLowerCase();
+        if (item.id && seenIds.has(item.id)) continue;
+        if (normHeadline && seenHeadlines.has(normHeadline)) continue;
+
+        if (item.id) seenIds.add(item.id);
+        if (normHeadline) seenHeadlines.add(normHeadline);
+        result.push(item);
+
+        if (maxItems !== undefined && result.length >= maxItems) break;
+    }
+
+    return result;
+}
+
 export function getRegionalMediaSource(leagueId: LeagueId | 'CONMEBOL' | undefined, category: NewsCategory, seed = 0): string {
     if (category === 'institutional' || category === 'warning') {
         return category === 'institutional' ? 'Comunicado Oficial' : 'Redacción de Emergencia';
@@ -312,7 +339,9 @@ export function buildPostMatchNews(params: PostMatchNewsParams): NewsItem {
 export function buildContextualClubNews(gameState: GameState, customDate?: Date): NewsItem {
     const team = gameState.team;
     const dateStr = formatDate(customDate || gameState.currentDate);
-    const recentHeadlines = new Set((gameState.newsFeed || []).slice(0, 6).map(n => cleanHeadlineText(n.headline)));
+    const recentHeadlines = new Set(
+        (gameState.newsFeed || []).map(n => cleanHeadlineText(n.headline).toLowerCase())
+    );
 
     const leagueTable = team.leagueId !== 'CONMEBOL' ? (gameState.leagueTables?.[team.leagueId] || []) : [];
     const sorted = [...leagueTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
@@ -480,7 +509,41 @@ export function buildContextualClubNews(gameState: GameState, customDate?: Date)
         });
     }
 
-    const freshCandidates = candidates.filter(c => !recentHeadlines.has(cleanHeadlineText(c.headline)));
+    // 6. Additional depth candidates to prevent repeating stories across quiet midweek turns
+    const weekNumber = gameState.currentWeek || 1;
+    if (topStar) {
+        candidates.push({
+            id: `ctx_leader_${Date.now()}_${weekNumber}`,
+            headline: `${topStar.name} toma el liderazgo del vestuario en la semana ${weekNumber}`,
+            subheadline: `Con ${topStar.rating} OVR, el referente de ${team.name} marca el ritmo de exigencia interna.`,
+            body: `De cara a la continuidad del calendario en la semana ${weekNumber}, el cuerpo técnico de ${team.name} se apoya en la jerarquía de ${topStar.name}.\n\nLa planificación física y táctica apunta a sostener la regularidad competitiva en todos los frentes.`,
+            date: dateStr,
+            type: 'standard',
+            sourceName: getRegionalMediaSource(team.leagueId, 'standard', weekNumber + 2),
+            tags: ['Vestuario', 'Referentes'],
+            teamId: team.id,
+            playerId: topStar.id,
+            playerName: topStar.name,
+            playerPhoto: topStar.photo,
+        });
+    }
+
+    const stadiumName = gameState.stadium?.name || team.stadiumName || 'el estadio';
+    candidates.push({
+        id: `ctx_briefing_${Date.now()}_${weekNumber}`,
+        headline: `Hoja de ruta de la semana ${weekNumber} en ${team.name}`,
+        subheadline: `${coachName} y la directiva alinean prioridades deportivas antes de los próximos cruces.`,
+        body: `El departamento de fútbol de ${team.name} realizó una evaluación integral de cargas, disponibilidad médica y rendimiento de cara a la semana ${weekNumber}.\n\nSe espera un gran respaldo del público en ${stadiumName} en el siguiente compromiso oficial.`,
+        date: dateStr,
+        type: 'institutional',
+        sourceName: 'Comunicado Oficial',
+        tags: ['Planificación', 'Club'],
+        teamId: team.id,
+    });
+
+    const freshCandidates = candidates.filter(
+        c => !recentHeadlines.has(cleanHeadlineText(c.headline).toLowerCase())
+    );
     const pool = freshCandidates.length > 0 ? freshCandidates : candidates;
     return pool[Math.floor(Math.random() * pool.length)];
 }

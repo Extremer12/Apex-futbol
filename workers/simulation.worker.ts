@@ -45,6 +45,7 @@ interface TurnSimulationContext {
     scoutedPlayerIds: Record<number, number>;
     cinematicQueue?: any[];
     youthAcademy?: any[];
+    recentNewsHeadlines?: string[];
 }
 
 type SimulationInput =
@@ -91,6 +92,7 @@ type SimulationInput =
             scouts: any[];
             cinematicQueue?: any[];
             youthAcademy?: any[];
+            recentNewsHeadlines?: string[];
         };
     }
     | {
@@ -146,7 +148,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         scouts,
         scoutedPlayerIds,
         cinematicQueue,
-        youthAcademy
+        youthAcademy,
+        recentNewsHeadlines
     } = payload;
 
     const effectivePlayerTeam = inputPlayerTeam || allTeams.find(t => t.id === playerTeamId) || allTeams[0];
@@ -955,7 +958,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             currentWeek,
             currentTurn,
             currentDate: newsDate,
-            schedule: finalSchedule
+            schedule: finalSchedule,
+            newsFeed: (recentNewsHeadlines || []).map(headline => ({ headline }))
         };
 
         const celebrationCinematics = detectCinematicEvents(
@@ -1107,7 +1111,8 @@ self.onmessage = async (e: MessageEvent<SimulationInput>) => {
             scouts: p.scouts,
             scoutedPlayerIds: workerSession.scoutedPlayerIds,
             cinematicQueue: p.cinematicQueue,
-            youthAcademy: p.youthAcademy
+            youthAcademy: p.youthAcademy,
+            recentNewsHeadlines: p.recentNewsHeadlines
         });
 
         workerSession.allTeams = result.nextAllTeams;

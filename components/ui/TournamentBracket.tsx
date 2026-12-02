@@ -646,7 +646,121 @@ const formatCompactRoundName = (name: string): string => {
     return name;
 };
 
-// Compact Match Card showing team crest, short name and scores
+// Official 3-4 letter broadcast codes for prominent clubs
+const OFFICIAL_CLUB_CODES: Record<string, string> = {
+    'boca juniors': 'CABJ',
+    'river plate': 'CARP',
+    'independiente': 'CAI',
+    'racing club': 'RAC',
+    'san lorenzo': 'CASL',
+    'belgrano': 'BEL',
+    'talleres': 'TAL',
+    'temperley': 'TEM',
+    'rosario central': 'CARC',
+    "newell's old boys": 'NOB',
+    "newell's": 'NOB',
+    'estudiantes': 'EDLP',
+    'estudiantes lp': 'EDLP',
+    'gimnasia lp': 'GELP',
+    'gimnasia (lp)': 'GELP',
+    'gimnasia y esgrima lp': 'GELP',
+    'huracán': 'CAH',
+    'vélez sarsfield': 'VEL',
+    'velez sarsfield': 'VEL',
+    'lanús': 'LAN',
+    'banfield': 'BAN',
+    'argentinos juniors': 'AAAJ',
+    'argentinos jrs': 'AAAJ',
+    'defensa y justicia': 'DYJ',
+    'atlético tucumán': 'ATU',
+    'godoy cruz': 'GCR',
+    'instituto': 'INS',
+    'platense': 'PLA',
+    'unión': 'UNI',
+    'tigre': 'TIG',
+    'sarmiento': 'SAR',
+    'barracas central': 'BAR',
+    'deportivo riestra': 'RIE',
+    'aldosivi': 'ALD',
+    'central córdoba': 'CCO',
+    'independiente rivadavia': 'CSIR',
+    'san martín (sj)': 'SMSJ',
+    'san martín (t)': 'SMT',
+    'colón': 'COL',
+    'chacarita juniors': 'CHA',
+    'ferro carril oeste': 'FCO',
+    'quilmes': 'QUI',
+    'atlanta': 'ATL',
+    'new chicago': 'NCH',
+    'nueva chicago': 'NCH',
+    'san telmo': 'STE',
+    'all boys': 'ALL',
+    'real madrid': 'RMA',
+    'fc barcelona': 'FCB',
+    'barcelona': 'FCB',
+    'atlético madrid': 'ATM',
+    'atlético de madrid': 'ATM',
+    'manchester city': 'MCI',
+    'manchester united': 'MUN',
+    'liverpool': 'LIV',
+    'arsenal': 'ARS',
+    'chelsea': 'CHE',
+    'tottenham': 'TOT',
+    'bayern munich': 'BAY',
+    'bayern múnich': 'BAY',
+    'borussia dortmund': 'BVB',
+    'paris saint-germain': 'PSG',
+    'psg': 'PSG',
+    'juventus': 'JUV',
+    'inter de milán': 'INT',
+    'inter milan': 'INT',
+    'ac milan': 'ACM',
+    'napoli': 'NAP',
+    'flamengo': 'FLA',
+    'palmeiras': 'PAL',
+    'botafogo': 'BOT',
+    'atlético mineiro': 'CAM',
+    'são paulo': 'SAO',
+    'corinthians': 'COR',
+    'gremio': 'GRE',
+    'internacional': 'INT',
+    'peñarol': 'CAP',
+    'nacional': 'NAC',
+    'colo-colo': 'CC',
+    'universidad de chile': 'UCH',
+    'club américa': 'AME',
+    'chivas': 'CHI',
+    'monterrey': 'MTY',
+    'inter miami': 'MIA',
+};
+
+const PREFIX_STRIP_REGEX = /^(club\s+atl[eé]tico|ca|club\s+deportivo|cd|cf|fc|ac|sc|sd|ud|atl[eé]tico|deportivo|real|racing|sporting|club)\s+/i;
+
+const getBracketTeamCode = (team?: Team, placeholder?: string): string => {
+    if (!team) return placeholder || '?';
+    const normName = team.name.toLowerCase().trim();
+    if (OFFICIAL_CLUB_CODES[normName]) return OFFICIAL_CLUB_CODES[normName];
+
+    // Prefer shortName if it is already compact (<= 6 chars)
+    if (team.shortName && team.shortName.trim().length <= 6) {
+        return team.shortName.trim().toUpperCase();
+    }
+
+    const source = (team.shortName || team.name)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+    const cleaned = source.replace(PREFIX_STRIP_REGEX, '').trim() || source;
+    const words = cleaned.split(/[\s\-./]+/).filter(Boolean);
+
+    if (words.length >= 3) {
+        return words.slice(0, 3).map(w => w[0]).join('').toUpperCase();
+    }
+    const alpha = (words[0] || cleaned).replace(/[^a-zA-Z0-9]/g, '');
+    return alpha.slice(0, 3).toUpperCase();
+};
+
+// Compact Match Card showing team crest, official broadcast code and scores
 const MatchCard: React.FC<{
     match: ProjectedMatch;
     playerTeamId: number;
@@ -657,14 +771,9 @@ const MatchCard: React.FC<{
     const isHomePlayer = match.home.team?.id === playerTeamId;
     const isAwayPlayer = match.away.team?.id === playerTeamId;
 
-    const getDisplayName = (team?: Team, placeholder?: string) => {
-        if (!team) return placeholder || '?';
-        return team.shortName || (team.name.length > 8 ? team.name.slice(0, 7) + '…' : team.name);
-    };
-
     return (
         <div
-            className={`w-full max-w-[100px] mx-auto rounded-xl border transition-all overflow-hidden shadow-sm ${
+            className={`w-full max-w-[108px] mx-auto rounded-xl border transition-all overflow-hidden shadow-sm ${
                 isFinal
                     ? 'border-amber-400 bg-gradient-to-b from-amber-500/25 via-slate-900 to-black ring-2 ring-amber-400/50'
                     : isPlayerMatch
@@ -682,7 +791,7 @@ const MatchCard: React.FC<{
                         : ''
                 }`}
             >
-                <div className="flex items-center gap-1 min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                         {match.home.team ? (
                             <TeamLogo team={match.home.team} className="w-full h-full object-contain" />
@@ -693,16 +802,16 @@ const MatchCard: React.FC<{
                         )}
                     </div>
                     <span
-                        className={`text-[8.5px] font-bold truncate ${
-                            isHomePlayer ? 'text-amber-300 font-black' : 'text-slate-300'
+                        className={`text-[9px] tracking-wider uppercase truncate ${
+                            isHomePlayer ? 'text-amber-300 font-black' : 'text-slate-200 font-extrabold'
                         }`}
                         title={match.home.team?.name || match.home.placeholder}
                     >
-                        {getDisplayName(match.home.team, match.home.placeholder)}
+                        {getBracketTeamCode(match.home.team, match.home.placeholder)}
                     </span>
                 </div>
                 <span
-                    className={`text-[10px] font-black shrink-0 px-0.5 ${
+                    className={`text-[10px] font-black shrink-0 px-0.5 tabular-nums ${
                         match.home.isWinner
                             ? 'text-emerald-400 font-black'
                             : isHomePlayer
@@ -727,7 +836,7 @@ const MatchCard: React.FC<{
                         : ''
                 }`}
             >
-                <div className="flex items-center gap-1 min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
                     <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                         {match.away.team ? (
                             <TeamLogo team={match.away.team} className="w-full h-full object-contain" />
@@ -738,16 +847,16 @@ const MatchCard: React.FC<{
                         )}
                     </div>
                     <span
-                        className={`text-[8.5px] font-bold truncate ${
-                            isAwayPlayer ? 'text-amber-300 font-black' : 'text-slate-300'
+                        className={`text-[9px] tracking-wider uppercase truncate ${
+                            isAwayPlayer ? 'text-amber-300 font-black' : 'text-slate-200 font-extrabold'
                         }`}
                         title={match.away.team?.name || match.away.placeholder}
                     >
-                        {getDisplayName(match.away.team, match.away.placeholder)}
+                        {getBracketTeamCode(match.away.team, match.away.placeholder)}
                     </span>
                 </div>
                 <span
-                    className={`text-[10px] font-black shrink-0 px-0.5 ${
+                    className={`text-[10px] font-black shrink-0 px-0.5 tabular-nums ${
                         match.away.isWinner
                             ? 'text-emerald-400 font-black'
                             : isAwayPlayer

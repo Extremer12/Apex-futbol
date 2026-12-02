@@ -21,6 +21,7 @@ import { formatDate, isTransferWindowOpen } from '../../utils';
 import { ensureSquadNationalities, getLeagueCountryCode } from '../../services/nationalityService';
 import { sanitizeIncomingOffers } from '../../services/squadRules';
 import { getRegisteredTeams } from '../../services/teamCatalogRegistry';
+import { dedupeNewsFeed } from '../../services/newsEngine';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -387,7 +388,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 currentDate: new Date(state.currentDate.getTime() + daysToAdd * 24 * 60 * 60 * 1000),
                 currentWeek: nextWeek,
                 currentTurn: nextTurn,
-                newsFeed: [...financialNews, ...newsItems, ...state.newsFeed].slice(0, 30),
+                newsFeed: dedupeNewsFeed([...financialNews, ...newsItems, ...state.newsFeed], 30),
                 schedule: newSchedule,
                 leagueTables: newLeagueTables,
                 allTeams: newAllTeams,

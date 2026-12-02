@@ -578,7 +578,17 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                     <Stethoscope className="w-4 h-4 text-rose-400" />
                                     <span className="text-xs font-black text-white uppercase tracking-wider">Área Médica</span>
                                 </div>
-                                <span className="text-xs font-black text-rose-400 tabular-nums">{doctor?.power ?? VACANT_STAFF_POWER} PTS</span>
+                                <span className={`text-xs font-black tabular-nums ${
+                                    (doctor?.power ?? VACANT_STAFF_POWER) >= 85
+                                        ? 'text-emerald-400'
+                                        : (doctor?.power ?? VACANT_STAFF_POWER) >= 70
+                                            ? 'text-sky-400'
+                                            : (doctor?.power ?? VACANT_STAFF_POWER) >= 55
+                                                ? 'text-amber-400'
+                                                : 'text-rose-400'
+                                }`}>
+                                    {doctor?.power ?? VACANT_STAFF_POWER} PTS
+                                </span>
                             </div>
                             <p className="text-[11px] text-slate-400 leading-relaxed">{doctorEffect.description}</p>
                             <div className="grid grid-cols-2 gap-2 pt-1">
@@ -597,7 +607,17 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                     <Dumbbell className="w-4 h-4 text-amber-400" />
                                     <span className="text-xs font-black text-white uppercase tracking-wider">Preparación Física</span>
                                 </div>
-                                <span className="text-xs font-black text-amber-400 tabular-nums">{fitnessCoach?.power ?? VACANT_STAFF_POWER} PTS</span>
+                                <span className={`text-xs font-black tabular-nums ${
+                                    (fitnessCoach?.power ?? VACANT_STAFF_POWER) >= 85
+                                        ? 'text-emerald-400'
+                                        : (fitnessCoach?.power ?? VACANT_STAFF_POWER) >= 70
+                                            ? 'text-sky-400'
+                                            : (fitnessCoach?.power ?? VACANT_STAFF_POWER) >= 55
+                                                ? 'text-amber-400'
+                                                : 'text-rose-400'
+                                }`}>
+                                    {fitnessCoach?.power ?? VACANT_STAFF_POWER} PTS
+                                </span>
                             </div>
                             <p className="text-[11px] text-slate-400 leading-relaxed">{fitnessEffect.description}</p>
                             <div className="grid grid-cols-2 gap-2 pt-1">

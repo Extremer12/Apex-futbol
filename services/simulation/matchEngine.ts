@@ -321,7 +321,7 @@ export const simulateMatch = (
             events.push(`0' 🔥 ¡CLÁSICO! Se disputa ${derbyInfo.derbyName}. Tensión máxima en el campo.`);
         }
         if (stadiumOccupancyPct >= 88) {
-            events.push(`0' 🏟️ ¡Estadio repleto! ${attendance.toLocaleString()} espectadores empujan al ${homeTeam.name}.`);
+            events.push(`0' 🏟️ ¡Estadio repleto! ${attendance.toLocaleString()} espectadores empujan a ${homeTeam.name}.`);
         }
     }
 
@@ -414,12 +414,12 @@ export const simulateMatch = (
         } else if (isUserMatch) {
             if (rand < 0.4) {
                 homeShotsOnTarget++;
-                events.push(`${minute}' 🧤 ¡Gran parada! El portero del ${awayTeam.name} evita el gol tras un disparo de ${getScorer(homeSquad).name}.`);
+                events.push(`${minute}' 🧤 ¡Gran parada! El portero de ${awayTeam.name} evita el gol tras un disparo de ${getScorer(homeSquad).name}.`);
             } else if (rand < 0.5) {
                 awayFouls++;
                 events.push(`${minute}' 🟨 Tarjeta amarilla para un jugador de ${homeTeam.name} por falta táctica.`);
             } else {
-                events.push(`${minute}' 🏟️ Ocasión para el ${homeTeam.name}, pero el balón se va fuera.`);
+                events.push(`${minute}' 🏟️ Ocasión para ${homeTeam.name}, pero el balón se va fuera.`);
             }
         } else if (rand < 0.4) {
             homeShotsOnTarget++;
@@ -452,12 +452,12 @@ export const simulateMatch = (
         } else if (isUserMatch) {
             if (rand < 0.4) {
                 awayShotsOnTarget++;
-                events.push(`${minute}' 🧤 ¡Increíble reflejo! El portero del ${homeTeam.name} desvía el balón al córner.`);
+                events.push(`${minute}' 🧤 ¡Increíble reflejo! El portero de ${homeTeam.name} desvía el balón al córner.`);
             } else if (rand < 0.5) {
                 homeFouls++;
                 events.push(`${minute}' 🟨 Tarjeta amarilla para un jugador de ${awayTeam.name}.`);
             } else {
-                events.push(`${minute}' 🏟️ El ${awayTeam.name} presiona, pero el remate sale desviado.`);
+                events.push(`${minute}' 🏟️ ${awayTeam.name} presiona, pero el remate sale desviado.`);
             }
         } else if (rand < 0.4) {
             awayShotsOnTarget++;

@@ -312,7 +312,8 @@ class SimulationWorkerManager {
                 },
                 scouts: gameState.scouts,
                 cinematicQueue: gameState.cinematicQueue,
-                youthAcademy: gameState.youthAcademy
+                youthAcademy: gameState.youthAcademy,
+                recentNewsHeadlines: (gameState.newsFeed || []).slice(0, 25).map(n => n.headline)
             }
         });
     }
