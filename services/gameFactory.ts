@@ -17,17 +17,19 @@ import { calculateSquadPower } from './squadProgressionService';
 import { generateInitialClubStaff, generateStaffMarket, generateScoutMarket } from './staffService';
 import { getRegionalMediaSource } from './newsEngine';
 import { ensureSquadNationalities, getLeagueCountryCode } from './nationalityService';
+import type { ElectionResponse } from './gameLogic';
 
 interface InitializeGameParams {
     selectedTeam: Team;
     playerProfile?: PlayerProfile;
     initialPromises?: ElectoralPromise[];
+    electionOutcome?: ElectionResponse;
 }
 
 /**
  * Creates the initial game state for a new game
  */
-export function initializeGame({ selectedTeam, playerProfile, initialPromises }: InitializeGameParams): GameState {
+export function initializeGame({ selectedTeam, playerProfile, initialPromises, electionOutcome }: InitializeGameParams): GameState {
     const isSouthAmerica = isCalendarYearSeasonLeague(selectedTeam.leagueId);
 
     const now = isSouthAmerica ? new Date('2026-01-15T12:00:00') : new Date('2026-08-10T12:00:00');
@@ -229,7 +231,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises }:
             ticketPolicy: 'standard',
             membershipPolicy: 'standard'
         },
-        boardConfidence: initialConfidence[selectedTeam.tier],
+        boardConfidence: Math.max(25, Math.min(95, initialConfidence[selectedTeam.tier] + (electionOutcome?.boardConfidenceDelta ?? 0))),
         fanApproval: {
             rating: 60,
             trend: 'stable' as const,
@@ -270,12 +272,23 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises }:
         gameMode: playerProfile?.gameMode || 'REALISTIC',
         achievements: getInitialAchievements(),
         seasonHistory: [],
-        playerProfile: playerProfile || undefined,
+        playerProfile: playerProfile
+            ? {
+                ...playerProfile,
+                style: playerProfile.style || electionOutcome?.suggestedStyle,
+            }
+            : undefined,
         careerId: `career_${playerTeamCopy.id}_${Date.now()}`,
     };
 
-    // Calculate dynamic initial fan approval
-    initialState.fanApproval = calculateFanApproval(initialState);
+    // Calculate dynamic initial fan approval and apply electoral mandate momentum
+    const computedApproval = calculateFanApproval(initialState);
+    const electionFanDelta = electionOutcome?.fanApprovalDelta ?? 0;
+    initialState.fanApproval = {
+        ...computedApproval,
+        rating: Math.max(30, Math.min(95, computedApproval.rating + electionFanDelta)),
+        trend: electionFanDelta >= 5 ? 'rising' : electionFanDelta <= -3 ? 'falling' : computedApproval.trend,
+    };
 
     return initialState;
 }

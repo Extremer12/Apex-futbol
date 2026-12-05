@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GameState } from '../../types';
+import { GameState, ElectoralPromise } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { formatCurrency } from '../../utils';
 import { TeamLogo } from '../../data/teams/helpers';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../services/leaderboard';
+import { generateAssemblyQuestions, AssemblyOption } from '../../services/electionDebate';
+import { buildMandatePromises } from '../gameflow/PromiseSelection';
 import {
     Vote,
     Trophy,
@@ -17,9 +19,10 @@ import {
     RotateCcw,
     Globe,
     Crown,
-    ShieldCheck,
-    TrendingUp,
-    BarChart3
+    BarChart3,
+    Mic,
+    ArrowRight,
+    Check
 } from 'lucide-react';
 
 interface ElectionScreenProps {
@@ -31,7 +34,7 @@ interface ElectionScreenProps {
     onNewGame?: () => void;
 }
 
-type ElectionPhase = 'REVIEW' | 'VOTING' | 'VICTORY' | 'DEFEAT';
+type ElectionPhase = 'REVIEW' | 'ASSEMBLY' | 'VOTING' | 'VICTORY' | 'DEFEAT';
 
 export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     gameState,
@@ -47,6 +50,21 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     const [isSubmittingScore, setIsSubmittingScore] = useState(false);
     const [scoreSubmitted, setScoreSubmitted] = useState(false);
     const [scoreError, setScoreError] = useState<string | null>(null);
+
+    // Assembly debate state (3 targeted questions based on 4-year mandate record)
+    const assemblyQuestions = useMemo(() => generateAssemblyQuestions(gameState), [gameState]);
+    const [assemblyIdx, setAssemblyIdx] = useState(0);
+    const [assemblyDelta, setAssemblyDelta] = useState(0);
+    const [pickedAssemblyOpt, setPickedAssemblyOpt] = useState<AssemblyOption | null>(null);
+
+    // Next-mandate promises on victory
+    const nextMandatePromisePool = useMemo(
+        () => buildMandatePromises(gameState.team, gameState.season),
+        [gameState.team, gameState.season]
+    );
+    const [selectedNextPromiseIds, setSelectedNextPromiseIds] = useState<string[]>(() =>
+        nextMandatePromisePool.slice(0, 2).map(p => p.id)
+    );
 
     const team = gameState.team;
     const mandate = gameState.mandate || {
@@ -99,17 +117,42 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
         // Board backing bonus
         const boardBonus = boardConfidence >= 75 ? 5 : boardConfidence <= 30 ? -8 : 0;
 
-        const projected = Math.max(15, Math.min(95, base + trophyBonus + financeBonus + promisesBonus + boardBonus));
+        const projected = Math.max(15, Math.min(95, base + trophyBonus + financeBonus + promisesBonus + boardBonus + assemblyDelta));
         return {
             projected,
             trophyBonus,
             financeBonus,
             promisesBonus,
-            boardBonus
+            boardBonus,
+            assemblyDelta
         };
     };
 
     const projection = calculateProjection();
+
+    const handlePickAssemblyOption = (opt: AssemblyOption) => {
+        if (pickedAssemblyOpt) return;
+        setPickedAssemblyOpt(opt);
+        setAssemblyDelta(prev => prev + opt.voteDelta);
+    };
+
+    const handleNextAssemblyStep = () => {
+        if (!pickedAssemblyOpt) return;
+        if (assemblyIdx < assemblyQuestions.length - 1) {
+            setAssemblyIdx(i => i + 1);
+            setPickedAssemblyOpt(null);
+        } else {
+            handleStartVoting();
+        }
+    };
+
+    const toggleNextPromise = (id: string) => {
+        setSelectedNextPromiseIds(prev => {
+            if (prev.includes(id)) return prev.filter(x => x !== id);
+            if (prev.length >= 3) return prev;
+            return [...prev, id];
+        });
+    };
 
     // Start ballot count simulation
     const handleStartVoting = () => {
@@ -151,11 +194,13 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     // Confirm victory and start new mandate
     const handleConfirmNewMandate = () => {
         const boostedApproval = Math.min(100, fanApproval + 10);
+        const newPromises: ElectoralPromise[] = nextMandatePromisePool.filter(p => selectedNextPromiseIds.includes(p.id));
         dispatch({
             type: 'ELECTION_RESULT',
             payload: {
                 won: true,
-                newApproval: boostedApproval
+                newApproval: boostedApproval,
+                newPromises: newPromises.length > 0 ? newPromises : undefined
             }
         });
         onElectionComplete();
@@ -430,13 +475,93 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                 )}
 
                                 <button
-                                    onClick={handleStartVoting}
+                                    type="button"
+                                    onClick={() => setPhase('ASSEMBLY')}
                                     className="flex-1 py-4 px-8 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-amber-500/20 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer order-1 sm:order-2"
                                 >
-                                    <Vote className="w-5 h-5 text-slate-950" />
-                                    <span>Iniciar Escrutinio Oficial de Socios</span>
+                                    <Mic className="w-5 h-5 text-slate-950" />
+                                    <span>Defender Gestión en Asamblea (3 Preguntas)</span>
                                 </button>
                             </div>
+                        </motion.div>
+                    )}
+
+                    {/* PHASE 1.5: ASSEMBLY (Preguntas de Socios sobre el Mandato) */}
+                    {phase === 'ASSEMBLY' && assemblyQuestions[assemblyIdx] && (
+                        <motion.div
+                            key={`assembly_${assemblyIdx}`}
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -12 }}
+                            className="max-w-2xl mx-auto w-full space-y-5"
+                        >
+                            <div className="text-center space-y-2">
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[10px] font-black uppercase tracking-widest">
+                                    <Mic className="w-3.5 h-3.5" />
+                                    Asamblea de Socios · Pregunta {assemblyIdx + 1} de {assemblyQuestions.length}
+                                </span>
+                                <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-tight">
+                                    {assemblyQuestions[assemblyIdx].topic}
+                                </h2>
+                                <p className="text-xs text-slate-400">
+                                    Proyección actual de voto: <strong className="text-amber-400">{Math.round(projection.projected)}%</strong>
+                                    {assemblyDelta !== 0 && (
+                                        <span className={assemblyDelta > 0 ? ' text-emerald-400 font-bold' : ' text-rose-400 font-bold'}>
+                                            {' '}({assemblyDelta > 0 ? `+${assemblyDelta}%` : `${assemblyDelta}%`} en asamblea)
+                                        </span>
+                                    )}
+                                </p>
+                            </div>
+
+                            <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-5 shadow-xl">
+                                <p className="text-sm sm:text-base font-extrabold text-white leading-snug">
+                                    "{assemblyQuestions[assemblyIdx].question}"
+                                </p>
+                            </div>
+
+                            <div className="space-y-2.5">
+                                {assemblyQuestions[assemblyIdx].options.map(opt => {
+                                    const isChosen = pickedAssemblyOpt?.id === opt.id;
+                                    const isOther = Boolean(pickedAssemblyOpt && !isChosen);
+                                    return (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            onClick={() => handlePickAssemblyOption(opt)}
+                                            disabled={Boolean(pickedAssemblyOpt)}
+                                            className={`w-full text-left p-4 rounded-2xl border transition-all text-xs sm:text-sm font-semibold ${
+                                                isChosen
+                                                    ? 'bg-amber-400/15 border-amber-400 text-white'
+                                                    : isOther
+                                                    ? 'bg-slate-900/40 border-white/5 text-slate-400 opacity-40 cursor-default'
+                                                    : 'bg-slate-900/80 border-white/10 text-slate-200 hover:border-amber-400/50 cursor-pointer'
+                                            }`}
+                                        >
+                                            {opt.text}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {pickedAssemblyOpt && (
+                                <div className="bg-slate-900/90 border border-amber-400/30 rounded-2xl p-4 space-y-3">
+                                    <p className="text-xs sm:text-sm font-bold text-amber-200">
+                                        {pickedAssemblyOpt.reaction}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={handleNextAssemblyStep}
+                                        className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer"
+                                    >
+                                        <span>
+                                            {assemblyIdx < assemblyQuestions.length - 1
+                                                ? 'Siguiente Pregunta de Asamblea'
+                                                : 'Cerrar Asamblea e Iniciar Escrutinio'}
+                                        </span>
+                                        <ArrowRight className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            )}
                         </motion.div>
                     )}
 
@@ -532,13 +657,52 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                     </div>
                                 </div>
 
-                                <p className="text-xs text-slate-400 font-medium leading-relaxed">
-                                    Con la confianza renovada de la asamblea y la afición, dispones de 4 años para continuar consolidando el crecimiento deportivo e institucional del club.
-                                </p>
+                                <div className="space-y-2 pt-2 border-t border-white/10">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                                            Nuevos Compromisos · Mandato #{mandate.totalMandates + 1}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-slate-400">
+                                            {selectedNextPromiseIds.length}/3 elegidas
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        {nextMandatePromisePool.map(promise => {
+                                            const active = selectedNextPromiseIds.includes(promise.id);
+                                            const disabled = !active && selectedNextPromiseIds.length >= 3;
+                                            return (
+                                                <button
+                                                    key={promise.id}
+                                                    type="button"
+                                                    disabled={disabled}
+                                                    onClick={() => toggleNextPromise(promise.id)}
+                                                    className={`text-left p-2.5 rounded-xl border text-[11px] flex items-center justify-between gap-2 transition-colors ${
+                                                        active
+                                                            ? 'bg-emerald-500/15 border-emerald-400/50 text-white cursor-pointer'
+                                                            : disabled
+                                                            ? 'bg-white/[0.01] border-white/5 text-slate-500 opacity-50 cursor-not-allowed'
+                                                            : 'bg-white/[0.03] border-white/10 text-slate-300 hover:border-white/25 cursor-pointer'
+                                                    }`}
+                                                >
+                                                    <div className="min-w-0">
+                                                        <span className="font-bold block truncate">{promise.description}</span>
+                                                        <span className="text-[9px] text-slate-400">Plazo: {promise.deadline} · +{promise.impact}%</span>
+                                                    </div>
+                                                    <span className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+                                                        active ? 'bg-emerald-400 border-emerald-400 text-slate-950' : 'border-white/20'
+                                                    }`}>
+                                                        {active && <Check className="w-3 h-3 stroke-[3]" />}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Continue Button */}
                             <button
+                                type="button"
                                 onClick={handleConfirmNewMandate}
                                 className="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-amber-400 hover:from-emerald-400 hover:to-amber-300 text-slate-950 font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-emerald-500/25 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
                             >

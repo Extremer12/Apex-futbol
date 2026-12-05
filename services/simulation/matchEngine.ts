@@ -5,6 +5,17 @@ import { generateRandomName } from '../../utils';
 import { generateNameByNationality } from '../nationalityService';
 import { checkDerbyMatch } from './derbyRegistry';
 import { getTeamStadium } from '../../data/stadiums';
+import {
+    FormationKey,
+    FormationSlot,
+    FORMATION_SLOTS,
+    FORMATION_MODIFIERS,
+    resolveFormationKey,
+    getPlayerPosition,
+    getPositionPenalty,
+    getConditionMultiplier,
+    getEffectivePlayerRating
+} from '../tacticsService';
 
 export const FORMATION_CONFIG: Record<string, Record<Player['position'], number>> = {
     '4-3-3': { 'POR': 1, 'DEF': 4, 'CEN': 3, 'DEL': 3 },
@@ -71,128 +82,204 @@ export const generateYouthPlayer = (
     };
 };
 
-export const selectMatchSquad = (team: Team): { starters: Player[]; subs: Player[] } => {
+export const selectMatchSquad = (
+    team: Team
+): { starters: Player[]; subs: Player[]; formation: FormationKey; slots: FormationSlot[] } => {
+    const squad = team.squad || [];
+    const squadMap = new Map(squad.map(p => [p.id, p]));
+
     // 1. Prioritize user custom lineup if set
     if (team.customLineup?.starterIds && team.customLineup.starterIds.length > 0) {
-        const squadMap = new Map(team.squad.map(p => [p.id, p]));
-        const starters: Player[] = [];
+        const formation = resolveFormationKey(team.customLineup.formation || team.coach?.preferredFormation);
+        const slots = FORMATION_SLOTS[formation];
+        const autoRotate = Boolean(team.customLineup.autoRotateTired);
+        const preferredBenchIds = team.customLineup.benchIds || [];
+
+        const starters: (Player | null)[] = new Array(slots.length).fill(null);
         const usedIds = new Set<number>();
 
-        // Add user chosen starters who are not injured or suspended
-        team.customLineup.starterIds.forEach(id => {
-            const p = squadMap.get(id);
-            if (p && !p.isInjured && !p.isSuspended && !usedIds.has(p.id)) {
-                starters.push(p);
-                usedIds.add(p.id);
+        // Place user-selected starters in their exact tactical slots (0..10)
+        for (let idx = 0; idx < slots.length; idx++) {
+            const id = team.customLineup.starterIds[idx];
+            const p = id !== undefined ? squadMap.get(id) : undefined;
+            if (!p || p.isInjured || p.isSuspended || usedIds.has(p.id)) continue;
+
+            if (autoRotate && (p.condition ?? 100) < 65) {
+                // Look for a fresh replacement (>=78%) of same natural position first
+                const posTarget = slots[idx].positionType;
+                const freshBenchCandidate = preferredBenchIds
+                    .map(bid => squadMap.get(bid))
+                    .find(bp =>
+                        bp &&
+                        !usedIds.has(bp.id) &&
+                        !bp.isInjured &&
+                        !bp.isSuspended &&
+                        (bp.condition ?? 100) >= 78 &&
+                        getPlayerPosition(bp) === posTarget
+                    );
+                const freshSquadCandidate = freshBenchCandidate || squad
+                    .filter(sp =>
+                        !usedIds.has(sp.id) &&
+                        !sp.isInjured &&
+                        !sp.isSuspended &&
+                        (sp.condition ?? 100) >= 78 &&
+                        getPlayerPosition(sp) === posTarget
+                    )
+                    .sort((a, b) => getEffectivePlayerRating(b, posTarget, true) - getEffectivePlayerRating(a, posTarget, true))[0];
+
+                if (freshSquadCandidate) {
+                    starters[idx] = freshSquadCandidate;
+                    usedIds.add(freshSquadCandidate.id);
+                    continue;
+                }
             }
-        });
 
-        // If any starter is missing/injured/suspended, fill from the rest of the squad by effective rating
-        if (starters.length < 11) {
-            const fillers = team.squad
-                .filter(p => !usedIds.has(p.id) && !p.isInjured && !p.isSuspended)
-                .sort((a, b) => (b.rating * ((b.condition ?? 100) / 100)) - (a.rating * ((a.condition ?? 100) / 100)));
+            starters[idx] = p;
+            usedIds.add(p.id);
+        }
 
-            for (const filler of fillers) {
-                if (starters.length >= 11) break;
-                starters.push(filler);
-                usedIds.add(filler.id);
+        // Fill any missing/injured/suspended slots specifically from benchIds first, then squad
+        for (let idx = 0; idx < slots.length; idx++) {
+            if (starters[idx]) continue;
+            const slotPos = slots[idx].positionType;
+
+            const benchCandidates = preferredBenchIds
+                .map(bid => squadMap.get(bid))
+                .filter((bp): bp is Player => Boolean(bp && !usedIds.has(bp.id) && !bp.isInjured && !bp.isSuspended))
+                .sort((a, b) => getEffectivePlayerRating(b, slotPos, true) - getEffectivePlayerRating(a, slotPos, true));
+
+            const samePosBench = benchCandidates.find(bp => getPlayerPosition(bp) === slotPos);
+            if (samePosBench) {
+                starters[idx] = samePosBench;
+                usedIds.add(samePosBench.id);
+                continue;
+            }
+
+            const squadCandidates = squad
+                .filter(sp => !usedIds.has(sp.id) && !sp.isInjured && !sp.isSuspended)
+                .sort((a, b) => getEffectivePlayerRating(b, slotPos, true) - getEffectivePlayerRating(a, slotPos, true));
+
+            if (squadCandidates.length > 0) {
+                starters[idx] = squadCandidates[0];
+                usedIds.add(squadCandidates[0].id);
+            } else {
+                const emergency = squad.filter(sp => !usedIds.has(sp.id))[0];
+                if (emergency) {
+                    starters[idx] = emergency;
+                    usedIds.add(emergency.id);
+                }
             }
         }
 
-        // Ultimate fallback if squad is severely depleted
-        if (starters.length < 11) {
-            const remaining = team.squad.filter(p => !usedIds.has(p.id));
-            for (const r of remaining) {
-                if (starters.length >= 11) break;
-                starters.push(r);
-                usedIds.add(r.id);
+        const finalStarters = starters.filter((p): p is Player => Boolean(p));
+
+        // Build up to 5 effective subs honoring user's benchIds order first
+        const subs: Player[] = [];
+        const subSet = new Set<number>();
+        for (const bid of preferredBenchIds) {
+            if (subs.length >= 5) break;
+            const bp = squadMap.get(bid);
+            if (bp && !usedIds.has(bp.id) && !subSet.has(bp.id) && !bp.isInjured && !bp.isSuspended) {
+                subs.push(bp);
+                subSet.add(bp.id);
+            }
+        }
+        if (subs.length < 5) {
+            const extraSubs = squad
+                .filter(p => !usedIds.has(p.id) && !subSet.has(p.id) && !p.isInjured && !p.isSuspended)
+                .sort((a, b) => getEffectivePlayerRating(b, getPlayerPosition(b), true) - getEffectivePlayerRating(a, getPlayerPosition(a), true));
+            for (const p of extraSubs) {
+                if (subs.length >= 5) break;
+                subs.push(p);
+                subSet.add(p.id);
             }
         }
 
-        const remainingPool = team.squad.filter(p => !usedIds.has(p.id) && !p.isInjured && !p.isSuspended);
-        const subs = remainingPool
-            .sort((a, b) => (b.rating * ((b.condition ?? 100) / 100)) - (a.rating * ((a.condition ?? 100) / 100)))
-            .slice(0, 3);
-
-        return { starters, subs };
+        return { starters: finalStarters, subs, formation, slots };
     }
 
-    // 2. Default Coach auto-selection
-    const formation = team.coach?.preferredFormation || '4-4-2';
-    const config = FORMATION_CONFIG[formation] || FORMATION_CONFIG['4-4-2'];
-    
-    // Filter available players (not injured, not suspended, condition > 30 to avoid automatic injury unless forced)
-    let availablePlayers = team.squad.filter(p => !p.isInjured && !p.isSuspended);
-    
-    // Fallback if not enough players
-    if (availablePlayers.length < 11) {
-        availablePlayers = team.squad.filter(p => !p.isSuspended);
+    // 2. Default Coach / AI auto-selection with fatigue-aware rotation
+    const formation = resolveFormationKey(team.coach?.preferredFormation);
+    const slots = FORMATION_SLOTS[formation];
+
+    let availablePlayers = squad.filter(p => !p.isInjured && !p.isSuspended);
+    if (availablePlayers.length < slots.length) {
+        availablePlayers = squad.filter(p => !p.isSuspended);
     }
-    if (availablePlayers.length < 11) {
-        availablePlayers = team.squad;
+    if (availablePlayers.length < slots.length) {
+        availablePlayers = [...squad];
     }
 
     const starters: Player[] = [];
     const availablePool = [...availablePlayers];
 
-    const pickForPosition = (pos: Player['position'], count: number) => {
-        const playersForPos = availablePool
-            .filter(p => p.position === pos)
-            .sort((a, b) => {
-                const effA = a.rating * ((a.condition ?? 100) / 100);
-                const effB = b.rating * ((b.condition ?? 100) / 100);
-                return effB - effA;
-            });
-
-        for (let i = 0; i < count; i++) {
-            if (playersForPos.length > i) {
-                const p = playersForPos[i];
-                starters.push(p);
-                const idx = availablePool.findIndex(poolP => poolP.id === p.id);
-                if (idx > -1) availablePool.splice(idx, 1);
-            } else {
-                if (availablePool.length > 0) {
-                    availablePool.sort((a, b) => {
-                        const effA = a.rating * ((a.condition ?? 100) / 100);
-                        const effB = b.rating * ((b.condition ?? 100) / 100);
-                        return effB - effA;
-                    });
-                    const p = availablePool[0];
-                    starters.push(p);
-                    availablePool.splice(0, 1);
-                }
-            }
-        }
+    const scoreCandidateForSlot = (p: Player, slotPos: Player['position']) => {
+        const eff = getEffectivePlayerRating(p, slotPos, true);
+        const fatiguePenalty = ((p.condition ?? 100) < 68 || (p.consecutiveMatches ?? 0) >= 3) ? 8 : 0;
+        return eff - fatiguePenalty;
     };
 
-    pickForPosition('POR', config['POR']);
-    pickForPosition('DEF', config['DEF']);
-    pickForPosition('CEN', config['CEN']);
-    pickForPosition('DEL', config['DEL']);
+    for (const slot of slots) {
+        if (availablePool.length === 0) break;
+        availablePool.sort((a, b) => scoreCandidateForSlot(b, slot.positionType) - scoreCandidateForSlot(a, slot.positionType));
+        const picked = availablePool.shift()!;
+        starters.push(picked);
+    }
 
     const subs = availablePool
-        .sort((a, b) => (b.rating * ((b.condition ?? 100) / 100)) - (a.rating * ((a.condition ?? 100) / 100)))
-        .slice(0, 3);
+        .sort((a, b) => getEffectivePlayerRating(b, getPlayerPosition(b), true) - getEffectivePlayerRating(a, getPlayerPosition(a), true))
+        .slice(0, 5);
 
-    return { starters, subs };
+    return { starters, subs, formation, slots };
 };
 
-export const getTeamStatsFromSquad = (starters: Player[], coach: Team['coach']) => {
+export const getTeamStatsFromSquad = (
+    starters: Player[],
+    coach: Team['coach'],
+    formation?: string
+) => {
+    const fKey = resolveFormationKey(formation || coach?.preferredFormation);
+    const slots = FORMATION_SLOTS[fKey];
+    const mods = FORMATION_MODIFIERS[fKey];
     const { lineRatingBonus: powerBonus } = getCoachEffect(coach);
-    const satisfactionBonus = (coach?.satisfactionLevel ?? 75) / 100;
+    const satisfactionDelta = Math.max(-2.0, Math.min(1.8, ((coach?.satisfactionLevel ?? 75) - 70) * 0.06));
 
-    const getLineRating = (pos: Player['position']) => {
-        const line = starters.filter(p => p.position === pos);
-        if (line.length === 0) return 40;
-        const avg = line.reduce((sum, p) => sum + (p.rating * ((p.condition ?? 100) / 100)), 0) / line.length;
-        return (avg + powerBonus) * satisfactionBonus;
-    };
+    const attRatings: number[] = [];
+    const midRatings: number[] = [];
+    const defRatings: number[] = [];
+    const gkRatings: number[] = [];
+
+    starters.forEach((p, idx) => {
+        const slot = slots[idx];
+        const slotPos = slot ? slot.positionType : getPlayerPosition(p);
+        const playerPos = getPlayerPosition(p);
+        const posPenalty = getPositionPenalty(playerPos, slotPos);
+        const baseFit = Math.max(25, p.rating - posPenalty);
+        const condMult = getConditionMultiplier(p.condition ?? 100);
+        const overloadPenalty = (p.consecutiveMatches ?? 0) >= 4 ? 2.5 : 0;
+        const pEff = Math.max(25, baseFit * condMult - overloadPenalty);
+
+        if (slotPos === 'DEL') attRatings.push(pEff);
+        else if (slotPos === 'CEN') midRatings.push(pEff);
+        else if (slotPos === 'POR') gkRatings.push(pEff);
+        else defRatings.push(pEff);
+    });
+
+    const avgOr = (arr: number[], fallback: number) =>
+        arr.length > 0 ? arr.reduce((sum, v) => sum + v, 0) / arr.length : fallback;
+
+    const attackRaw = avgOr(attRatings, 45);
+    const midfieldRaw = avgOr(midRatings, 45);
+    const defAvg = avgOr(defRatings, 45);
+    const gkAvg = avgOr(gkRatings, defAvg);
+    const defenseRaw = defRatings.length > 0 && gkRatings.length > 0
+        ? (defAvg * 0.7) + (gkAvg * 0.3)
+        : (defRatings.length > 0 ? defAvg : gkAvg);
 
     return {
-        attack: getLineRating('DEL'),
-        midfield: getLineRating('CEN'),
-        defense: (getLineRating('DEF') + getLineRating('POR')) / 2
+        attack: Math.max(30, attackRaw + powerBonus + satisfactionDelta + mods.attackBonus),
+        midfield: Math.max(30, midfieldRaw + powerBonus + satisfactionDelta + mods.midfieldBonus),
+        defense: Math.max(30, defenseRaw + powerBonus + satisfactionDelta + mods.defenseBonus)
     };
 };
 
@@ -217,32 +304,102 @@ export const simulateMatch = (
     const homeSquad = selectMatchSquad(homeTeam);
     const awaySquad = selectMatchSquad(awayTeam);
 
-    const homeStats = getTeamStatsFromSquad(homeSquad.starters, homeTeam.coach);
-    const awayStats = getTeamStatsFromSquad(awaySquad.starters, awayTeam.coach);
+    const homeStats = getTeamStatsFromSquad(homeSquad.starters, homeTeam.coach, homeSquad.formation);
+    const awayStats = getTeamStatsFromSquad(awaySquad.starters, awayTeam.coach, awaySquad.formation);
 
-    // Apply match effects to players (minutes, appearances, fatigue mitigation from fitness coach)
-    const processMatchParticipation = (squad: { starters: Player[], subs: Player[] }, team: Team) => {
+    // Snapshot entry condition & streak BEFORE match drain so injury rolls & stats reflect actual pre-match fatigue
+    const capturePreMatch = (squad: { starters: Player[]; subs: Player[] }) => {
+        const preMap = new Map<number, { condition: number; streak: number }>();
+        [...squad.starters, ...squad.subs].forEach(p => {
+            preMap.set(p.id, {
+                condition: p.condition ?? 100,
+                streak: p.consecutiveMatches ?? 0
+            });
+        });
+        return preMap;
+    };
+
+    const homePreMatch = capturePreMatch(homeSquad);
+    const awayPreMatch = capturePreMatch(awaySquad);
+
+    // Apply match effects with realistic substitutions, age factor & consecutive match accumulation
+    const processMatchParticipation = (
+        squad: { starters: Player[]; subs: Player[]; slots: FormationSlot[] },
+        team: Team
+    ) => {
         const { fatigueResistancePct } = getFitnessEffect(team.clubStaff?.fitnessCoach);
         const fatigueMitigation = fatigueResistancePct / 100;
+
+        // Pick up to 5 outfield starters to be substituted around 68' (prioritizing lowest condition / highest streak)
+        const starterSubPairs: Array<{ starter: Player; sub: Player }> = [];
+        const availableSubs = [...squad.subs];
+        const subbedStarterIds = new Set<number>();
+
+        const outfieldStarters = squad.starters
+            .map((p, idx) => ({ p, idx, slotPos: squad.slots[idx]?.positionType || getPlayerPosition(p) }))
+            .filter(item => item.slotPos !== 'POR')
+            .sort((a, b) => {
+                const scoreA = (a.p.condition ?? 100) - ((a.p.consecutiveMatches ?? 0) * 6);
+                const scoreB = (b.p.condition ?? 100) - ((b.p.consecutiveMatches ?? 0) * 6);
+                return scoreA - scoreB;
+            });
+
+        const maxSubsToUse = Math.min(5, availableSubs.length, outfieldStarters.length);
+        for (const item of outfieldStarters) {
+            if (starterSubPairs.length >= maxSubsToUse) break;
+            const compatSubIdx = availableSubs.findIndex(s => getPlayerPosition(s) === item.slotPos);
+            const fallbackSubIdx = compatSubIdx >= 0
+                ? compatSubIdx
+                : availableSubs.findIndex(s => getPlayerPosition(s) !== 'POR');
+            if (fallbackSubIdx >= 0) {
+                const sub = availableSubs.splice(fallbackSubIdx, 1)[0];
+                starterSubPairs.push({ starter: item.p, sub });
+                subbedStarterIds.add(item.p.id);
+            }
+        }
+
+        const starterIdSet = new Set(squad.starters.map(p => p.id));
+        const usedSubIds = new Set(starterSubPairs.map(pair => pair.sub.id));
 
         squad.starters.forEach(p => {
             p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
             p.stats.appearances += 1;
-            p.stats.minutes += 90;
-            const drain = (15 + Math.random() * 15) * (1 - fatigueMitigation);
-            p.condition = Math.round(Math.max(10, (p.condition ?? 100) - drain));
+
+            const wasSubbed = subbedStarterIds.has(p.id);
+            p.stats.minutes += wasSubbed ? 68 : 90;
+
+            const prevConsecutive = p.consecutiveMatches ?? 0;
+            const age = p.age ?? 25;
+            const agePenalty = age >= 34 ? 5 : age >= 31 ? 2.5 : age <= 20 ? 1.5 : 0;
+            const streakPenalty = prevConsecutive >= 1 ? Math.min(14, prevConsecutive * 3.5) : 0;
+            const baseDrain = wasSubbed ? (15 + Math.random() * 5) : (21 + Math.random() * 7);
+            const totalDrain = (baseDrain + agePenalty + streakPenalty) * (1 - fatigueMitigation);
+
+            p.condition = Math.round(Math.max(10, (p.condition ?? 100) - totalDrain));
+            p.consecutiveMatches = prevConsecutive + 1;
         });
-        squad.subs.forEach(p => {
-            p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
-            p.stats.appearances += 1;
-            p.stats.minutes += 30;
-            const drain = (5 + Math.random() * 10) * (1 - fatigueMitigation);
-            p.condition = Math.round(Math.max(10, (p.condition ?? 100) - drain));
+
+        starterSubPairs.forEach(({ sub }) => {
+            sub.stats = sub.stats ? { ...sub.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
+            sub.stats.appearances += 1;
+            sub.stats.minutes += 22;
+            const drain = (6 + Math.random() * 4) * (1 - fatigueMitigation);
+            sub.condition = Math.round(Math.max(10, (sub.condition ?? 100) - drain));
+            sub.consecutiveMatches = 0;
         });
+
+        // Reset consecutive matches streak for every player who rested (not in starting XI)
+        team.squad.forEach(p => {
+            if (!starterIdSet.has(p.id) && !usedSubIds.has(p.id)) {
+                p.consecutiveMatches = 0;
+            }
+        });
+
+        return usedSubIds;
     };
 
-    processMatchParticipation(homeSquad, homeTeam);
-    processMatchParticipation(awaySquad, awayTeam);
+    const homeUsedSubIds = processMatchParticipation(homeSquad, homeTeam);
+    const awayUsedSubIds = processMatchParticipation(awaySquad, awayTeam);
 
     // Tactical Influence
     const homeStyle = homeTeam.coach?.style || 'Balanced';
@@ -279,10 +436,13 @@ export const simulateMatch = (
     const effectiveQualityDiff = isDerby ? rawQualityDiff * 0.75 : rawQualityDiff;
     const derbyHomeBonus = isDerby ? 1.5 : 0;
 
-    const homeControl = homeStats.midfield + effectiveQualityDiff * 0.25 + (Math.random() * 10) + homeTacticalBonus + attendanceAtmosphereBonus + derbyHomeBonus;
-    const awayControl = awayStats.midfield + (Math.random() * 10) + awayTacticalBonus;
+    const homeFormShift = FORMATION_MODIFIERS[homeSquad.formation].possessionShift;
+    const awayFormShift = FORMATION_MODIFIERS[awaySquad.formation].possessionShift;
+
+    const homeControl = Math.max(15, homeStats.midfield + effectiveQualityDiff * 0.30 + (Math.random() * 8) + homeTacticalBonus + attendanceAtmosphereBonus + derbyHomeBonus);
+    const awayControl = Math.max(15, awayStats.midfield + (Math.random() * 8) + awayTacticalBonus);
     const totalControl = homeControl + awayControl;
-    const homePossession = homeControl / totalControl;
+    const homePossession = Math.max(0.24, Math.min(0.76, (homeControl / totalControl) + homeFormShift - awayFormShift));
 
     const getMoralBonus = (m: Morale) => ({ 'Feliz': 3, 'Contento': 1, 'Normal': 0, 'Descontento': -2, 'Enojado': -5 }[m]);
     const getFormBonus = (f: string[]) => f.slice(0, 3).reduce((acc, v) => acc + (v === 'W' ? 2 : v === 'L' ? -1 : 0), 0);
@@ -290,21 +450,24 @@ export const simulateMatch = (
     const homeMomentum = getMoralBonus(homeTeam.teamMorale) + getFormBonus(homeTableRow?.form || []);
     const awayMomentum = getMoralBonus(awayTeam.teamMorale) + getFormBonus(awayTableRow?.form || []);
 
-    let homeChances = 4 + (homePossession * 6) + (homeStats.attack - awayStats.defense) / 5 + (homeMomentum / 3);
-    let awayChances = 4 + ((1 - homePossession) * 6) + (awayStats.attack - homeStats.defense) / 5 + (awayMomentum / 3);
+    const attVsDefHome = homeStats.attack - awayStats.defense;
+    const attVsDefAway = awayStats.attack - homeStats.defense;
 
-    if (homeStyle === 'Attacking') { homeChances += 2; awayChances += 1; }
-    if (homeStyle === 'Defensive') { homeChances -= 2; awayChances -= 2; }
-    if (homeStyle === 'Possession') { homeChances += 1; awayChances -= 1; }
-    if (homeStyle === 'Counter') { homeChances += 1; awayChances += 1; }
+    let homeChances = 3.8 + (homePossession * 5.8) + (attVsDefHome * 0.28) + (homeMomentum * 0.3);
+    let awayChances = 3.5 + ((1 - homePossession) * 5.5) + (attVsDefAway * 0.28) + (awayMomentum * 0.3);
 
-    if (awayStyle === 'Attacking') { awayChances += 2; homeChances += 1; }
-    if (awayStyle === 'Defensive') { awayChances -= 2; homeChances -= 2; }
-    if (awayStyle === 'Possession') { awayChances += 1; homeChances -= 1; }
-    if (awayStyle === 'Counter') { awayChances += 1; homeChances += 1; }
+    if (homeStyle === 'Attacking') { homeChances += 1.6; awayChances += 0.8; }
+    if (homeStyle === 'Defensive') { homeChances -= 1.6; awayChances -= 1.6; }
+    if (homeStyle === 'Possession') { homeChances += 0.9; awayChances -= 0.9; }
+    if (homeStyle === 'Counter') { homeChances += 0.8; awayChances += 0.7; }
 
-    homeChances = Math.max(2, Math.min(12, homeChances + (Math.random() * 4) - 2));
-    awayChances = Math.max(2, Math.min(12, awayChances + (Math.random() * 4) - 2));
+    if (awayStyle === 'Attacking') { awayChances += 1.6; homeChances += 0.8; }
+    if (awayStyle === 'Defensive') { awayChances -= 1.6; homeChances -= 1.6; }
+    if (awayStyle === 'Possession') { awayChances += 0.9; homeChances -= 0.9; }
+    if (awayStyle === 'Counter') { awayChances += 0.8; homeChances += 0.7; }
+
+    homeChances = Math.max(1, Math.min(14, homeChances + (Math.random() * 2.6) - 1.3));
+    awayChances = Math.max(1, Math.min(14, awayChances + (Math.random() * 2.6) - 1.3));
 
     let homeScore = 0;
     let awayScore = 0;
@@ -328,8 +491,8 @@ export const simulateMatch = (
     const homeAttackerRating = homeStats.attack;
     const awayAttackerRating = awayStats.attack;
 
-    const homeConversionRate = 0.12 + ((homeAttackerRating - 70) / 250) + ((homeStats.attack - awayStats.defense) / 300);
-    const awayConversionRate = 0.12 + ((awayAttackerRating - 70) / 250) + ((awayStats.attack - homeStats.defense) / 300);
+    const homeConversionRate = Math.max(0.05, Math.min(0.38, 0.125 + ((homeAttackerRating - 72) / 180) + (attVsDefHome / 200)));
+    const awayConversionRate = Math.max(0.04, Math.min(0.36, 0.115 + ((awayAttackerRating - 72) / 180) + (attVsDefAway / 200)));
 
     const getScorer = (squad: { starters: Player[], subs: Player[] }): Player => {
         const potential = squad.starters.filter(p => p.position === 'DEL' || p.position === 'CEN');
@@ -350,22 +513,40 @@ export const simulateMatch = (
         return potential[Math.floor(Math.random() * potential.length)];
     };
 
-    const processRandomEvents = (squad: { starters: Player[], subs: Player[] }, teamName: string, team: Team) => {
+    const processRandomEvents = (
+        squad: { starters: Player[]; subs: Player[] },
+        preMatch: Map<number, { condition: number; streak: number }>,
+        teamName: string,
+        team: Team
+    ) => {
         const doctor = team.clubStaff?.doctor;
         const { injuryFactor: doctorFactor } = getDoctorEffect(doctor);
         const doctorPower = doctor?.power ?? 40;
 
         squad.starters.forEach(p => {
-            const baseInjuryChance = p.condition && p.condition < 60 ? 0.03 : 0.01;
+            const snap = preMatch.get(p.id) || { condition: p.condition ?? 100, streak: p.consecutiveMatches ?? 0 };
+            const cond = snap.condition;
+            const streak = snap.streak;
+
+            let baseInjuryChance = 0.008;
+            if (cond < 50) baseInjuryChance = 0.130;
+            else if (cond < 65) baseInjuryChance = 0.060;
+            else if (cond < 80) baseInjuryChance = 0.022;
+
+            if (streak >= 3) {
+                baseInjuryChance += 0.015 * (streak - 2);
+            }
+
             const injuryChance = baseInjuryChance * doctorFactor;
 
             if (Math.random() < injuryChance && !p.isInjured) {
                 p.isInjured = true;
-                const baseWeeks = 1 + Math.floor(Math.random() * 4);
+                const baseWeeks = (cond < 60 ? 2 : 1) + Math.floor(Math.random() * 4);
                 // Top doctors reduce severity of injury
                 p.injuryWeeksRemaining = doctorPower >= 85 ? Math.max(1, baseWeeks - 1) : baseWeeks;
                 if (isUserMatch) {
-                    events.push(`🚑 ¡Malas noticias para ${teamName}! ${p.name} ha sufrido una lesión muscular y estará fuera ${p.injuryWeeksRemaining} semanas.`);
+                    const overloadTag = cond < 65 ? ' por sobrecarga física' : '';
+                    events.push(`🚑 ¡Malas noticias para ${teamName}! ${p.name} ha sufrido una lesión muscular${overloadTag} y estará fuera ${p.injuryWeeksRemaining} semanas.`);
                 }
             }
 
@@ -385,8 +566,8 @@ export const simulateMatch = (
         });
     };
 
-    processRandomEvents(homeSquad, homeTeam.name, homeTeam);
-    processRandomEvents(awaySquad, awayTeam.name, awayTeam);
+    processRandomEvents(homeSquad, homePreMatch, homeTeam.name, homeTeam);
+    processRandomEvents(awaySquad, awayPreMatch, awayTeam.name, awayTeam);
 
     // Simulate Home Chances
     for (let i = 0; i < Math.round(homeChances); i++) {
@@ -514,6 +695,23 @@ export const simulateMatch = (
                 : `90' ⏱️ Final del tiempo reglamentario. ¡Nos vamos a la prórroga!`;
             events.push(extraTimeNotice);
         }
+
+        // Extra-time physical drain (+7% for players on pitch) and 30 extra minutes
+        const applyExtraTimeDrain = (squad: { starters: Player[]; subs: Player[] }, usedSubs: Set<number>) => {
+            squad.starters.forEach(p => {
+                p.condition = Math.round(Math.max(10, (p.condition ?? 100) - 7));
+                if (p.stats) p.stats.minutes += 30;
+            });
+            squad.subs.forEach(p => {
+                if (usedSubs.has(p.id)) {
+                    p.condition = Math.round(Math.max(10, (p.condition ?? 100) - 5));
+                    if (p.stats) p.stats.minutes += 30;
+                }
+            });
+        };
+        applyExtraTimeDrain(homeSquad, homeUsedSubIds);
+        applyExtraTimeDrain(awaySquad, awayUsedSubIds);
+
         const etHomeChances = Math.max(1, homeChances / 4);
         const etAwayChances = Math.max(1, awayChances / 4);
 
@@ -544,20 +742,27 @@ export const simulateMatch = (
 
         if (isStillTied) {
             if (isUserMatch) events.push(`120' ⏱️ Final de la prórroga. ¡La serie se decidirá en los penales!`);
+            const homeAvgOvr = homeSquad.starters.reduce((s, p) => s + p.rating, 0) / Math.max(1, homeSquad.starters.length);
+            const awayAvgOvr = awaySquad.starters.reduce((s, p) => s + p.rating, 0) / Math.max(1, awaySquad.starters.length);
+            const homeGkRating = (homeSquad.starters[0]?.rating ?? 74);
+            const awayGkRating = (awaySquad.starters[0]?.rating ?? 74);
+            const homePenProb = Math.max(0.62, Math.min(0.86, 0.74 + (homeAvgOvr - awayGkRating) * 0.006));
+            const awayPenProb = Math.max(0.60, Math.min(0.85, 0.72 + (awayAvgOvr - homeGkRating) * 0.006));
+
             let homePens = 0;
             let awayPens = 0;
             for (let k = 0; k < 5; k++) {
-                if (Math.random() > 0.2) homePens++;
-                if (Math.random() > 0.2) awayPens++;
+                if (Math.random() < homePenProb) homePens++;
+                if (Math.random() < awayPenProb) awayPens++;
             }
             let suddenDeathRounds = 0;
             while (homePens === awayPens && suddenDeathRounds < 25) {
-                if (Math.random() > 0.2) homePens++;
-                if (Math.random() > 0.2) awayPens++;
+                if (Math.random() < homePenProb) homePens++;
+                if (Math.random() < awayPenProb) awayPens++;
                 suddenDeathRounds++;
             }
             if (homePens === awayPens) {
-                if (Math.random() > 0.5) homePens++;
+                if (Math.random() < (homePenProb / (homePenProb + awayPenProb))) homePens++;
                 else awayPens++;
             }
             penaltiesResult = { home: homePens, away: awayPens };
@@ -613,225 +818,4 @@ export const simulateMatch = (
     };
 };
 
-/**
- * Fast Poisson-based macro-simulation for distant AI-only leagues.
- * Executes in ~0.01ms per match (85-90% faster than full simulation)
- * while maintaining authentic football scorelines, standings, and top scorer statistics.
- */
-export const simulateMacroMatch = (
-    homeTeam: Team,
-    awayTeam: Team,
-    homeTableRow?: LeagueTableRow,
-    awayTableRow?: LeagueTableRow,
-    isCupMatch: boolean = false,
-    aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number }
-): {
-    homeScore: number;
-    awayScore: number;
-    events: string[];
-    scorers: { playerId: number; playerName: string; minute: number }[];
-    penalties?: { home: number; away: number };
-    stats: MatchLiveStats;
-} => {
-    const derbyInfo = checkDerbyMatch(homeTeam, awayTeam);
-
-    // 1. Fast calculation of attacking & defensive power driven by real squad ratings
-    const getQuickRatings = (team: Team) => {
-        if (team.squadPower) {
-            return {
-                att: (team.squadPower.attack * 0.65) + (team.squadPower.overall * 0.35),
-                def: (team.squadPower.defense * 0.65) + (team.squadPower.overall * 0.35)
-            };
-        }
-        if (!team.squad || team.squad.length === 0) return { att: 70, def: 70 };
-        let attSum = 0, attCount = 0;
-        let defSum = 0, defCount = 0;
-        const len = Math.min(team.squad.length, 20);
-        for (let i = 0; i < len; i++) {
-            const p = team.squad[i];
-            if (p.position === 'DEL' || p.position === 'CEN') {
-                attSum += p.rating;
-                attCount++;
-            } else {
-                defSum += p.rating;
-                defCount++;
-            }
-        }
-        return {
-            att: attCount > 0 ? attSum / attCount : 70,
-            def: defCount > 0 ? defSum / defCount : 70
-        };
-    };
-
-    const homeRatings = getQuickRatings(homeTeam);
-    const awayRatings = getQuickRatings(awayTeam);
-
-    const getFormDelta = (row?: LeagueTableRow) => {
-        if (!row || !row.form || row.form.length === 0) return 0;
-        return row.form.slice(0, 3).reduce((acc, r) => acc + (r === 'W' ? 0.08 : r === 'L' ? -0.05 : 0), 0);
-    };
-
-    // Home advantage (+4 effective rating points and +0.25 base xG)
-    const homePowerDiff = (homeRatings.att - awayRatings.def) + 4;
-    const awayPowerDiff = (awayRatings.att - homeRatings.def) - 2;
-
-    const homeLambda = Math.max(0.2, Math.min(4.5, 1.35 + (homePowerDiff * 0.04) + getFormDelta(homeTableRow)));
-    const awayLambda = Math.max(0.1, Math.min(4.0, 1.05 + (awayPowerDiff * 0.04) + getFormDelta(awayTableRow)));
-
-    // Knuth's algorithm for Poisson random variable
-    const samplePoisson = (lambda: number): number => {
-        const L = Math.exp(-lambda);
-        let k = 0;
-        let p = 1;
-        do {
-            k++;
-            p *= Math.random();
-        } while (p > L && k < 12);
-        return Math.min(8, k - 1);
-    };
-
-    let homeScore = samplePoisson(homeLambda);
-    let awayScore = samplePoisson(awayLambda);
-
-    const scorers: { playerId: number; playerName: string; minute: number }[] = [];
-
-    // Award appearances and minutes to top 11 active squad members
-    const processMacroSquadParticipation = (team: Team, concededGoals: number) => {
-        if (!team.squad || team.squad.length === 0) return;
-        const starters = [...team.squad]
-            .sort((a, b) => (b.rating * ((b.condition ?? 100) / 100)) - (a.rating * ((a.condition ?? 100) / 100)))
-            .slice(0, 11);
-
-        starters.forEach(p => {
-            p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
-            p.stats.appearances += 1;
-            p.stats.minutes += 90;
-        });
-
-        if (concededGoals === 0) {
-            const gk = starters.find(p => p.position === 'POR') || team.squad.find(p => p.position === 'POR') || starters[0];
-            if (gk) {
-                gk.stats = gk.stats ? { ...gk.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
-                gk.stats.cleanSheets = (gk.stats.cleanSheets || 0) + 1;
-            }
-        }
-    };
-
-    processMacroSquadParticipation(homeTeam, awayScore);
-    processMacroSquadParticipation(awayTeam, homeScore);
-
-    // Weighted goal and assist assignment based on player ratings
-    const assignGoals = (team: Team, count: number) => {
-        if (count <= 0 || !team.squad || team.squad.length === 0) return;
-        const attackers = team.squad.filter(p => p.position === 'DEL' || p.position === 'CEN');
-        const pool = attackers.length > 0 ? attackers : team.squad;
-
-        // Weight exponentially by rating: rating 85 gets ~3.5x weight of rating 70
-        const weights = pool.map(p => Math.pow(Math.max(45, p.rating) - 40, 2.5));
-        const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-
-        for (let i = 0; i < count; i++) {
-            const minute = Math.floor(Math.random() * 90) + 1;
-            let rand = Math.random() * totalWeight;
-            let scorer = pool[0];
-            for (let j = 0; j < pool.length; j++) {
-                rand -= weights[j];
-                if (rand <= 0) {
-                    scorer = pool[j];
-                    break;
-                }
-            }
-
-            scorer.stats = scorer.stats ? { ...scorer.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
-            scorer.stats.goals++;
-            scorers.push({ playerId: scorer.id, playerName: scorer.name, minute });
-
-            // Assign assist in ~65% of goals
-            if (Math.random() < 0.65 && pool.length > 1) {
-                const assisterCandidates = team.squad.filter(p => p.id !== scorer.id && (p.position === 'CEN' || p.position === 'DEL' || p.position === 'DEF'));
-                if (assisterCandidates.length > 0) {
-                    const assisterWeights = assisterCandidates.map(p => Math.pow(Math.max(45, p.rating) - 40, 2));
-                    const totalAssisterWeight = assisterWeights.reduce((s, w) => s + w, 0);
-                    let aRand = Math.random() * totalAssisterWeight;
-                    let assister = assisterCandidates[0];
-                    for (let k = 0; k < assisterCandidates.length; k++) {
-                        aRand -= assisterWeights[k];
-                        if (aRand <= 0) {
-                            assister = assisterCandidates[k];
-                            break;
-                        }
-                    }
-                    assister.stats = assister.stats ? { ...assister.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
-                    assister.stats.assists++;
-                }
-            }
-        }
-    };
-
-    assignGoals(homeTeam, homeScore);
-    assignGoals(awayTeam, awayScore);
-
-    let penaltiesResult: { home: number; away: number } | undefined;
-    const isTied = aggregateContext
-        ? (aggregateContext.firstLegAwayScore + homeScore === aggregateContext.firstLegHomeScore + awayScore)
-        : (homeScore === awayScore);
-
-    if (isCupMatch && isTied) {
-        if (Math.random() < 0.25) {
-            homeScore++;
-            assignGoals(homeTeam, 1);
-        }
-        if (Math.random() < 0.22) {
-            awayScore++;
-            assignGoals(awayTeam, 1);
-        }
-
-        const isStillTied = aggregateContext
-            ? (aggregateContext.firstLegAwayScore + homeScore === aggregateContext.firstLegHomeScore + awayScore)
-            : (homeScore === awayScore);
-
-        if (isStillTied) {
-            let homePens = 0;
-            let awayPens = 0;
-            for (let k = 0; k < 5; k++) {
-                if (Math.random() > 0.22) homePens++;
-                if (Math.random() > 0.25) awayPens++;
-            }
-            let suddenDeath = 0;
-            while (homePens === awayPens && suddenDeath < 20) {
-                if (Math.random() > 0.22) homePens++;
-                if (Math.random() > 0.25) awayPens++;
-                suddenDeath++;
-            }
-            if (homePens === awayPens) {
-                if (Math.random() > 0.5) homePens++;
-                else awayPens++;
-            }
-            penaltiesResult = { home: homePens, away: awayPens };
-        }
-    }
-
-    const macroPossession = Math.round(Math.max(25, Math.min(75, 50 + (homePowerDiff * 1.5))));
-    const macroHomeShots = Math.max(homeScore, Math.round(homeLambda * 3 + (Math.random() * 2)));
-    const macroAwayShots = Math.max(awayScore, Math.round(awayLambda * 3 + (Math.random() * 2)));
-
-    return {
-        homeScore,
-        awayScore,
-        events: [],
-        scorers,
-        penalties: penaltiesResult,
-        stats: {
-            homePossession: macroPossession,
-            awayPossession: 100 - macroPossession,
-            homeShots: macroHomeShots,
-            awayShots: macroAwayShots,
-            homeShotsOnTarget: Math.max(homeScore, Math.round(macroHomeShots * 0.4)),
-            awayShotsOnTarget: Math.max(awayScore, Math.round(macroAwayShots * 0.4)),
-            homeFouls: Math.floor(Math.random() * 8) + 6,
-            awayFouls: Math.floor(Math.random() * 8) + 6,
-            isDerby: derbyInfo.isDerby,
-            derbyName: derbyInfo.derbyName
-        }
-    };
-};
+export { simulateMacroMatch } from './macroMatchEngine';

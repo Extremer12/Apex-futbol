@@ -132,7 +132,9 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
         const played = gameState.schedule.find(s =>
         ((fix.id && s.id && fix.id === s.id) ||
             (s.homeTeamId === fix.homeTeamId && s.awayTeamId === fix.awayTeamId && isCompetitionMatch(s.competition) &&
-                (s.week === fix.week || (s.leg !== undefined && fix.leg !== undefined && s.leg === fix.leg))))
+                ((fix.week > 0 && s.week > 0)
+                    ? s.week === fix.week
+                    : (s.week === fix.week || (s.leg !== undefined && fix.leg !== undefined && s.leg === fix.leg)))))
         );
 
         if (played) {
@@ -404,7 +406,11 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                                                         {group.name}
                                                     </h4>
                                                     <span className="text-[10px] font-bold text-amber-400/70 uppercase">
-                                                        Fecha {group.fixtures.filter(f => f.result).length > 0 ? `${Math.min(6, Math.floor(group.fixtures.filter(f => f.result).length / 2))}/6` : '0/6'}
+                                                        {(() => {
+                                                            const totalMatchdays = Math.max(1, Math.floor((group.fixtures?.length || 12) / 2));
+                                                            const playedMatchdays = Math.min(totalMatchdays, Math.floor(group.fixtures.filter(f => f.result).length / 2));
+                                                            return `Fecha ${playedMatchdays}/${totalMatchdays}`;
+                                                        })()}
                                                     </span>
                                                 </div>
                                                 <table className="w-full text-xs">

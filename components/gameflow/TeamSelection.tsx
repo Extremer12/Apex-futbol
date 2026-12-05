@@ -22,7 +22,7 @@ export const TeamSelection: React.FC<TeamSelectionProps> = ({ player, onSelectTe
             void loadTeamCatalog().then(setTeamsCatalog);
         }
         void import('../../services/resources/providers/DefaultResourceProvider').then(m =>
-            m.DefaultResourceProvider.preloadAssets()
+            m.DefaultResourceProvider.preloadClubLogos()
         );
     }, [teamsCatalog.length]);
 

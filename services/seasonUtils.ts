@@ -206,9 +206,90 @@ export const isSeasonCompleted = (gameState: GameState | null): boolean => {
 /**
  * Extracts complete season recap data for the summary screen and hero card.
  */
+/**
+ * Accurately determines whether a club has been eliminated from a cup competition.
+ * Never treats group/swiss phases or an incomplete two-legged tie (only Leg 1 played) as eliminated.
+ */
+export function isTeamEliminatedFromCup(cup: CupCompetition | undefined | null, teamId: number): boolean {
+    if (!cup) return false;
+    if (cup.phase === 'groups' || cup.phase === 'swiss') return false;
+
+    if (cup.phase === 'knockout' && cup.rounds && cup.rounds.length > 0) {
+        for (const round of cup.rounds) {
+            if (!round) continue;
+            const hasSecondLeg = Boolean(round.secondLegFixtures && round.secondLegFixtures.length > 0);
+            if (hasSecondLeg) {
+                const idx1 = round.fixtures?.findIndex(f => f.homeTeamId === teamId || f.awayTeamId === teamId) ?? -1;
+                const leg1 = idx1 >= 0 ? round.fixtures[idx1] : undefined;
+                const leg2 = idx1 >= 0
+                    ? round.secondLegFixtures?.[idx1]
+                    : round.secondLegFixtures?.find(f => f.homeTeamId === teamId || f.awayTeamId === teamId);
+
+                if (leg1 && leg2 && leg1.result !== undefined && leg2.result !== undefined) {
+                    const winnerId = determineTwoLeggedTieWinner(leg1, leg2);
+                    if (winnerId !== null && winnerId !== teamId) {
+                        return true;
+                    }
+                }
+            } else {
+                const playedMatch = round.fixtures?.find(
+                    f => (f.homeTeamId === teamId || f.awayTeamId === teamId) && f.result !== undefined
+                );
+                if (playedMatch) {
+                    const winnerId = determineCupWinner(playedMatch);
+                    if (winnerId !== null && winnerId !== teamId) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+function cloneCupsForSummary(cups: GameState['cups']): GameState['cups'] {
+    const cloned: Record<string, CupCompetition | undefined> = {};
+    for (const [key, cup] of Object.entries(cups || {})) {
+        if (!cup) {
+            cloned[key] = undefined;
+            continue;
+        }
+        cloned[key] = {
+            ...cup,
+            rounds: (cup.rounds || []).map(r => ({
+                ...r,
+                fixtures: (r.fixtures || []).map(f => ({ ...f })),
+                secondLegFixtures: r.secondLegFixtures ? r.secondLegFixtures.map(f => ({ ...f })) : undefined
+            })),
+            groups: cup.groups
+                ? cup.groups.map(g => ({
+                    ...g,
+                    teams: [...g.teams],
+                    table: g.table.map(row => ({ ...row, form: [...(row.form || [])] })),
+                    fixtures: g.fixtures.map(f => ({ ...f }))
+                }))
+                : undefined,
+            swissTable: cup.swissTable ? cup.swissTable.map(row => ({ ...row })) : undefined,
+            swissFixtures: cup.swissFixtures ? cup.swissFixtures.map(f => ({ ...f })) : undefined,
+            statistics: cup.statistics
+                ? {
+                    ...cup.statistics,
+                    topScorers: [...(cup.statistics.topScorers || [])],
+                    topAssisters: cup.statistics.topAssisters ? [...cup.statistics.topAssisters] : undefined,
+                    championsHistory: [...(cup.statistics.championsHistory || [])]
+                }
+                : undefined
+        };
+    }
+    return cloned as GameState['cups'];
+}
+
 export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData => {
-    // Ensure all season competitions are cleanly finalized so no tournament remains "En Disputa"
-    finalizeSeasonCompetitions(gameState.cups, gameState.allTeams, gameState.schedule);
+    // Clone cups & schedule before finalizing so React renders never mutate live GameState
+    const workingCups = cloneCupsForSummary(gameState.cups);
+    const workingSchedule = (gameState.schedule || []).map(m => ({ ...m }));
+    finalizeSeasonCompetitions(workingCups, gameState.allTeams, workingSchedule);
 
     const isArgentina = gameState.team.leagueId === LeagueId.LIGA_ARGENTINA;
     const userLeagueId = gameState.team.leagueId;
@@ -294,27 +375,27 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
 
     const resolveCupChampion = (cup?: CupCompetition): Team | null => resolveCupSummary(cup).team;
 
-    const aperturaSummary = resolveCupSummary(gameState.cups?.aperturaPlayoffs);
-    const clausuraSummary = resolveCupSummary(gameState.cups?.clausuraPlayoffs);
+    const aperturaSummary = resolveCupSummary(workingCups?.aperturaPlayoffs);
+    const clausuraSummary = resolveCupSummary(workingCups?.clausuraPlayoffs);
     const aperturaChampion = aperturaSummary.team;
     const clausuraChampion = clausuraSummary.team;
 
     // Cups
     const cupsToCheck: [string, CupCompetition | undefined][] = [
-        ['Copa Argentina', gameState.cups?.copaArgentina],
-        ['Copa MX', gameState.cups?.copaMx],
-        ['FA Cup', gameState.cups?.faCup],
-        ['Carabao Cup', gameState.cups?.carabaoCup],
-        ['Copa del Rey', gameState.cups?.copaDelRey],
-        ['DFB-Pokal', gameState.cups?.dfbPokal],
-        ['Coppa Italia', gameState.cups?.coppaItalia],
-        ['Copa Libertadores', gameState.cups?.copaLibertadores],
-        ['Copa Sudamericana', gameState.cups?.copaSudamericana],
-        ['UEFA Champions League', gameState.cups?.championsLeague],
-        ['UEFA Europa League', gameState.cups?.europaLeague],
-        ['Recopa Sudamericana', gameState.cups?.recopaSudamericana],
-        ['Mundial de Clubes FIFA', gameState.cups?.clubWorldCup],
-        ['Copa Intercontinental', gameState.cups?.copaIntercontinental],
+        ['Copa Argentina', workingCups?.copaArgentina],
+        ['Copa MX', workingCups?.copaMx],
+        ['FA Cup', workingCups?.faCup],
+        ['Carabao Cup', workingCups?.carabaoCup],
+        ['Copa del Rey', workingCups?.copaDelRey],
+        ['DFB-Pokal', workingCups?.dfbPokal],
+        ['Coppa Italia', workingCups?.coppaItalia],
+        ['Copa Libertadores', workingCups?.copaLibertadores],
+        ['Copa Sudamericana', workingCups?.copaSudamericana],
+        ['UEFA Champions League', workingCups?.championsLeague],
+        ['UEFA Europa League', workingCups?.europaLeague],
+        ['Recopa Sudamericana', workingCups?.recopaSudamericana],
+        ['Mundial de Clubes FIFA', workingCups?.clubWorldCup],
+        ['Copa Intercontinental', workingCups?.copaIntercontinental],
     ];
 
     const cupWinners: { cupName: string; winnerTeam: Team | null }[] = [];
@@ -366,23 +447,23 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         };
     };
 
-    const primerAscensoSummary = resolveCupSummary(gameState.cups?.nacionalPrimerAscenso);
+    const primerAscensoSummary = resolveCupSummary(workingCups?.nacionalPrimerAscenso);
     const pnLeagueSummary = getLeagueSummary(LeagueId.PRIMERA_NACIONAL);
 
     const allChampions: CompetitionChampionItem[] = [
         // Internacionales
-        buildCupChamp('Copa Libertadores', 'COPA_LIBERTADORES', 'Internacional', 'Copa', gameState.cups?.copaLibertadores, 'Gloria Eterna'),
-        buildCupChamp('Copa Sudamericana', 'COPA_SUDAMERICANA', 'Internacional', 'Copa', gameState.cups?.copaSudamericana, 'La Gran Conquista'),
-        buildCupChamp('Recopa Sudamericana', 'RECOPA_SUDAMERICANA', 'Internacional', 'Copa', gameState.cups?.recopaSudamericana, 'Campeón Recopa'),
-        buildCupChamp('UEFA Champions League', 'CHAMPIONS_LEAGUE', 'Internacional', 'Copa', gameState.cups?.championsLeague, 'Campeón Europeo'),
-        buildCupChamp('UEFA Europa League', 'EUROPA_LEAGUE', 'Internacional', 'Copa', gameState.cups?.europaLeague, 'Campeón'),
-        buildCupChamp('Mundial de Clubes FIFA', 'CLUB_WORLD_CUP', 'Internacional', 'Copa', gameState.cups?.clubWorldCup, 'Campeón Mundial'),
-        buildCupChamp('Copa Intercontinental', 'COPA_INTERCONTINENTAL', 'Internacional', 'Copa', gameState.cups?.copaIntercontinental, 'Campeón Intercontinental'),
+        buildCupChamp('Copa Libertadores', 'COPA_LIBERTADORES', 'Internacional', 'Copa', workingCups?.copaLibertadores, 'Gloria Eterna'),
+        buildCupChamp('Copa Sudamericana', 'COPA_SUDAMERICANA', 'Internacional', 'Copa', workingCups?.copaSudamericana, 'La Gran Conquista'),
+        buildCupChamp('Recopa Sudamericana', 'RECOPA_SUDAMERICANA', 'Internacional', 'Copa', workingCups?.recopaSudamericana, 'Campeón Recopa'),
+        buildCupChamp('UEFA Champions League', 'CHAMPIONS_LEAGUE', 'Internacional', 'Copa', workingCups?.championsLeague, 'Campeón Europeo'),
+        buildCupChamp('UEFA Europa League', 'EUROPA_LEAGUE', 'Internacional', 'Copa', workingCups?.europaLeague, 'Campeón'),
+        buildCupChamp('Mundial de Clubes FIFA', 'CLUB_WORLD_CUP', 'Internacional', 'Copa', workingCups?.clubWorldCup, 'Campeón Mundial'),
+        buildCupChamp('Copa Intercontinental', 'COPA_INTERCONTINENTAL', 'Internacional', 'Copa', workingCups?.copaIntercontinental, 'Campeón Intercontinental'),
 
         // Argentina
-        buildCupChamp('Torneo Apertura', 'LIGA_ARGENTINA', 'Argentina', 'Liga', gameState.cups?.aperturaPlayoffs, 'Campeón Apertura'),
-        buildCupChamp('Torneo Clausura', 'LIGA_ARGENTINA', 'Argentina', 'Liga', gameState.cups?.clausuraPlayoffs, 'Campeón Clausura'),
-        buildCupChamp('Copa Argentina', 'COPA_ARGENTINA', 'Argentina', 'Copa', gameState.cups?.copaArgentina, 'Campeón Copa'),
+        buildCupChamp('Torneo Apertura', 'LIGA_ARGENTINA', 'Argentina', 'Liga', workingCups?.aperturaPlayoffs, 'Campeón Apertura'),
+        buildCupChamp('Torneo Clausura', 'LIGA_ARGENTINA', 'Argentina', 'Liga', workingCups?.clausuraPlayoffs, 'Campeón Clausura'),
+        buildCupChamp('Copa Argentina', 'COPA_ARGENTINA', 'Argentina', 'Copa', workingCups?.copaArgentina, 'Campeón Copa'),
         buildLeagueChamp('Liga Argentina (Tabla Anual)', 'Argentina', 'Liga', LeagueId.LIGA_ARGENTINA, '1º Tabla Anual'),
         {
             name: 'Primera Nacional (1º Ascenso)',
@@ -394,27 +475,27 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
             detailText: primerAscensoSummary.detailText || pnLeagueSummary.detailText,
             statusBadge: 'Campeón Ascenso'
         },
-        buildCupChamp('Primera Nacional (Reducido)', 'PRIMERA_NACIONAL', 'Argentina', 'Ascenso', gameState.cups?.nacionalReducido, '2º Ascenso'),
+        buildCupChamp('Primera Nacional (Reducido)', 'PRIMERA_NACIONAL', 'Argentina', 'Ascenso', workingCups?.nacionalReducido, '2º Ascenso'),
 
         // Inglaterra
         buildLeagueChamp('Premier League', 'Inglaterra', 'Liga', LeagueId.PREMIER_LEAGUE, 'Campeón'),
-        buildCupChamp('FA Cup', 'FA_CUP', 'Inglaterra', 'Copa', gameState.cups?.faCup, 'Campeón'),
-        buildCupChamp('Carabao Cup', 'CARABAO_CUP', 'Inglaterra', 'Copa', gameState.cups?.carabaoCup, 'Campeón'),
+        buildCupChamp('FA Cup', 'FA_CUP', 'Inglaterra', 'Copa', workingCups?.faCup, 'Campeón'),
+        buildCupChamp('Carabao Cup', 'CARABAO_CUP', 'Inglaterra', 'Copa', workingCups?.carabaoCup, 'Campeón'),
         buildLeagueChamp('Championship', 'Inglaterra', 'Liga', LeagueId.CHAMPIONSHIP, 'Campeón'),
 
         // España
         buildLeagueChamp('LaLiga EA Sports', 'España', 'Liga', LeagueId.LA_LIGA, 'Campeón'),
-        buildCupChamp('Copa del Rey', 'COPA_DEL_REY', 'España', 'Copa', gameState.cups?.copaDelRey, 'Campeón'),
+        buildCupChamp('Copa del Rey', 'COPA_DEL_REY', 'España', 'Copa', workingCups?.copaDelRey, 'Campeón'),
         buildLeagueChamp('LaLiga Hypermotion', 'España', 'Liga', LeagueId.SEGUNDA_DIVISION_ESP, 'Campeón'),
 
         // Italia
         buildLeagueChamp('Serie A', 'Italia', 'Liga', LeagueId.SERIE_A, 'Scudetto'),
-        buildCupChamp('Coppa Italia', 'COPPA_ITALIA', 'Italia', 'Copa', gameState.cups?.coppaItalia, 'Campeón'),
+        buildCupChamp('Coppa Italia', 'COPPA_ITALIA', 'Italia', 'Copa', workingCups?.coppaItalia, 'Campeón'),
         buildLeagueChamp('Serie B', 'Italia', 'Liga', LeagueId.SERIE_B_ITA, 'Campeón'),
 
         // Alemania
         buildLeagueChamp('Bundesliga', 'Alemania', 'Liga', LeagueId.BUNDESLIGA, 'Meisterschale'),
-        buildCupChamp('DFB-Pokal', 'DFB_POKAL', 'Alemania', 'Copa', gameState.cups?.dfbPokal, 'Campeón'),
+        buildCupChamp('DFB-Pokal', 'DFB_POKAL', 'Alemania', 'Copa', workingCups?.dfbPokal, 'Campeón'),
         buildLeagueChamp('2. Bundesliga', 'Alemania', 'Liga', LeagueId.ZWEITE_BUNDESLIGA, 'Campeón'),
 
         // Francia
@@ -439,7 +520,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         // México & EE.UU.
         buildLeagueChamp('Liga MX', 'México', 'Liga', LeagueId.LIGA_MX, 'Campeón'),
         buildLeagueChamp('Liga de Expansión MX', 'México', 'Ascenso', LeagueId.LIGA_EXPANSION_MX, 'Campeón Ascenso'),
-        buildCupChamp('Copa MX', 'COPA_MX', 'México', 'Copa', (gameState.cups as any)?.copaMx, 'Campeón Copa'),
+        buildCupChamp('Copa MX', 'COPA_MX', 'México', 'Copa', (workingCups as any)?.copaMx, 'Campeón Copa'),
         buildLeagueChamp('Major League Soccer', 'EE.UU.', 'Liga', LeagueId.MLS, 'MLS Cup'),
 
         // Portugal & Países Bajos
@@ -465,8 +546,8 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         relegatedTeams = relResult.relegatedIds.map(id => findTeam(id)).filter(Boolean) as Team[];
 
         // Promoted from Primera Nacional
-        const primerAscensoId = gameState.cups.nacionalPrimerAscenso?.winnerId;
-        const reducidoId = gameState.cups.nacionalReducido?.winnerId;
+        const primerAscensoId = workingCups.nacionalPrimerAscenso?.winnerId;
+        const reducidoId = workingCups.nacionalReducido?.winnerId;
 
         const promo1 = findTeam(primerAscensoId) || findTeam(sortedPn[0]?.teamId);
         let promo2 = findTeam(reducidoId);
@@ -536,7 +617,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
 
     if (isArgentina) {
         const argTable = gameState.leagueTables[LeagueId.LIGA_ARGENTINA] || [];
-        const qualification = computeArgentineInternationalQualification(argTable, gameState.cups);
+        const qualification = computeArgentineInternationalQualification(argTable, workingCups);
         qualification.libertadores.forEach(entry => {
             const t = findTeam(entry.teamId);
             if (t && !libertadoresQualified.some(q => q.id === t.id)) libertadoresQualified.push(t);

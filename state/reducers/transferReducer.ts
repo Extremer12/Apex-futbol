@@ -102,7 +102,8 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const updatedLineup = state.team.customLineup
                 ? {
                     ...state.team.customLineup,
-                    starterIds: state.team.customLineup.starterIds.filter(id => id !== player.id)
+                    starterIds: state.team.customLineup.starterIds.filter(id => id !== player.id),
+                    benchIds: state.team.customLineup.benchIds?.filter(id => id !== player.id)
                 }
                 : undefined;
 

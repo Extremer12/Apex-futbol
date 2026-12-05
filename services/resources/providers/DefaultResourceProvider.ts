@@ -17,43 +17,77 @@ let clubLogosByName: Record<string, string> = {};
 let competitionLogos: Record<string, string> = {};
 let playerPhotosById: Record<number | string, string> = {};
 let playerPhotosByName: Record<string, string> = {};
-let assetsLoaded = false;
-let assetsLoadPromise: Promise<void> | null = null;
+let logosLoaded = false;
+let logosLoadPromise: Promise<void> | null = null;
+let photosLoaded = false;
+let photosLoadPromise: Promise<void> | null = null;
 
 export class DefaultResourceProvider {
     public static readonly ID = 'default-official-provider';
     private static readonly BASE_CDN = COMMUNITY_PACK_CDN;
 
     /**
-     * Lazily loads the ~660 KB club logo & player face dictionaries on demand
-     * so initial startup / StartScreen pays zero parse/network cost.
+     * Lazily loads only club & competition logo dictionaries (~332 KB) so team selection
+     * and club crests paint immediately without waiting on player face dictionaries.
      */
-    public static async preloadAssets(): Promise<void> {
-        if (assetsLoaded) return;
-        if (!assetsLoadPromise) {
-            assetsLoadPromise = Promise.all([
-                import('../../customPacks/argentineLogos'),
-                import('../../customPacks/playerPhotos')
-            ]).then(([logosMod, photosMod]) => {
-                clubLogosById = logosMod.ARG_CLUB_LOGOS_BY_ID;
-                clubLogosByName = logosMod.ARG_CLUB_LOGOS_BY_NAME;
-                competitionLogos = logosMod.ARG_COMPETITION_LOGOS;
-                playerPhotosById = photosMod.PLAYER_PHOTOS_BY_ID;
-                playerPhotosByName = photosMod.PLAYER_PHOTOS_BY_NAME;
-                assetsLoaded = true;
-                ResourceCache.clearMemory();
-                notifyPacksStore();
-            }).catch((err) => {
-                assetsLoadPromise = null;
-                console.warn('DefaultResourceProvider: Failed to preload asset dictionaries', err);
-            });
+    public static async preloadClubLogos(): Promise<void> {
+        if (logosLoaded) return;
+        if (!logosLoadPromise) {
+            logosLoadPromise = import('../../customPacks/argentineLogos')
+                .then((logosMod) => {
+                    clubLogosById = logosMod.ARG_CLUB_LOGOS_BY_ID;
+                    clubLogosByName = logosMod.ARG_CLUB_LOGOS_BY_NAME;
+                    competitionLogos = logosMod.ARG_COMPETITION_LOGOS;
+                    logosLoaded = true;
+                    ResourceCache.clearMemory();
+                    notifyPacksStore();
+                })
+                .catch((err) => {
+                    logosLoadPromise = null;
+                    console.warn('DefaultResourceProvider: Failed to preload club logo dictionaries', err);
+                });
         }
-        return assetsLoadPromise;
+        return logosLoadPromise;
     }
 
-    private static ensureBrowserPreload(): void {
-        if (!assetsLoaded && typeof window !== 'undefined') {
-            void this.preloadAssets();
+    /**
+     * Lazily loads player face dictionaries (~326 KB) on first avatar lookup or idle.
+     */
+    public static async preloadPlayerPhotos(): Promise<void> {
+        if (photosLoaded) return;
+        if (!photosLoadPromise) {
+            photosLoadPromise = import('../../customPacks/playerPhotos')
+                .then((photosMod) => {
+                    playerPhotosById = photosMod.PLAYER_PHOTOS_BY_ID;
+                    playerPhotosByName = photosMod.PLAYER_PHOTOS_BY_NAME;
+                    photosLoaded = true;
+                    ResourceCache.clearMemory();
+                    notifyPacksStore();
+                })
+                .catch((err) => {
+                    photosLoadPromise = null;
+                    console.warn('DefaultResourceProvider: Failed to preload player photo dictionaries', err);
+                });
+        }
+        return photosLoadPromise;
+    }
+
+    /**
+     * Loads both asset dictionaries (kept for explicit full preloads / tests).
+     */
+    public static async preloadAssets(): Promise<void> {
+        await Promise.all([this.preloadClubLogos(), this.preloadPlayerPhotos()]);
+    }
+
+    private static ensureClubLogosPreload(): void {
+        if (!logosLoaded && typeof window !== 'undefined') {
+            void this.preloadClubLogos();
+        }
+    }
+
+    private static ensurePlayerPhotosPreload(): void {
+        if (!photosLoaded && typeof window !== 'undefined') {
+            void this.preloadPlayerPhotos();
         }
     }
 
@@ -61,7 +95,7 @@ export class DefaultResourceProvider {
      * Resolve Team Logo
      */
     public static resolveTeamLogo(teamId: number | string, meta?: { name?: string; logo?: string; primaryColor?: string; secondaryColor?: string }): ResourceResolution | null {
-        this.ensureBrowserPreload();
+        this.ensureClubLogosPreload();
         // 1. Direct ID in clubLogosById
         const directLogo = clubLogosById[teamId] || (typeof teamId === 'number' ? clubLogosById[String(teamId)] : undefined);
         if (directLogo) {
@@ -118,7 +152,7 @@ export class DefaultResourceProvider {
      * Resolve Competition / League Logo
      */
     public static resolveCompetitionLogo(competitionId: string, name?: string): ResourceResolution | null {
-        this.ensureBrowserPreload();
+        this.ensureClubLogosPreload();
         const normalized = competitionId.toUpperCase().replace(/[-\s]/g, '_');
         const fromMap = competitionLogos[normalized] || competitionLogos[competitionId.toLowerCase()];
         if (fromMap) {
@@ -151,7 +185,7 @@ export class DefaultResourceProvider {
      * Serves through community pack CDN / real photos without third-party scraping.
      */
     public static resolvePlayerFace(playerId: number | string, meta?: { name?: string; photo?: string }): ResourceResolution | null {
-        this.ensureBrowserPreload();
+        this.ensurePlayerPhotosPreload();
         const numId = Number(playerId);
 
         // 1. Check playerPhotosById

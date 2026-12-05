@@ -23,10 +23,19 @@ type SquadAction = Extract<GameAction,
 export function handleSquadAction(state: GameState, action: SquadAction): GameState {
     switch (action.type) {
         case 'SET_CUSTOM_LINEUP': {
-            const { formation, starterIds } = action.payload;
+            const { formation, starterIds, benchIds, autoRotateTired } = action.payload;
             const newTeam = {
                 ...state.team,
-                customLineup: { formation, starterIds }
+                customLineup: {
+                    formation,
+                    starterIds,
+                    ...(benchIds !== undefined ? { benchIds } : {}),
+                    ...(autoRotateTired !== undefined
+                        ? { autoRotateTired }
+                        : state.team.customLineup?.autoRotateTired !== undefined
+                            ? { autoRotateTired: state.team.customLineup.autoRotateTired }
+                            : {})
+                }
             };
             const newAllTeams = state.allTeams.map(t => t.id === newTeam.id ? newTeam : t);
             return {
@@ -173,7 +182,8 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
             const updatedLineup = state.team.customLineup
                 ? {
                     ...state.team.customLineup,
-                    starterIds: state.team.customLineup.starterIds.filter(id => id !== playerId)
+                    starterIds: state.team.customLineup.starterIds.filter(id => id !== playerId),
+                    benchIds: state.team.customLineup.benchIds?.filter(id => id !== playerId)
                 }
                 : undefined;
 

@@ -60,10 +60,12 @@ export const ScreenBackdrop: React.FC<ScreenBackdropProps> = ({ screen }) => {
                         'linear-gradient(180deg, rgba(4,6,13,0.45) 0%, rgba(4,6,13,0.72) 28%, rgba(5,8,17,0.93) 55%, rgba(4,6,13,0.98) 100%)',
                 }}
             />
-            {/* Club color ambient glow */}
+            {/* Club color ambient glow (pure radial gradient - zero GPU blur pass) */}
             <div
-                className="absolute -top-32 left-1/2 -translate-x-1/2 w-[140%] h-80 rounded-full blur-3xl opacity-40"
-                style={{ background: 'radial-gradient(closest-side, color-mix(in srgb, var(--club-color) 55%, transparent), transparent)' }}
+                className="absolute -top-28 left-1/2 -translate-x-1/2 w-[140%] h-96 opacity-45"
+                style={{
+                    background: 'radial-gradient(ellipse 55% 65% at 50% 35%, color-mix(in srgb, var(--club-color) 48%, transparent) 0%, color-mix(in srgb, var(--club-color) 18%, transparent) 45%, transparent 75%)'
+                }}
             />
             <div className="apex-grain" />
         </div>

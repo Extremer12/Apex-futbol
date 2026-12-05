@@ -256,7 +256,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({ gameState }) => 
                         </div>
                     ) : (
                         matchesGroupedByMonth.map((group, gIdx) => (
-                            <section key={gIdx} className="space-y-2.5">
+                            <section key={gIdx} className={`space-y-2.5${gIdx >= 2 ? ' apex-deferred-section' : ''}`}>
                                 <div className="flex items-center gap-3">
                                     <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">{group.month}</span>
                                     <div className="h-px bg-white/10 flex-1" />

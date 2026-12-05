@@ -1,12 +1,12 @@
 /**
- * Dedicated Web Worker for off-main-thread Gzip V3 compression & backward-compatible decompression.
+ * Dedicated Web Worker for off-main-thread JSON serialization + Gzip V3 compression & decompression.
  */
 import { decompressAnyString, gzipCompressToBase64V3 } from '../utils/compressionCore';
 
 interface CompressionWorkerRequest {
     id: number;
-    action: 'compress' | 'decompress';
-    payload: string;
+    action: 'compress' | 'decompress' | 'serializeAndCompress';
+    payload: any;
 }
 
 interface CompressionWorkerResponse {
@@ -16,12 +16,20 @@ interface CompressionWorkerResponse {
     error?: string;
 }
 
+const stripLogoReplacer = (key: string, value: unknown) => (key === 'logo' ? undefined : value);
+
 self.onmessage = async (event: MessageEvent<CompressionWorkerRequest>) => {
     const { id, action, payload } = event.data;
     try {
-        const result = action === 'compress'
-            ? await gzipCompressToBase64V3(payload)
-            : await decompressAnyString(payload);
+        let result: string;
+        if (action === 'compress') {
+            result = await gzipCompressToBase64V3(payload);
+        } else if (action === 'serializeAndCompress') {
+            const rawJson = JSON.stringify(payload, stripLogoReplacer);
+            result = await gzipCompressToBase64V3(rawJson);
+        } else {
+            result = await decompressAnyString(payload);
+        }
 
         const response: CompressionWorkerResponse = { id, ok: true, result };
         self.postMessage(response);

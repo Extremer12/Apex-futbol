@@ -11,9 +11,22 @@ interface NewsResponse {
     body: string;
 }
 
+import type { CampaignStance, OpponentCandidate, PresidentialStyleId } from './electionDebate';
+
 export interface ElectionResponse {
     success: boolean;
     feedback: string;
+    playerVotes?: number;
+    rivals?: OpponentCandidate[];
+    margin?: number;
+    credibility?: number;
+    dominantStance?: CampaignStance;
+    suggestedStyle?: PresidentialStyleId;
+    clubArchetypeLabel?: string;
+    keyStrengths?: string[];
+    keyWeaknesses?: string[];
+    fanApprovalDelta?: number;
+    boardConfidenceDelta?: number;
 }
 
 export interface NegotiationResponse {

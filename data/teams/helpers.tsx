@@ -133,7 +133,9 @@ export const TeamLogo: React.FC<{
     secondaryColor?: string;
   };
   className?: string;
-}> = React.memo(({ team, className = "w-full h-full" }) => {
+  priority?: boolean;
+  eager?: boolean;
+}> = React.memo(({ team, className = "w-full h-full", priority = false, eager = false }) => {
   const [error, setError] = React.useState(false);
   const packsVersion = React.useSyncExternalStore(subscribeToPackChanges, getPacksVersionSnapshot, getPacksVersionSnapshot);
 
@@ -158,13 +160,16 @@ export const TeamLogo: React.FC<{
     );
   }
 
+  const isCritical = priority || eager;
+
   return (
     <div className={className + " relative flex items-center justify-center"}>
       <img
         src={logoUrl}
         alt={`${team.name || 'Club'} logo`}
-        loading="lazy"
-        decoding="async"
+        loading={isCritical ? 'eager' : 'lazy'}
+        decoding={priority ? 'sync' : 'async'}
+        {...(priority ? { fetchPriority: 'high' } : {})}
         onError={() => setError(true)}
         className="w-full h-full object-contain"
       />

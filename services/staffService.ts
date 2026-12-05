@@ -205,8 +205,8 @@ export const getDoctorEffect = (doctor?: StaffMember) => {
 
 export const getFitnessEffect = (fitnessCoach?: StaffMember) => {
     const power = fitnessCoach?.power ?? VACANT_STAFF_POWER;
-    const fatigueResistancePct = Math.max(0, Math.min(25, Math.round(((power - 40) / 60) * 25)));
-    const weeklyRecoveryBonus = Math.floor(power / 6);
+    const fatigueResistancePct = Math.max(0, Math.min(16, Math.round(((power - 40) / 60) * 16)));
+    const weeklyRecoveryBonus = Math.max(0, Math.min(6, Math.round(((power - 40) / 60) * 6)));
 
     return {
         fatigueResistancePct,

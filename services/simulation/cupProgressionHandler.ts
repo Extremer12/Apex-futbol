@@ -17,6 +17,7 @@ import {
     generateSudamericanaPlayoff,
     drawSudamericanaOctavos
 } from '../sudamericanaEngine';
+import { preventSameTurnTeamCollisions } from './scheduleCollision';
 
 export interface CupProgressionResult {
     updatedCups: GameState['cups'];
@@ -100,7 +101,8 @@ export function handleCupProgression(
 
     const pushToSchedule = (...matches: Match[]) => {
         if (matches.length > 0) {
-            updatedSchedule.push(...matches);
+            const safeMatches = preventSameTurnTeamCollisions(updatedSchedule, matches);
+            updatedSchedule.push(...safeMatches);
             scheduleModified = true;
         }
     };

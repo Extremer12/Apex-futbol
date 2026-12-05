@@ -37,9 +37,10 @@ interface AppRouterProps {
     onLoadGame: (id: string, isCloud?: boolean) => Promise<void> | void;
     onProfileCreate: (profile: PlayerProfile) => void;
     onTeamSelect: (team: Team) => void;
-    onPitchSubmit: (debateSummary: string) => Promise<void>;
+    onPitchSubmit: (result: ElectionResponse) => Promise<void> | void;
     onPromisesSubmit: (promises: ElectoralPromise[]) => void;
     onStartGame: () => void;
+    onRetrySameClub?: () => void;
     onRetryElection: () => void;
     children?: React.ReactNode;
 }
@@ -74,6 +75,7 @@ export const AppRouter: React.FC<AppRouterProps> = ({
     onPitchSubmit,
     onPromisesSubmit,
     onStartGame,
+    onRetrySameClub,
     onRetryElection,
     children
 }) => {
@@ -142,7 +144,16 @@ export const AppRouter: React.FC<AppRouterProps> = ({
                         </StartupScreenContainer>
                     );
                 }
-                return <ElectionResult result={electionResult} onContinue={onStartGame} onRetry={onRetryElection} />;
+                return (
+                    <ElectionResult
+                        result={electionResult}
+                        team={selectedTeam || undefined}
+                        playerName={playerProfile?.name}
+                        onContinue={onStartGame}
+                        onRetrySameClub={onRetrySameClub || onRetryElection}
+                        onChangeClub={onRetryElection}
+                    />
+                );
 
             case 'PROMISE_SELECTION':
                 if (!selectedTeam) {
@@ -155,7 +166,13 @@ export const AppRouter: React.FC<AppRouterProps> = ({
                         </StartupScreenContainer>
                     );
                 }
-                return <PromiseSelection team={selectedTeam} onSelectionComplete={onPromisesSubmit} />;
+                return (
+                    <PromiseSelection
+                        team={selectedTeam}
+                        electionResult={electionResult || undefined}
+                        onSelectionComplete={onPromisesSubmit}
+                    />
+                );
 
             case 'GAME_ACTIVE':
                 return <>{children}</>;

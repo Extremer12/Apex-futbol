@@ -59,14 +59,16 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
             {/* Segmented Toggle: Suplentes / Reservas */}
             <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-xl">
                 <button
+                    type="button"
                     onClick={() => setTab('SUBS')}
                     className={`h-9 rounded-lg text-xs font-bold transition-colors ${
                         tab === 'SUBS' ? 'bg-white text-slate-950' : 'text-slate-400 hover:text-white'
                     }`}
                 >
-                    Suplentes ({substitutes.length})
+                    Suplentes ({substitutes.length}/7)
                 </button>
                 <button
+                    type="button"
                     onClick={() => setTab('UNCALLED')}
                     className={`h-9 rounded-lg text-xs font-bold transition-colors ${
                         tab === 'UNCALLED' ? 'bg-white text-slate-950' : 'text-slate-400 hover:text-white'
@@ -92,6 +94,7 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
                         const isTarget = dragOverPlayerId === player.id;
                         const isAvailable = !player.isInjured && !player.isSuspended;
                         const condition = Math.round(player.condition ?? 100);
+                        const streak = player.consecutiveMatches ?? 0;
                         const pos = getPlayerPosition(player);
 
                         return (
@@ -133,10 +136,15 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
                                                 Sanción {player.suspensionWeeksRemaining}p
                                             </span>
                                         )}
+                                        {streak >= 3 && !player.isInjured && !player.isSuspended && (
+                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500/15 text-amber-300 shrink-0" title={`${streak} partidos seguidos`}>
+                                                🔥 {streak}P
+                                            </span>
+                                        )}
                                     </div>
                                     <p className="text-[11px] text-slate-400 mt-0.5">
                                         <span className="font-bold text-slate-300">{positionLabel[pos] || pos}</span> · {getPlayerAge(player)} años ·{' '}
-                                        <span className={condition >= 75 ? 'text-emerald-400 font-semibold' : condition >= 50 ? 'text-amber-400 font-semibold' : 'text-rose-400 font-semibold'}>
+                                        <span className={condition >= 75 ? 'text-emerald-400 font-semibold' : condition >= 55 ? 'text-amber-400 font-semibold' : 'text-rose-400 font-semibold'}>
                                             {condition}% físico
                                         </span>
                                     </p>
@@ -144,8 +152,9 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
                                 <OvrBadge value={player.rating} muted={player.rating < 75} />
                                 {isAvailable && (
                                     <button
+                                        type="button"
                                         onClick={(e) => onStartSwap(e, player)}
-                                        aria-label="Cambiar titular"
+                                        aria-label={`Intercambiar a ${player.name}`}
                                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
                                             isSelected
                                                 ? 'bg-[var(--apex-gold)] text-slate-950'

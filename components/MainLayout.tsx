@@ -43,6 +43,15 @@ interface MainLayoutProps {
     onOpenSeasonEndModal?: () => void;
 }
 
+const PRIMARY_CACHED_SCREENS: Screen[] = [
+    Screen.Dashboard,
+    Screen.Squad,
+    Screen.Transfers,
+    Screen.League,
+];
+
+const PRIMARY_SET = new Set<Screen>(PRIMARY_CACHED_SCREENS);
+
 const ActiveScreenContent: React.FC<{
     activeScreen: Screen;
     setActiveScreen: (screen: Screen) => void;
@@ -73,66 +82,106 @@ const ActiveScreenContent: React.FC<{
     const lastSaved = useGameStore(s => s.lastSaved);
     const { preferredCurrency } = useFinancesSlice();
 
+    const [visitedPrimary, setVisitedPrimary] = useState<Screen[]>(() =>
+        PRIMARY_SET.has(activeScreen) ? [activeScreen] : [Screen.Dashboard]
+    );
+
+    useEffect(() => {
+        if (PRIMARY_SET.has(activeScreen)) {
+            setVisitedPrimary(prev => (prev.includes(activeScreen) ? prev : [...prev, activeScreen]));
+        }
+    }, [activeScreen]);
+
     if (!gameState) return null;
 
-    switch (activeScreen) {
-        case Screen.Dashboard:
-            return (
-                <Dashboard
+    const renderPrimary = (screen: Screen) => {
+        switch (screen) {
+            case Screen.Dashboard:
+                return (
+                    <Dashboard
+                        gameState={gameState}
+                        onPlayMatch={onPlayMatch}
+                        matchPhase={matchPhase}
+                        pendingResults={pendingResults}
+                        onWeekComplete={onWeekComplete}
+                        dispatch={dispatch}
+                        isSimulating={isSimulating}
+                        onStartNewSeason={onStartNewSeason}
+                        onOpenSeasonEndModal={onOpenSeasonEndModal}
+                    />
+                );
+            case Screen.Squad:
+                return <SquadScreen gameState={gameState} dispatch={dispatch} />;
+            case Screen.Transfers:
+                return <TransfersScreen gameState={gameState} dispatch={dispatch} />;
+            case Screen.League:
+                return <LeagueScreen gameState={gameState} />;
+            default:
+                return null;
+        }
+    };
+
+    const renderSecondary = () => {
+        switch (activeScreen) {
+            case Screen.Finances: return <FinancesScreen gameState={gameState} dispatch={dispatch} />;
+            case Screen.Calendar: return <CalendarScreen gameState={gameState} />;
+            case Screen.Statistics: return <StatisticsScreen gameState={gameState} />;
+            case Screen.Stadium:
+                return <StadiumScreen gameState={gameState} dispatch={dispatch} onNavigate={setActiveScreen} />;
+            case Screen.Sponsorships:
+                return <SponsorshipScreen gameState={gameState} dispatch={dispatch} onNavigate={setActiveScreen} />;
+            case Screen.Staff:
+                return <StaffScreen gameState={gameState} dispatch={dispatch} />;
+            case Screen.Settings: return (
+                <SettingsScreen
                     gameState={gameState}
-                    onPlayMatch={onPlayMatch}
-                    matchPhase={matchPhase}
-                    pendingResults={pendingResults}
-                    onWeekComplete={onWeekComplete}
+                    onSaveGame={onSaveGame}
+                    onQuickSave={onQuickSave}
+                    onQuitToMenu={onQuitToMenu}
+                    currentSaveName={currentSaveName}
+                    lastSaved={lastSaved}
+                    preferredCurrency={preferredCurrency}
+                    preferredLanguage={gameState.preferredLanguage || 'es'}
                     dispatch={dispatch}
-                    isSimulating={isSimulating}
-                    onStartNewSeason={onStartNewSeason}
-                    onOpenSeasonEndModal={onOpenSeasonEndModal}
                 />
             );
-        case Screen.Squad: return <SquadScreen gameState={gameState} dispatch={dispatch} />;
-        case Screen.Transfers: return <TransfersScreen gameState={gameState} dispatch={dispatch} />;
-        case Screen.Finances: return <FinancesScreen gameState={gameState} dispatch={dispatch} />;
-        case Screen.League: return <LeagueScreen gameState={gameState} />;
-        case Screen.Calendar: return <CalendarScreen gameState={gameState} />;
-        case Screen.Statistics: return <StatisticsScreen gameState={gameState} />;
-        case Screen.Stadium:
-            return <StadiumScreen gameState={gameState} dispatch={dispatch} onNavigate={setActiveScreen} />;
-        case Screen.Sponsorships:
-            return <SponsorshipScreen gameState={gameState} dispatch={dispatch} onNavigate={setActiveScreen} />;
-        case Screen.Staff:
-            return <StaffScreen gameState={gameState} dispatch={dispatch} />;
-        case Screen.Settings: return (
-            <SettingsScreen
-                gameState={gameState}
-                onSaveGame={onSaveGame}
-                onQuickSave={onQuickSave}
-                onQuitToMenu={onQuitToMenu}
-                currentSaveName={currentSaveName}
-                lastSaved={lastSaved}
-                preferredCurrency={preferredCurrency}
-                preferredLanguage={gameState.preferredLanguage || 'es'}
-                dispatch={dispatch}
-            />
-        );
-        case Screen.Club: return <ClubHubScreen gameState={gameState} dispatch={dispatch} onNavigate={setActiveScreen} />;
-        case Screen.Trophies: return <TrophyRoomScreen gameState={gameState} onNavigate={setActiveScreen} />;
-        case Screen.Profile: return <ProfileScreen gameState={gameState} dispatch={dispatch} />;
-        default:
-            return (
-                <Dashboard
-                    gameState={gameState}
-                    onPlayMatch={onPlayMatch}
-                    matchPhase={matchPhase}
-                    pendingResults={pendingResults}
-                    onWeekComplete={onWeekComplete}
-                    dispatch={dispatch}
-                    isSimulating={isSimulating}
-                    onStartNewSeason={onStartNewSeason}
-                    onOpenSeasonEndModal={onOpenSeasonEndModal}
-                />
-            );
-    }
+            case Screen.Club: return <ClubHubScreen gameState={gameState} dispatch={dispatch} onNavigate={setActiveScreen} />;
+            case Screen.Trophies: return <TrophyRoomScreen gameState={gameState} onNavigate={setActiveScreen} />;
+            case Screen.Profile: return <ProfileScreen gameState={gameState} dispatch={dispatch} />;
+            default: return null;
+        }
+    };
+
+    const isSecondary = !PRIMARY_SET.has(activeScreen);
+
+    return (
+        <div className="relative">
+            {visitedPrimary.map(screen => {
+                const isActive = activeScreen === screen;
+                return (
+                    <div
+                        key={screen}
+                        className={isActive ? 'spa-view' : 'spa-view inactive'}
+                        aria-hidden={!isActive}
+                        inert={!isActive}
+                    >
+                        {renderPrimary(screen)}
+                    </div>
+                );
+            })}
+
+            {isSecondary && (
+                <motion.div
+                    key={activeScreen}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                >
+                    {renderSecondary()}
+                </motion.div>
+            )}
+        </div>
+    );
 });
 
 const LiveMatchSlot: React.FC<{ onWeekComplete: () => void }> = ({ onWeekComplete }) => {
@@ -251,26 +300,19 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                     )}
                     <Header onNavigate={setActiveScreen} />
                     <main className="pb-24 overflow-x-hidden min-h-[calc(100vh-140px)]">
-                        <motion.div
-                            key={activeScreen}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            transition={{ duration: 0.25, ease: 'easeOut' }}
-                        >
-                            <React.Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner /></div>}>
-                                <ActiveScreenContent
-                                    activeScreen={activeScreen}
-                                    setActiveScreen={setActiveScreen}
-                                    onPlayMatch={handlePlayMatch}
-                                    onWeekComplete={onWeekComplete}
-                                    onSaveGame={onSaveGame}
-                                    onQuickSave={onQuickSave}
-                                    onQuitToMenu={onQuitToMenu}
-                                    onStartNewSeason={onStartNewSeason}
-                                    onOpenSeasonEndModal={onOpenSeasonEndModal}
-                                />
-                            </React.Suspense>
-                        </motion.div>
+                        <React.Suspense fallback={<div className="flex items-center justify-center py-20"><LoadingSpinner /></div>}>
+                            <ActiveScreenContent
+                                activeScreen={activeScreen}
+                                setActiveScreen={setActiveScreen}
+                                onPlayMatch={handlePlayMatch}
+                                onWeekComplete={onWeekComplete}
+                                onSaveGame={onSaveGame}
+                                onQuickSave={onQuickSave}
+                                onQuitToMenu={onQuitToMenu}
+                                onStartNewSeason={onStartNewSeason}
+                                onOpenSeasonEndModal={onOpenSeasonEndModal}
+                            />
+                        </React.Suspense>
                     </main>
                     {team && (
                         <BottomNav

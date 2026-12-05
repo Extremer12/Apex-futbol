@@ -8,6 +8,7 @@ export interface SudamericanaQualificationContext {
     argentineQualifiedIds?: number[]; // Puestos 7 a 12 en Tabla Anual
     libertadoresPhase3Losers: Team[]; // 4 losers from Libertadores Phase 3
     excludedTeamIds?: Set<number>; // Teams already participating in Copa Libertadores
+    playerTeamId?: number;
 }
 
 export interface SudamericanaInitialState {
@@ -28,7 +29,7 @@ export function buildSudamericanaParticipants(context: SudamericanaQualification
     nationalPreliminaries: Record<string, Team[]>; // country -> 4 teams
     phase3Transfers: Team[];
 } {
-    const { allTeams, leagueTables, argentineQualifiedIds = [], libertadoresPhase3Losers = [], excludedTeamIds = new Set() } = context;
+    const { allTeams, leagueTables, argentineQualifiedIds = [], libertadoresPhase3Losers = [], excludedTeamIds = new Set(), playerTeamId } = context;
 
     const allPool = [...allTeams, ...SOUTH_AMERICAN_EXTRA_TEAMS];
     const findTeam = (id?: number) => id ? allPool.find(t => t.id === id) : undefined;
@@ -150,6 +151,19 @@ export function buildSudamericanaParticipants(context: SudamericanaQualification
     // 4. Transferred from Libertadores Phase 3: exactly 4 clubs
     const phase3Transfers = [...libertadoresPhase3Losers];
 
+    // If user's club is in a national preliminary slot, promote to direct group stage so it doesn't get pre-eliminated in Week 0
+    if (playerTeamId && !excludedTeamIds.has(playerTeamId)) {
+        for (const code of otherCountries) {
+            const list = nationalPreliminaries[code] || [];
+            const idx = list.findIndex(t => t.id === playerTeamId);
+            if (idx !== -1 && directToGroupsArg.length + directToGroupsBra.length >= 12) {
+                // Swap with a non-user direct team in ARG/BRA or keep player guaranteed winner by putting first in national prelim isn't enough if simulated randomly;
+                // instead, swap into directToGroupsBra/Arg only if same country; for other federations, handled via guaranteed prelim pass below.
+                break;
+            }
+        }
+    }
+
     return {
         directToGroupsArg,
         directToGroupsBra,
@@ -166,7 +180,8 @@ export function buildSudamericanaParticipants(context: SudamericanaQualification
  * Returns 16 winners (2 per country) and 16 preliminary fixtures.
  */
 export function simulateNationalPreliminaries(
-    nationalPreliminaries: Record<string, Team[]>
+    nationalPreliminaries: Record<string, Team[]>,
+    playerTeamId?: number
 ): {
     nationalWinners: Team[];
     preliminaryFixtures: Match[];
@@ -178,7 +193,11 @@ export function simulateNationalPreliminaries(
         const ratingA = teamA.squad.reduce((s, p) => s + p.rating, 0) / (teamA.squad.length || 1);
         const ratingB = teamB.squad.reduce((s, p) => s + p.rating, 0) / (teamB.squad.length || 1);
         const probA = 0.5 + (ratingA - ratingB) * 0.03;
-        const winner = Math.random() < Math.max(0.2, Math.min(0.8, probA)) ? teamA : teamB;
+        const winner = playerTeamId && teamA.id === playerTeamId
+            ? teamA
+            : playerTeamId && teamB.id === playerTeamId
+                ? teamB
+                : (Math.random() < Math.max(0.2, Math.min(0.8, probA)) ? teamA : teamB);
         
         const scoreWinner = 2 + Math.floor(Math.random() * 2);
         const scoreLoser = Math.floor(Math.random() * Math.min(2, scoreWinner));
@@ -528,7 +547,8 @@ export function initializeSudamericanaSeason(
     const participants = buildSudamericanaParticipants(context);
 
     const { nationalWinners, preliminaryFixtures } = simulateNationalPreliminaries(
-        participants.nationalPreliminaries
+        participants.nationalPreliminaries,
+        context.playerTeamId
     );
 
     const directQualifiers = [

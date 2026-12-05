@@ -50,6 +50,7 @@ export interface Player {
   // FASE 6: Stats & Realismo
   stats?: PlayerStats;
   condition?: number; // 0-100 (Energía/Fatiga)
+  consecutiveMatches?: number; // Partidos oficiales consecutivos como titular sin descanso
   isInjured?: boolean;
   injuryWeeksRemaining?: number;
   isSuspended?: boolean;
@@ -156,7 +157,9 @@ export interface SquadPower {
 
 export interface CustomLineup {
   formation: string; // e.g. '4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '5-3-2', '4-1-4-1', '3-4-3'
-  starterIds: number[]; // Ordered starter player IDs
+  starterIds: number[]; // Ordered starter player IDs matching FORMATION_SLOTS[formation]
+  benchIds?: number[]; // Ordered substitute player IDs (up to 7)
+  autoRotateTired?: boolean; // Automatically rotates critically fatigued (<65%) starters before match
 }
 
 export interface Team {

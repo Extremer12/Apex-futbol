@@ -31,6 +31,7 @@ type GameLifecycleAction = Extract<GameAction,
     | { type: 'RESET_GAME' }
     | { type: 'ADVANCE_WEEK_SUCCESS' }
     | { type: 'START_NEW_SEASON' }
+    | { type: 'APPLY_NEW_SEASON_STATE' }
     | { type: 'UPDATE_PLAYER_PROFILE' }
     | { type: 'SWITCH_CLUB' }
 >;
@@ -38,8 +39,8 @@ type GameLifecycleAction = Extract<GameAction,
 export function handleGameLifecycleAction(state: GameState | null, action: GameLifecycleAction): GameState | null {
     switch (action.type) {
         case 'INITIALIZE_GAME': {
-            const { team, playerProfile, initialPromises } = action.payload;
-            return initializeGame({ selectedTeam: team, playerProfile, initialPromises });
+            const { team, playerProfile, initialPromises, electionOutcome } = action.payload;
+            return initializeGame({ selectedTeam: team, playerProfile, initialPromises, electionOutcome });
         }
 
         case 'LOAD_GAME': {
@@ -89,6 +90,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                         ...p,
                         stats: p.stats || { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 },
                         condition: p.condition ?? 100,
+                        consecutiveMatches: p.consecutiveMatches ?? 0,
                         isInjured: p.isInjured || false,
                         isSuspended: p.isSuspended || false
                     })),
@@ -159,7 +161,9 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 europaLeague: cups.europaLeague || { id: 'europa_league', name: 'Europa League', type: 'swiss', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 copaLibertadores: cups.copaLibertadores || { id: 'copa_libertadores', name: 'Copa Libertadores', type: 'groups', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 copaSudamericana: cups.copaSudamericana || { id: 'copa_sudamericana', name: 'Copa Sudamericana', type: 'groups', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
+                recopaSudamericana: cups.recopaSudamericana,
                 copaIntercontinental: cups.copaIntercontinental || { id: 'copa_intercontinental', name: 'Copa Intercontinental', type: 'knockout', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
+                clubWorldCup: cups.clubWorldCup,
             };
 
             const cinematicQueue = loadedState.cinematicQueue || [];
@@ -477,6 +481,10 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 console.error("Error crítico al iniciar nueva temporada:", error);
                 return state;
             }
+        }
+
+        case 'APPLY_NEW_SEASON_STATE': {
+            return action.payload || state;
         }
 
         case 'UPDATE_PLAYER_PROFILE': {

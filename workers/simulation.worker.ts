@@ -1,16 +1,35 @@
 // Web Worker for match simulation
 // This runs in a separate thread to prevent UI freezing
 
-import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult } from '../types';
+import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult, GameState } from '../types';
 import { simulateMatch, simulateMacroMatch } from '../services/simulation';
 import { updateTeamMorale } from '../services/morale';
-import { getDoctorEffect, getFitnessEffect } from '../services/staffService';
+import { applyTurnSquadRecovery, decrementServedSuspensions, advanceScoutTargets } from './workerSquadRecovery';
 import { handleCupProgression } from '../services/simulation/cupProgressionHandler';
 import { detectCinematicEvents } from '../services/simulation/cinematicsDetector';
 import { generateWeeklyNewsAndOffers } from '../services/simulation/simulationNewsHandler';
 import { generateCoachReport } from '../services/gameLogic';
 import { isTransferWindowOpen, simulateWeeklyAITransfers } from '../services/squadProgressionService';
+import { startNewSeason } from '../services/seasonManager';
 import { formatDate, formatCurrency } from '../utils';
+
+export interface CompactPlayerDelta {
+    id: number;
+    condition: number;
+    consecutiveMatches?: number;
+    isInjured?: boolean;
+    injuryWeeksRemaining?: number;
+    isSuspended?: boolean;
+    suspensionWeeksRemaining?: number;
+    morale?: Player['morale'];
+    stats?: Player['stats'];
+}
+
+export interface CompactTeamDelta {
+    id: number;
+    teamMorale?: Morale;
+    players: CompactPlayerDelta[];
+}
 
 interface WorkerSessionState {
     sessionKey: string;
@@ -98,6 +117,13 @@ type SimulationInput =
     | {
         type: 'SIMULATE_WEEK';
         payload: TurnSimulationContext;
+    }
+    | {
+        type: 'RUN_NEW_SEASON';
+        payload: {
+            requestId: string;
+            gameState: GameState;
+        };
     };
 
 interface SimulationOutput {
@@ -105,6 +131,7 @@ interface SimulationOutput {
     payload: {
         requestId?: string;
         modifiedTeams: Team[];
+        teamDeltas?: CompactTeamDelta[];
         updatedAllTeams?: Team[];
         updatedWeekMatches: Match[];
         updatedSchedule?: Match[];
@@ -170,12 +197,32 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         const playerLeagueId = playerTeam?.leagueId;
 
         // Determine active official fixtures and clubs playing this turn BEFORE squad recovery/matches
-        const matchesThisWeek = weekMatches || (schedule ? newSchedule.filter(m => m.week === nextWeek && !!m.isMidweek === isMidweek) : []);
+        const indexedMatchesThisWeek: Array<{ match: Match; scheduleIndex: number }> = [];
+        if (weekMatches) {
+            for (const m of weekMatches) {
+                const idx = newSchedule.findIndex(s =>
+                    s === m ||
+                    (s.week === m.week &&
+                     !!s.isMidweek === !!m.isMidweek &&
+                     s.homeTeamId === m.homeTeamId &&
+                     s.awayTeamId === m.awayTeamId &&
+                     (s.competition || '') === (m.competition || ''))
+                );
+                indexedMatchesThisWeek.push({ match: m, scheduleIndex: idx });
+            }
+        } else if (schedule) {
+            for (let idx = 0; idx < newSchedule.length; idx++) {
+                const m = newSchedule[idx];
+                if (m.week === nextWeek && !!m.isMidweek === isMidweek) {
+                    indexedMatchesThisWeek.push({ match: m, scheduleIndex: idx });
+                }
+            }
+        }
         const updatedWeekMatches: Match[] = [];
 
         let updatedCups = { ...cups };
 
-        const activeMatchesThisWeek = matchesThisWeek.filter(match => {
+        const activeIndexedMatches = indexedMatchesThisWeek.filter(({ match }) => {
             if (match.result) return false;
             if (match.isCupMatch && match.competition) {
                 const cupId = COMPETITION_TO_CUP_KEY[match.competition];
@@ -198,7 +245,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         });
 
         const officialMatchTeamIds = new Set<number>();
-        activeMatchesThisWeek.forEach(m => {
+        activeIndexedMatches.forEach(({ match: m }) => {
             officialMatchTeamIds.add(m.homeTeamId);
             officialMatchTeamIds.add(m.awayTeamId);
         });
@@ -215,66 +262,19 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             }
         }
 
-        // Track modified teams for low-overhead delta transfer
+        // Track modified teams and structural roster mutations (transfers/regens/promotions) separately
         const modifiedTeamIds = new Set<number>();
+        const structuralTeamIds = new Set<number>();
 
-        // Lazy condition & injury updates (NO double tick across weekend+midweek):
-        // - Injuries heal once per full week (!isMidweek)
-        // - Stamina recovers proportionally to elapsed days (~4d before weekend, ~3d before midweek)
-        // - Suspensions are served during official matches and decremented AFTER matches finish
-        const turnRecoveryShare = isMidweek ? (3 / 7) : (4 / 7);
-        let updatedAllTeams = allTeams.map(t => {
-            let teamChanged = false;
-            const updatedSquad = t.squad.map(p => {
-                const needsInjuryHeal = !isMidweek && Boolean(p.isInjured && p.injuryWeeksRemaining);
-                const needsRecovery = !p.condition || p.condition < 100;
-                const needsStats = !p.stats;
+        // Lazy condition, injury & streak recovery between turns
+        let { updatedAllTeams, recoveredPlayersByTeam } = applyTurnSquadRecovery(
+            allTeams,
+            isMidweek,
+            officialMatchTeamIds,
+            modifiedTeamIds
+        );
 
-                if (!needsInjuryHeal && !needsRecovery && !needsStats) {
-                    return p;
-                }
-
-                teamChanged = true;
-                const newP = { ...p };
-
-                // Heal injuries once per weekly cycle (weekend turn)
-                if (needsInjuryHeal && newP.injuryWeeksRemaining) {
-                    const { recoveryBonusChance } = getDoctorEffect(t.clubStaff?.doctor);
-                    const weeksToHeal = Math.random() < (recoveryBonusChance / 100) ? 2 : 1;
-
-                    newP.injuryWeeksRemaining = Math.max(0, newP.injuryWeeksRemaining - weeksToHeal);
-                    if (newP.injuryWeeksRemaining <= 0) {
-                        newP.isInjured = false;
-                        newP.injuryWeeksRemaining = 0;
-                    }
-                }
-
-                // Recover condition proportionally to rest days between turns
-                if (!newP.condition || newP.condition < 100) {
-                    const { weeklyRecoveryBonus: recoveryBonus } = getFitnessEffect(t.clubStaff?.fitnessCoach);
-                    const gain = Math.max(3, Math.round((12 + recoveryBonus) * turnRecoveryShare));
-                    newP.condition = Math.round(Math.min(100, (newP.condition || 100) + gain));
-                }
-
-                // Ensure stats exists
-                if (!newP.stats) {
-                    newP.stats = { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
-                } else {
-                    newP.stats = { ...newP.stats };
-                }
-
-                return newP;
-            });
-
-            if (teamChanged) {
-                modifiedTeamIds.add(t.id);
-                return { ...t, squad: updatedSquad };
-            }
-
-            return t; // Return original reference if nothing changed
-        });
-
-        const userPlayedThisWeek = activeMatchesThisWeek.some(m => m.homeTeamId === playerTeamId || m.awayTeamId === playerTeamId);
+        const userPlayedThisWeek = activeIndexedMatches.some(({ match: m }) => m.homeTeamId === playerTeamId || m.awayTeamId === playerTeamId);
         const weeklyNet = (finances.weeklyIncome - finances.weeklyWages) / 1_000_000;
         let confidenceChange = weeklyNet > 0 ? 1 : (userPlayedThisWeek ? -1 : 0);
 
@@ -283,18 +283,9 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         // Pre-index teams for O(1) instant lookups
         const teamMap = new Map<number, Team>(updatedAllTeams.map(t => [t.id, t]));
 
-        // Pre-index schedule positions for this week's matches for O(1) lookups if full schedule is present
-        const scheduleIndexMap = new Map<string, number>();
-        if (newSchedule.length > 0) {
-            newSchedule.forEach((m, idx) => {
-                if (m.week === nextWeek && !!m.isMidweek === isMidweek) {
-                    scheduleIndexMap.set(`${m.homeTeamId}_${m.awayTeamId}_${m.competition || ''}_${m.leg || ''}`, idx);
-                }
-            });
-        }
-
-        if (activeMatchesThisWeek.length > 0) {
-            activeMatchesThisWeek.forEach(match => {
+        if (activeIndexedMatches.length > 0) {
+            activeIndexedMatches.forEach(({ match: rawMatch, scheduleIndex }) => {
+                const match = { ...rawMatch };
                 if (match.result) return;
 
                 const homeTeam = teamMap.get(match.homeTeamId);
@@ -457,9 +448,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 };
                 updatedWeekMatches.push(updatedMatch);
 
-                const matchIndex = scheduleIndexMap.get(`${match.homeTeamId}_${match.awayTeamId}_${match.competition || ''}_${match.leg || ''}`);
-                if (matchIndex !== undefined && newSchedule[matchIndex]) {
-                    newSchedule[matchIndex] = updatedMatch;
+                if (scheduleIndex >= 0 && newSchedule[scheduleIndex]) {
+                    newSchedule[scheduleIndex] = updatedMatch;
                 }
 
                 if (isUserMatch) {
@@ -807,71 +797,16 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         }
 
         // Decrement pre-existing suspensions by 1 ONLY for clubs that played an official match this turn
-        if (officialMatchTeamIds.size > 0 && preExistingSuspendedIds.size > 0) {
-            updatedAllTeams = updatedAllTeams.map(t => {
-                if (!officialMatchTeamIds.has(t.id)) return t;
-                let changed = false;
-                const nextSquad = t.squad.map(p => {
-                    if (!preExistingSuspendedIds.has(p.id) || !p.isSuspended || !p.suspensionWeeksRemaining) {
-                        return p;
-                    }
-                    changed = true;
-                    const rem = Math.max(0, p.suspensionWeeksRemaining - 1);
-                    return {
-                        ...p,
-                        suspensionWeeksRemaining: rem,
-                        isSuspended: rem > 0
-                    };
-                });
-                if (!changed) return t;
-                modifiedTeamIds.add(t.id);
-                return { ...t, squad: nextSquad };
-            });
-        }
+        updatedAllTeams = decrementServedSuspensions(
+            updatedAllTeams,
+            officialMatchTeamIds,
+            preExistingSuspendedIds,
+            modifiedTeamIds
+        );
 
         // Scouting Progress Logic (Intelligent specialized scouting)
-        const updatedScoutedPlayerIds = { ...scoutedPlayerIds };
+        const updatedScoutedPlayerIds = advanceScoutTargets(updatedAllTeams, scoutedPlayerIds, scouts);
         const newsToAdd: any[] = [];
-        
-        if (scouts && scouts.length > 0) {
-            // Single-pass candidate pool extraction (avoids allocating full 11,200-player array first)
-            const baseCandidatePool: Player[] = [];
-            for (let ti = 0; ti < updatedAllTeams.length; ti++) {
-                const squad = updatedAllTeams[ti].squad;
-                for (let pi = 0; pi < squad.length; pi++) {
-                    const p = squad[pi];
-                    if ((updatedScoutedPlayerIds[p.id] || 0) < 100) {
-                        baseCandidatePool.push(p);
-                    }
-                }
-            }
-
-            scouts.forEach(scout => {
-                let candidatePool = baseCandidatePool.filter(p => (updatedScoutedPlayerIds[p.id] || 0) < 100);
-                if (scout.specialty) {
-                    if (scout.specialty === 'Youth') {
-                        const youthPool = candidatePool.filter(p => (p.age || 20) <= 21);
-                        if (youthPool.length > 0) candidatePool = youthPool;
-                    } else {
-                        const posPool = candidatePool.filter(p => p.position === scout.specialty);
-                        if (posPool.length > 0) candidatePool = posPool;
-                    }
-                }
-
-                if (candidatePool.length > 0) {
-                    // High efficiency scouts can scout up to 2 targets in parallel per week
-                    const countToScout = scout.efficiency >= 85 ? 2 : 1;
-                    for (let c = 0; c < countToScout && candidatePool.length > 0; c++) {
-                        const targetIdx = Math.floor(Math.random() * candidatePool.length);
-                        const target = candidatePool[targetIdx];
-                        candidatePool.splice(targetIdx, 1);
-                        const currentLevel = updatedScoutedPlayerIds[target.id] || 0;
-                        const increment = Math.round((scout.efficiency / 3) + (Math.random() * 8) + 10);
-                        updatedScoutedPlayerIds[target.id] = Math.min(100, currentLevel + increment);
-                    }
-                }
-            });
-        }
 
         // Convert maps back to arrays and sort
         const updatedLeagueTables: Record<LeagueId, LeagueTableRow[]> = {} as any;
@@ -911,6 +846,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 const orig = teamMap.get(team.id);
                 if (orig && (orig.squad.length !== team.squad.length || orig.budget !== team.budget)) {
                     modifiedTeamIds.add(team.id);
+                    structuralTeamIds.add(team.id);
                 }
             }
             updatedAllTeams = transferResult.updatedTeams;
@@ -995,11 +931,53 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         const coachReport = generateCoachReport(coachReportContext);
 
         // 5. Build Deltas for minimal postMessage serialization overhead
-        // Only transfer modified teams across the thread boundary
+        // Send full Team only for player team or structural roster/transfer changes;
+        // send compact stat/recovery deltas for the remaining modified clubs.
         if (effectivePlayerTeam) {
             modifiedTeamIds.add(effectivePlayerTeam.id);
+            structuralTeamIds.add(effectivePlayerTeam.id);
         }
-        const modifiedTeams = updatedAllTeams.filter(t => modifiedTeamIds.has(t.id));
+        const modifiedTeams: Team[] = [];
+        const teamDeltas: CompactTeamDelta[] = [];
+
+        for (let ti = 0; ti < updatedAllTeams.length; ti++) {
+            const team = updatedAllTeams[ti];
+            if (!modifiedTeamIds.has(team.id)) continue;
+
+            if (structuralTeamIds.has(team.id)) {
+                modifiedTeams.push(team);
+                continue;
+            }
+
+            const teamPlayed = officialMatchTeamIds.has(team.id);
+            const recSet = recoveredPlayersByTeam.get(team.id);
+            const players: CompactPlayerDelta[] = [];
+
+            for (let pi = 0; pi < team.squad.length; pi++) {
+                const p = team.squad[pi];
+                // Include every player if the team played an official match this turn,
+                // or only players touched by recovery/suspension heal when the team had a bye.
+                if (teamPlayed || recSet?.has(p.id) || (p.isSuspended || preExistingSuspendedIds.has(p.id))) {
+                    players.push({
+                        id: p.id,
+                        condition: p.condition ?? 100,
+                        consecutiveMatches: p.consecutiveMatches,
+                        isInjured: p.isInjured,
+                        injuryWeeksRemaining: p.injuryWeeksRemaining,
+                        isSuspended: p.isSuspended,
+                        suspensionWeeksRemaining: p.suspensionWeeksRemaining,
+                        morale: p.morale,
+                        stats: p.stats,
+                    });
+                }
+            }
+
+            teamDeltas.push({
+                id: team.id,
+                teamMorale: team.teamMorale,
+                players,
+            });
+        }
 
         // If cup progression created or removed fixtures, send finalSchedule; otherwise send undefined to use week matches delta
         const originalScheduleCount = schedule ? schedule.length : 0;
@@ -1010,6 +988,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             payload: {
                 requestId,
                 modifiedTeams,
+                teamDeltas,
                 updatedWeekMatches,
                 updatedSchedule: scheduleChangedStructurally ? finalSchedule : undefined,
                 updatedLeagueTables,
@@ -1130,6 +1109,23 @@ self.onmessage = async (e: MessageEvent<SimulationInput>) => {
     if (msg.type === 'SIMULATE_WEEK') {
         const result = await runWeekSimulation(msg.payload);
         self.postMessage(result.output);
+        return;
+    }
+
+    if (msg.type === 'RUN_NEW_SEASON') {
+        const { requestId, gameState } = msg.payload;
+        try {
+            const nextState = startNewSeason(gameState);
+            self.postMessage({
+                type: 'NEW_SEASON_COMPLETE',
+                payload: { requestId, nextState }
+            });
+        } catch (err) {
+            self.postMessage({
+                type: 'NEW_SEASON_ERROR',
+                payload: { requestId, error: err instanceof Error ? err.message : String(err) }
+            });
+        }
     }
 };
 

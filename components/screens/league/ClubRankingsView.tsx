@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useDeferredValue } from 'react';
 import { GameState } from '../../../types';
 import { 
     getResolvedConmebolRankings, 
@@ -37,12 +37,13 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
     });
 
     const [searchQuery, setSearchQuery] = useState('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [selectedCountry, setSelectedCountry] = useState<string>('ALL');
 
-    const conmebolList = useMemo(() => getResolvedConmebolRankings(gameState), [gameState]);
-    const uefaList = useMemo(() => getResolvedUefaRankings(gameState), [gameState]);
-
-    const currentList = rankingType === 'CONMEBOL' ? conmebolList : uefaList;
+    const currentList = useMemo(
+        () => (rankingType === 'CONMEBOL' ? getResolvedConmebolRankings(gameState) : getResolvedUefaRankings(gameState)),
+        [rankingType, gameState]
+    );
 
     // Available countries for filter
     const availableCountries = useMemo(() => {
@@ -61,14 +62,15 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
 
     // Filtered items
     const filteredList = useMemo(() => {
+        const q = deferredSearchQuery.toLowerCase().trim();
         return currentList.filter(item => {
-            const matchesSearch = !searchQuery.trim() || 
-                item.teamName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                item.countryName.toLowerCase().includes(searchQuery.toLowerCase());
+            const matchesSearch = !q ||
+                item.teamName.toLowerCase().includes(q) ||
+                item.countryName.toLowerCase().includes(q);
             const matchesCountry = selectedCountry === 'ALL' || item.country === selectedCountry;
             return matchesSearch && matchesCountry;
         });
-    }, [currentList, searchQuery, selectedCountry]);
+    }, [currentList, deferredSearchQuery, selectedCountry]);
 
     const userTeamId = gameState.team.id;
     const userTeamName = gameState.team.name.toLowerCase();
@@ -215,14 +217,14 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
-                            {filteredList.map((item) => {
+                            {filteredList.map((item, rowIdx) => {
                                 const isUserTeam = item.teamId === userTeamId || item.teamName.toLowerCase() === userTeamName;
                                 const isTop8 = item.rank <= (rankingType === 'CONMEBOL' ? 8 : 9);
 
                                 return (
                                     <tr 
                                         key={item.teamName}
-                                        className={`transition-colors ${
+                                        className={`transition-colors ${rowIdx >= 8 ? 'apex-deferred-row ' : ''}${
                                             isUserTeam 
                                                 ? 'bg-[var(--apex-gold)]/10 hover:bg-[var(--apex-gold)]/15 border-l-4 border-l-[var(--apex-gold)]' 
                                                 : 'hover:bg-white/[0.03]'
@@ -326,14 +328,14 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
 
                 {/* Mobile Responsive Cards Layout (Zero Horizontal Scroll!) */}
                 <div className="md:hidden divide-y divide-white/5">
-                    {filteredList.map((item) => {
+                    {filteredList.map((item, rowIdx) => {
                         const isUserTeam = item.teamId === userTeamId || item.teamName.toLowerCase() === userTeamName;
                         const isTop8 = item.rank <= (rankingType === 'CONMEBOL' ? 8 : 9);
 
                         return (
                             <div 
                                 key={item.teamName}
-                                className={`p-3.5 transition-colors ${
+                                className={`p-3.5 transition-colors ${rowIdx >= 6 ? 'apex-deferred-row ' : ''}${
                                     isUserTeam 
                                         ? 'bg-[var(--apex-gold)]/10 border-l-4 border-l-[var(--apex-gold)]' 
                                         : 'hover:bg-white/[0.03]'

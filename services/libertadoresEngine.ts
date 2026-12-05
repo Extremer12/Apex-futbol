@@ -8,6 +8,7 @@ export interface LibertadoresQualificationContext {
     lastLibertadoresWinnerId?: number;
     lastSudamericanaWinnerId?: number;
     argentineQualifiedIds?: number[]; // from computeArgentineInternationalQualification
+    playerTeamId?: number;
 }
 
 export interface LibertadoresInitialState {
@@ -28,7 +29,7 @@ export function buildLibertadoresParticipants(context: LibertadoresQualification
     defendingChampion?: Team;
     sudamericanaChampion?: Team;
 } {
-    const { allTeams, leagueTables, lastLibertadoresWinnerId, lastSudamericanaWinnerId, argentineQualifiedIds = [] } = context;
+    const { allTeams, leagueTables, lastLibertadoresWinnerId, lastSudamericanaWinnerId, argentineQualifiedIds = [], playerTeamId } = context;
     const allPool = [...(allTeams || []), ...SOUTH_AMERICAN_EXTRA_TEAMS];
     const findTeam = (id?: number) => id ? allPool.find(t => t.id === id) : undefined;
     const defendingChampion = findTeam(lastLibertadoresWinnerId);
@@ -233,6 +234,30 @@ export function buildLibertadoresParticipants(context: LibertadoresQualification
             if (phase1Direct.length >= 6) break;
             phase1Direct.push(t);
             usedIds.add(t.id);
+        }
+    }
+
+    // Protect user's club from being pre-eliminated or assigned pre-played preliminary fixtures in Week 0
+    if (playerTeamId && directToGroups.length > 0) {
+        const p2Idx = phase2Direct.findIndex(t => t.id === playerTeamId);
+        const p1Idx = phase1Direct.findIndex(t => t.id === playerTeamId);
+        if (p2Idx !== -1 || p1Idx !== -1) {
+            const playerObj = p2Idx !== -1 ? phase2Direct[p2Idx] : phase1Direct[p1Idx];
+            const playerCountry = getTeamConmebolMeta(playerObj).country;
+            let swapIdx = directToGroups.findIndex(t =>
+                t.id !== defendingChampion?.id &&
+                t.id !== sudamericanaChampion?.id &&
+                getTeamConmebolMeta(t).country === playerCountry
+            );
+            if (swapIdx === -1) {
+                swapIdx = directToGroups.findIndex(t => t.id !== defendingChampion?.id && t.id !== sudamericanaChampion?.id);
+            }
+            if (swapIdx !== -1) {
+                const swapped = directToGroups[swapIdx];
+                directToGroups[swapIdx] = playerObj;
+                if (p2Idx !== -1) phase2Direct[p2Idx] = swapped;
+                else phase1Direct[p1Idx] = swapped;
+            }
         }
     }
 

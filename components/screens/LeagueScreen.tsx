@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useDeferredValue } from 'react';
 import { GameState, Team } from '../../types';
 import { ALL_COMPETITIONS, CompetitionItem, LEAGUE_THEMES } from './league/constants';
 import { LeagueTable } from './league/LeagueTable';
@@ -124,14 +124,19 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = ({ gameState }) => {
         [gameState.allTeams]
     );
 
-    // Index of club names per league for instant club-to-league search
+    const deferredSearchQuery = useDeferredValue(searchQuery);
+
+    // Pre-normalized index of club names per league for instant club-to-league search
     const leagueClubNamesMap = useMemo(() => {
-        const map = new Map<string, string[]>();
+        const map = new Map<string, Array<{ raw: string; lower: string }>>();
         for (const t of gameState.allTeams) {
             if (!t.leagueId) continue;
-            const arr = map.get(t.leagueId);
-            if (arr) arr.push(t.name);
-            else map.set(t.leagueId, [t.name]);
+            let arr = map.get(t.leagueId);
+            if (!arr) {
+                arr = [];
+                map.set(t.leagueId, arr);
+            }
+            arr.push({ raw: t.name, lower: t.name.toLowerCase() });
         }
         return map;
     }, [gameState.allTeams]);
@@ -195,7 +200,7 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = ({ gameState }) => {
 
     // Smart search (by competition name, country, type, or participating club name)
     const filteredCompetitions = useMemo(() => {
-        const q = searchQuery.toLowerCase().trim();
+        const q = deferredSearchQuery.toLowerCase().trim();
         return playableCompetitions
             .map(comp => {
                 let matchedClub: string | null = null;
@@ -205,7 +210,7 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = ({ gameState }) => {
                     const matchType = getCompTypeLabel(comp).toLowerCase().includes(q);
                     if (!matchName && !matchCountry && !matchType) {
                         const clubs = leagueClubNamesMap.get(comp.id) || [];
-                        matchedClub = clubs.find(name => name.toLowerCase().includes(q)) || null;
+                        matchedClub = clubs.find(c => c.lower.includes(q))?.raw || null;
                         if (!matchedClub) return null;
                     }
                 }
@@ -244,7 +249,7 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = ({ gameState }) => {
                 return { comp, matchedClub };
             })
             .filter(Boolean) as { comp: CompetitionItem; matchedClub: string | null }[];
-    }, [playableCompetitions, searchQuery, regionFilter, typeFilter, userCountry, leagueClubNamesMap]);
+    }, [playableCompetitions, deferredSearchQuery, regionFilter, typeFilter, userCountry, leagueClubNamesMap]);
 
     const internationalEntries = useMemo(
         () => filteredCompetitions.filter(e => e.comp.category === 'INTERNATIONAL'),

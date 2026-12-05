@@ -12,7 +12,14 @@ import { computeArgentineInternationalQualification } from './argentinaRegulatio
 import { initializeLibertadoresSeason } from './libertadoresEngine';
 import { initializeSudamericanaSeason } from './sudamericanaEngine';
 import { initializeClubWorldCupSeason, generateRecopaSudamericanaFixtures } from './clubWorldCupEngine';
-import { resourceManager } from './resources/ResourceManager';
+import { BESPOKE_COMPETITION_LOGOS } from '../data/competitionLogoCatalog';
+import { ResourceFallback } from './resources/ResourceFallback';
+import { preventSameTurnTeamCollisions } from './simulation/scheduleCollision';
+
+export { preventSameTurnTeamCollisions };
+
+const resolveCompetitionBadge = (id: string, name: string): string =>
+    BESPOKE_COMPETITION_LOGOS[id.toUpperCase()] || ResourceFallback.competitionLogo(name);
 
 export interface SeasonCompetitionsParams {
     allTeams: Team[];
@@ -94,7 +101,7 @@ const buildKnockoutCup = (
     return {
         id,
         name,
-        logo: resourceManager.competitionLogo(id, name),
+        logo: resolveCompetitionBadge(id, name),
         type: 'knockout',
         phase: 'knockout',
         rounds,
@@ -148,9 +155,8 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...selectEuro(LeagueId.BUNDESLIGA, 0, 6),
         ...selectEuro(LeagueId.SERIE_A, 0, 6),
         ...selectEuro(LeagueId.LIGUE_1, 0, 5),
-        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 0, 3),
-        ...selectEuro(LeagueId.EREDIVISIE, 0, 3),
-        ...selectEuro(LeagueId.CHAMPIONSHIP, 0, 1)
+        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 0, 4),
+        ...selectEuro(LeagueId.EREDIVISIE, 0, 3)
     ].forEach(t => clMap.set(t.id, t));
     const clTeams = Array.from(clMap.values()).slice(0, 36);
 
@@ -161,9 +167,8 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...selectEuro(LeagueId.BUNDESLIGA, 6, 6),
         ...selectEuro(LeagueId.SERIE_A, 6, 6),
         ...selectEuro(LeagueId.LIGUE_1, 5, 5),
-        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 3, 3),
-        ...selectEuro(LeagueId.EREDIVISIE, 3, 3),
-        ...selectEuro(LeagueId.CHAMPIONSHIP, 1, 2)
+        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 4, 4),
+        ...selectEuro(LeagueId.EREDIVISIE, 3, 3)
     ]
         .filter(t => !clMap.has(t.id))
         .forEach(t => elMap.set(t.id, t));
@@ -181,8 +186,8 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     const prevElWinner = previousCups ? getTeamCupWinnerId(previousCups.europaLeague) : undefined;
     const prevCwcWinner = previousCups ? getTeamCupWinnerId(previousCups.clubWorldCup) : undefined;
 
-    let argLibIds = [702, 703, 707, 706, 711, 719];
-    let argSudIds = [701, 704, 708, 721, 724, 715, 714];
+    let argLibIds = [701, 702, 703, 706, 707, 715];
+    let argSudIds = [704, 708, 709, 711, 714, 721];
     if (leagueTables && previousCups) {
         const argQual = computeArgentineInternationalQualification(
             leagueTables[LeagueId.LIGA_ARGENTINA] || [],
@@ -198,7 +203,8 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             leagueTables,
             lastLibertadoresWinnerId: prevLibWinner,
             lastSudamericanaWinnerId: prevSudWinner,
-            argentineQualifiedIds: argLibIds
+            argentineQualifiedIds: argLibIds,
+            playerTeamId
         },
         previousCups?.copaLibertadores
     );
@@ -217,7 +223,8 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             lastSudamericanaWinnerId: prevSudWinner,
             argentineQualifiedIds: argSudIds,
             libertadoresPhase3Losers: libInit.phase3Losers,
-            excludedTeamIds: libParticipantIds
+            excludedTeamIds: libParticipantIds,
+            playerTeamId
         },
         previousCups?.copaSudamericana
     );
@@ -279,7 +286,7 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         championsLeague: {
             id: 'champions_league',
             name: 'UEFA Champions League',
-            logo: resourceManager.competitionLogo('champions_league', 'UEFA Champions League'),
+            logo: resolveCompetitionBadge('champions_league', 'UEFA Champions League'),
             type: 'swiss',
             phase: 'swiss',
             swissTable: clSwiss.table,
@@ -291,7 +298,7 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         europaLeague: {
             id: 'europa_league',
             name: 'UEFA Europa League',
-            logo: resourceManager.competitionLogo('europa_league', 'UEFA Europa League'),
+            logo: resolveCompetitionBadge('europa_league', 'UEFA Europa League'),
             type: 'swiss',
             phase: 'swiss',
             swissTable: elSwiss.table,
@@ -319,7 +326,14 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         }
     };
 
-    const competitionFixtures: Match[] = [
+    const rawCompetitionFixtures: Match[] = [
+        ...clFixtures,
+        ...elFixtures,
+        ...libInit.fixtures.filter(f => !playerTeamId || f.result === undefined || (f.homeTeamId !== playerTeamId && f.awayTeamId !== playerTeamId)),
+        ...sudInit.fixtures.filter(f => !playerTeamId || f.result === undefined || (f.homeTeamId !== playerTeamId && f.awayTeamId !== playerTeamId)),
+        ...cwcInit.fixtures,
+        ...intercontinentalFixtures,
+        ...recopaFixtures,
         ...faCupFixtures,
         ...carabaoCupFixtures,
         ...copaDelReyFixtures,
@@ -327,14 +341,9 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...coppaItaliaFixtures,
         ...copaArgentinaFixtures,
         ...copaMxFixtures,
-        ...intercontinentalFixtures,
-        ...recopaFixtures,
-        ...libInit.fixtures,
-        ...sudInit.fixtures,
-        ...clFixtures,
-        ...elFixtures,
-        ...cwcInit.fixtures
     ];
+
+    const competitionFixtures = preventSameTurnTeamCollisions([], rawCompetitionFixtures);
 
     return { cups, competitionFixtures };
 }

@@ -35,7 +35,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({ gameState }) => {
                     {/* Team Info */}
                     <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl" style={{ background: 'radial-gradient(closest-side, color-mix(in srgb, var(--club-color) 35%, transparent), transparent)' }}>
-                            <TeamLogo team={team} className="w-9 h-9 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" />
+                            <TeamLogo team={team} eager className="w-9 h-9 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" />
                         </div>
                         <div className="min-w-0">
                             <h1 className="font-display text-lg sm:text-xl font-extrabold tracking-wide text-white uppercase leading-none mb-0.5 truncate max-w-[150px] sm:max-w-xs">

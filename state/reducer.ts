@@ -1,4 +1,5 @@
 import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition, FanApproval, Stadium, Scout, CinematicEvent, CoachReport, ElectoralPromise } from '../types';
+import type { ElectionResponse } from '../services/gameLogic';
 
 // Sub-reducers
 import { handleGameLifecycleAction } from './reducers/gameLifecycleReducer';
@@ -11,17 +12,18 @@ import { handleUIAction } from './reducers/uiReducer';
 
 // Define all possible action types
 export type GameAction =
-    | { type: 'INITIALIZE_GAME'; payload: { team: Team; playerProfile: PlayerProfile; initialPromises?: ElectoralPromise[] } }
+    | { type: 'INITIALIZE_GAME'; payload: { team: Team; playerProfile: PlayerProfile; initialPromises?: ElectoralPromise[]; electionOutcome?: ElectionResponse } }
     | { type: 'LOAD_GAME'; payload: GameState }
     | { type: 'RESET_GAME' }
     | { type: 'ADVANCE_WEEK_SUCCESS'; payload: { newsItems: NewsItem[]; newSchedule: Match[]; newLeagueTables: Record<LeagueId, LeagueTableRow[]>; newAllTeams: Team[]; newConfidence: number; newOffers: Offer[]; newCups?: GameState['cups']; coachReport?: CoachReport; newScoutedPlayerIds?: Record<number, number>; cinematicEvents?: CinematicEvent[] } }
     | { type: 'PROMOTE_YOUTH'; payload: number }
     | { type: 'ADD_YOUTH_PLAYER'; payload: Player }
     | { type: 'START_NEW_SEASON' }
+    | { type: 'APPLY_NEW_SEASON_STATE'; payload: GameState }
     | { type: 'POP_CINEMATIC' }
     | { type: 'PUSH_CINEMATIC'; payload: CinematicEvent }
     | { type: 'TRIGGER_ELECTION' }
-    | { type: 'ELECTION_RESULT'; payload: { won: boolean; newApproval: number } }
+    | { type: 'ELECTION_RESULT'; payload: { won: boolean; newApproval: number; newPromises?: ElectoralPromise[] } }
     | { type: 'UPDATE_FAN_APPROVAL'; payload: { delta: number; reason: string } }
     | { type: 'ADD_NEWS'; payload: NewsItem }
     | { type: 'ADD_OFFER'; payload: Offer }
@@ -40,7 +42,7 @@ export type GameAction =
     | { type: 'CLEAR_LOW_OFFERS' }
     | { type: 'REJECT_SPONTANEOUS_OFFERS' }
     | { type: 'SET_VIEWING_PLAYER'; payload: Player | null }
-    | { type: 'SET_CUSTOM_LINEUP'; payload: { formation: string; starterIds: number[] } }
+    | { type: 'SET_CUSTOM_LINEUP'; payload: { formation: string; starterIds: number[]; benchIds?: number[]; autoRotateTired?: boolean } }
     | { type: 'RENEW_PLAYER_CONTRACT'; payload: { playerId: number; contractYearsBonus: number; wageMultiplier: number } }
     | { type: 'TALK_TO_PLAYER'; payload: { playerId: number } }
     | { type: 'RESPOND_COACH_REQUEST'; payload: { requestId: string; decision: 'PROMISE' | 'DELEGATE' } }
@@ -87,6 +89,7 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
         case 'RESET_GAME':
         case 'ADVANCE_WEEK_SUCCESS':
         case 'START_NEW_SEASON':
+        case 'APPLY_NEW_SEASON_STATE':
         case 'UPDATE_PLAYER_PROFILE':
         case 'SWITCH_CLUB':
             return handleGameLifecycleAction(state, action);

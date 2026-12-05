@@ -3,8 +3,8 @@
  *
  * Indexes the full 508-club / ~11,200-player database ONCE whenever any club's
  * `squad` array genuinely changes (determined by per-team `t.squad` reference
- * equality). Eliminates repeated nested 11,200-player scans across Dashboard,
- * TransfersScreen, and PlayerDetailModal.
+ * equality), and preserves pre-normalized lowercase search keys across turns
+ * so live market searches never call `.toLowerCase()` over 11,000+ records.
  */
 
 import { LeagueId, Player, Team } from '../types';
@@ -24,6 +24,8 @@ export interface GlobalPlayerIndex {
     playersByName: Map<string, Player>;
     playersByNameLower: Map<string, Player>;
     playerTeamById: Map<number, Team>;
+    playerSearchById: Map<number, string>;
+    teamSearchById: Map<number, string>;
     transferListedPool: Array<{ player: Player; team: Team }>;
     expiringStarsPool: Array<{ player: Player; team: Team }>;
     topRatedPool: Array<{ player: Player; team: Team }>;
@@ -37,6 +39,8 @@ const EMPTY_INDEX: GlobalPlayerIndex = {
     playersByName: new Map(),
     playersByNameLower: new Map(),
     playerTeamById: new Map(),
+    playerSearchById: new Map(),
+    teamSearchById: new Map(),
     transferListedPool: [],
     expiringStarsPool: [],
     topRatedPool: []
@@ -46,6 +50,10 @@ let cachedAllTeamsRef: Team[] | null = null;
 let cachedTeamSquads: Map<number, Player[]> = new Map();
 let cachedIndex: GlobalPlayerIndex | null = null;
 let currentIndexVersion = 0;
+
+// Persistent lowercase caches across turns (only updated when a player or club name actually changes)
+const persistentPlayerLower = new Map<number, { name: string; lower: string }>();
+const persistentTeamSearch = new Map<number, { key: string; search: string }>();
 
 // Secondary memoized projections keyed by squads version + params
 let cachedLeagueProjectionKey = '';
@@ -64,7 +72,30 @@ let cachedMarketAvailKey: {
 let cachedMarketAvailResult: {
     availablePlayers: Player[];
     playerTeamMap: Map<number, Team>;
+    playerSearchById: Map<number, string>;
+    teamSearchById: Map<number, string>;
 } | null = null;
+
+function getPlayerLower(p: Player): string {
+    const cached = persistentPlayerLower.get(p.id);
+    if (cached && cached.name === p.name) {
+        return cached.lower;
+    }
+    const lower = p.name.toLowerCase();
+    persistentPlayerLower.set(p.id, { name: p.name, lower });
+    return lower;
+}
+
+function getTeamSearch(t: Team): string {
+    const key = `${t.name}|${t.shortName || ''}`;
+    const cached = persistentTeamSearch.get(t.id);
+    if (cached && cached.key === key) {
+        return cached.search;
+    }
+    const search = `${t.name} ${t.shortName || ''}`.toLowerCase();
+    persistentTeamSearch.set(t.id, { key, search });
+    return search;
+}
 
 function didSquadsChange(allTeams: Team[]): boolean {
     if (!cachedIndex || allTeams.length !== cachedTeamSquads.size) {
@@ -94,18 +125,22 @@ export function getGlobalPlayerIndex(allTeams?: Team[] | null): GlobalPlayerInde
     // Fast path: if only team metadata (coach, budget, customLineup) changed without altering any squad
     if (!didSquadsChange(allTeams) && cachedIndex) {
         const updatedTeamsById = new Map<number, Team>();
+        const updatedTeamSearchById = new Map<number, string>();
         for (let i = 0; i < allTeams.length; i++) {
-            updatedTeamsById.set(allTeams[i].id, allTeams[i]);
+            const t = allTeams[i];
+            updatedTeamsById.set(t.id, t);
+            updatedTeamSearchById.set(t.id, getTeamSearch(t));
         }
         cachedAllTeamsRef = allTeams;
         cachedIndex = {
             ...cachedIndex,
-            teamsById: updatedTeamsById
+            teamsById: updatedTeamsById,
+            teamSearchById: updatedTeamSearchById
         };
         return cachedIndex;
     }
 
-    // Full single-pass build over all clubs & players
+    // Full single-pass build over all clubs & players using cached normalized search keys
     const nextVersion = ++currentIndexVersion;
     const teamsById = new Map<number, Team>();
     const nextSquadsMap = new Map<number, Player[]>();
@@ -114,6 +149,8 @@ export function getGlobalPlayerIndex(allTeams?: Team[] | null): GlobalPlayerInde
     const playersByName = new Map<string, Player>();
     const playersByNameLower = new Map<string, Player>();
     const playerTeamById = new Map<number, Team>();
+    const playerSearchById = new Map<number, string>();
+    const teamSearchById = new Map<number, string>();
     const transferListedPool: Array<{ player: Player; team: Team }> = [];
     const expiringStarsPool: Array<{ player: Player; team: Team }> = [];
     const topRatedPool: Array<{ player: Player; team: Team }> = [];
@@ -122,23 +159,25 @@ export function getGlobalPlayerIndex(allTeams?: Team[] | null): GlobalPlayerInde
         const t = allTeams[ti];
         teamsById.set(t.id, t);
         nextSquadsMap.set(t.id, t.squad);
+        teamSearchById.set(t.id, getTeamSearch(t));
 
         const squad = t.squad;
         for (let pi = 0; pi < squad.length; pi++) {
             const p = squad[pi];
+            const lower = getPlayerLower(p);
             allPlayers.push(p);
             playersById.set(p.id, p);
             playerTeamById.set(p.id, t);
+            playerSearchById.set(p.id, lower);
 
             if (!playersByName.has(p.name)) {
                 playersByName.set(p.name, p);
             }
-            const lower = p.name.toLowerCase();
             if (!playersByNameLower.has(lower)) {
                 playersByNameLower.set(lower, p);
             }
 
-            // Collect compact candidate buckets for Dashboard O(1) lookup (need at most ~12 per bucket)
+            // Collect compact candidate buckets for Dashboard O(1) lookup
             if (p.isTransferListed && transferListedPool.length < 16) {
                 transferListedPool.push({ player: p, team: t });
             } else if (p.contractYears <= 1 && p.rating >= 80 && expiringStarsPool.length < 16) {
@@ -159,6 +198,8 @@ export function getGlobalPlayerIndex(allTeams?: Team[] | null): GlobalPlayerInde
         playersByName,
         playersByNameLower,
         playerTeamById,
+        playerSearchById,
+        teamSearchById,
         transferListedPool,
         expiringStarsPool,
         topRatedPool
@@ -229,7 +270,7 @@ export function getLeaguePlayersIndex(
                 const p = t.squad[pi];
                 leaguePlayers.push(p);
                 leaguePlayersById.set(p.id, p);
-                leaguePlayersByName.set(p.name.toLowerCase(), p);
+                leaguePlayersByName.set(getPlayerLower(p), p);
             }
         }
     }
@@ -248,7 +289,12 @@ export function getAvailableMarketPlayers(
     myTeamId: number,
     mySquad: Player[],
     youthAcademy: Player[]
-): { availablePlayers: Player[]; playerTeamMap: Map<number, Team> } {
+): {
+    availablePlayers: Player[];
+    playerTeamMap: Map<number, Team>;
+    playerSearchById: Map<number, string>;
+    teamSearchById: Map<number, string>;
+} {
     const idx = getGlobalPlayerIndex(allTeams);
     if (
         cachedMarketAvailKey &&
@@ -276,7 +322,9 @@ export function getAvailableMarketPlayers(
     cachedMarketAvailKey = { version: idx.version, myTeamId, mySquad, youthAcademy };
     cachedMarketAvailResult = {
         availablePlayers,
-        playerTeamMap: idx.playerTeamById
+        playerTeamMap: idx.playerTeamById,
+        playerSearchById: idx.playerSearchById,
+        teamSearchById: idx.teamSearchById
     };
     return cachedMarketAvailResult;
 }

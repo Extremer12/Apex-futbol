@@ -41,8 +41,17 @@ export const PitchPlayerCard: React.FC<PitchPlayerCardProps> = React.memo(({
 }) => {
     const playerPos = getPlayerPosition(player);
     const penalty = getPositionPenalty(playerPos, slot.positionType);
-    const effRating = getEffectivePlayerRating(player, slot.positionType);
+    const effRating = getEffectivePlayerRating(player, slot.positionType, true);
     const isOutOfPosition = penalty > 0;
+    const condition = Math.round(player.condition ?? 100);
+    const streak = player.consecutiveMatches ?? 0;
+    const isTired = condition < 65;
+
+    const condClass = condition >= 75
+        ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/60'
+        : condition >= 55
+        ? 'bg-amber-950/90 text-amber-300 border-amber-500/60'
+        : 'bg-rose-950/95 text-rose-300 border-rose-500';
 
     return (
         <div
@@ -79,7 +88,7 @@ export const PitchPlayerCard: React.FC<PitchPlayerCardProps> = React.memo(({
                         ? 'border-emerald-400 ring-2 ring-emerald-400/60'
                         : isSelected
                         ? 'border-[var(--apex-gold)] ring-2 ring-[var(--apex-gold)]/60'
-                        : isOutOfPosition
+                        : isOutOfPosition || isTired
                         ? 'border-rose-500'
                         : 'border-white/85 group-hover:border-[var(--apex-gold)]'
                 }`}>
@@ -89,7 +98,10 @@ export const PitchPlayerCard: React.FC<PitchPlayerCardProps> = React.memo(({
                     />
                 </div>
 
-                <div className={`absolute -top-1 -right-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-black border leading-none ${getRatingColor(effRating, penalty)}`}>
+                <div
+                    className={`absolute -top-1 -right-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-black border leading-none ${getRatingColor(effRating, penalty)}`}
+                    title={`Media efectiva ${effRating} (base ${player.rating}, físico ${condition}%)`}
+                >
                     {effRating}
                 </div>
 
@@ -99,6 +111,22 @@ export const PitchPlayerCard: React.FC<PitchPlayerCardProps> = React.memo(({
                         title={`Fuera de posición: ${playerPos} en ${slot.positionType} (-${penalty} media)`}
                     >
                         -{penalty}
+                    </div>
+                )}
+
+                <div
+                    className={`absolute -bottom-1 -right-1.5 px-1 py-0.5 rounded-full text-[8px] font-black border leading-none ${condClass}`}
+                    title={`Estado físico: ${condition}%`}
+                >
+                    {condition}%
+                </div>
+
+                {streak >= 3 && (
+                    <div
+                        className="absolute -bottom-1 -left-1.5 px-1 py-0.5 bg-amber-600 border border-white/30 text-white rounded-full text-[8px] font-black leading-none"
+                        title={`${streak} partidos seguidos como titular (riesgo de fatiga y lesión)`}
+                    >
+                        🔥{streak}P
                     </div>
                 )}
             </div>

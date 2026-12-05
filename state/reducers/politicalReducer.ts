@@ -21,7 +21,7 @@ export function handlePoliticalAction(state: GameState, action: PoliticalAction)
         }
 
         case 'ELECTION_RESULT': {
-            const { won, newApproval } = action.payload;
+            const { won, newApproval, newPromises } = action.payload;
 
             if (won) {
                 // President won re-election
@@ -36,6 +36,7 @@ export function handlePoliticalAction(state: GameState, action: PoliticalAction)
                         isElectionYear: false,
                         nextElectionSeason: state.season + 4
                     },
+                    ...(newPromises && newPromises.length > 0 ? { electoralPromises: newPromises } : {}),
                     fanApproval: {
                         ...state.fanApproval,
                         rating: newApproval

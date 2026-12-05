@@ -13,6 +13,8 @@ interface PitchBoardProps {
         defense: number;
         avgRating: number;
         avgAge: number;
+        avgCondition: number;
+        fatiguedCount: number;
     };
     selectedPlayerForSwap: Player | null;
     draggedPlayer: { id: number; source: 'starter' | 'sub' | 'uncalled'; slotIndex?: number } | null;
@@ -43,12 +45,17 @@ export const PitchBoard: React.FC<PitchBoardProps> = React.memo(({
     return (
         <div className="lg:col-span-7 flex flex-col items-center space-y-3">
             {/* XI Metrics Strip */}
-            <div className="w-full max-w-[500px] grid grid-cols-5 gap-1.5">
+            <div className="w-full max-w-[500px] grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {[
                     { label: 'XI', value: xiMetrics.avgRating, accent: 'text-[var(--apex-gold)]' },
                     { label: 'ATA', value: xiMetrics.attack, accent: 'text-white' },
                     { label: 'MED', value: xiMetrics.midfield, accent: 'text-white' },
                     { label: 'DEF', value: xiMetrics.defense, accent: 'text-white' },
+                    {
+                        label: 'Físico',
+                        value: `${xiMetrics.avgCondition}%`,
+                        accent: xiMetrics.avgCondition >= 78 ? 'text-emerald-400' : xiMetrics.avgCondition >= 65 ? 'text-amber-300' : 'text-rose-400'
+                    },
                     { label: 'Edad', value: `${xiMetrics.avgAge}a`, accent: 'text-slate-300' },
                 ].map(item => (
                     <div key={item.label} className="py-2 px-2 rounded-xl bg-[#0D1220] border border-white/10 text-center">
@@ -58,8 +65,14 @@ export const PitchBoard: React.FC<PitchBoardProps> = React.memo(({
                 ))}
             </div>
 
+            {xiMetrics.fatiguedCount > 0 && (
+                <div className="w-full max-w-[500px] px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-semibold text-amber-200 text-center">
+                    {xiMetrics.fatiguedCount} {xiMetrics.fatiguedCount === 1 ? 'titular llega' : 'titulares llegan'} con fatiga o sobrecarga (&lt;65% o 3+ partidos seguidos). Usa <strong>Rotar Cansados</strong>.
+                </div>
+            )}
+
             {/* Pitch Field Container */}
-            <div className="relative w-full max-w-[500px] aspect-[2160/3270] rounded-2xl overflow-hidden border border-white/15 shadow-xl select-none bg-[#0a521e]">
+            <div className="apex-layout-isolated relative w-full max-w-[500px] aspect-[2160/3270] rounded-2xl overflow-hidden border border-white/15 shadow-xl select-none bg-[#0a521e]">
                 {pitchTheme === 'simple-svg' ? (
                     <img
                         src="/pitch-field-vertical.svg"

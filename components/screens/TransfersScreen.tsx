@@ -86,7 +86,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
     const teamsById = useMemo(() => getGlobalPlayerIndex(allTeams).teamsById, [allTeams]);
 
     // Memoized available market players derived from cached global player index
-    const { availablePlayers, playerTeamMap } = useMemo(
+    const { availablePlayers, playerTeamMap, playerSearchById, teamSearchById } = useMemo(
         () => getAvailableMarketPlayers(allTeams, myTeam.id, myTeam.squad, gameState.youthAcademy || []),
         [allTeams, myTeam.id, myTeam.squad, gameState.youthAcademy]
     );
@@ -309,6 +309,8 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     setCurrentPage={setCurrentPage}
                     onStartNegotiation={startNegotiation}
                     playerTeamMap={playerTeamMap}
+                    playerSearchById={playerSearchById}
+                    teamSearchById={teamSearchById}
                 />
             )}
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { GameState, Player } from '../../../types';
 import { GameAction } from '../../../state/reducer';
 import { getPlayerAge } from '../../../utils/playerUtils';
@@ -6,223 +6,89 @@ import { ArrowLeftRight } from 'lucide-react';
 import { TacticsControlsBar } from './tactics/TacticsControlsBar';
 import { PitchBoard } from './tactics/PitchBoard';
 import { BenchSquadList } from './tactics/BenchSquadList';
+import {
+    FormationKey,
+    FormationSlot,
+    FORMATION_SLOTS,
+    resolveFormationKey,
+    getPlayerPosition,
+    getPositionPenalty,
+    getEffectivePlayerRating,
+    buildBalancedBenchIds,
+    computeBestXI,
+    computeRotatedXI,
+    computeAlternativeXI,
+} from '../../../services/tacticsService';
+
+export type { FormationKey, FormationSlot };
+export {
+    FORMATION_SLOTS,
+    resolveFormationKey,
+    getPlayerPosition,
+    getPositionPenalty,
+    getEffectivePlayerRating,
+};
+export type PitchTheme = 'simple-svg' | 'coach-table-svg' | 'emerald-turf';
 
 interface TacticalLineupViewProps {
     gameState: GameState;
     dispatch: React.Dispatch<GameAction>;
 }
 
-export type FormationKey = '4-3-3' | '4-4-2' | '4-2-3-1' | '3-5-2' | '5-3-2' | '4-1-4-1' | '3-4-3';
-export type PitchTheme = 'simple-svg' | 'coach-table-svg' | 'emerald-turf';
-
-export interface FormationSlot {
-    id: string;
-    role: string;
-    positionType: Player['position'];
-    x: number;
-    y: number;
-}
-
-export function getPlayerPosition(player: Player): Player['position'] {
-    if (!player) return 'CEN';
-    const norm = (player.name || '').toLowerCase();
-    if (
-        player.id === 70115 || 
-        player.id === 30405 || 
-        norm.includes('paredes') || 
-        norm.includes('battaglia') || 
-        norm.includes('belmonte') || 
-        norm.includes('alarcon') || 
-        norm.includes('alarcón') || 
-        norm.includes('delgado') || 
-        norm.includes('domenech') || 
-        norm.includes('ascacibar') || 
-        (norm.includes('ramirez') && (player.id === 70114 || player.rating === 76))
-    ) {
-        if (player.position === 'DEF') {
-            return 'CEN';
-        }
-    }
-    return player.position;
-}
-
-export function getPositionPenalty(playerPos: Player['position'], slotPos: Player['position']): number {
-    if (playerPos === slotPos) return 0;
-    if (playerPos === 'POR' || slotPos === 'POR') return 35;
-    if ((playerPos === 'DEL' && slotPos === 'DEF') || (playerPos === 'DEF' && slotPos === 'DEL')) return 16;
-    if (playerPos === 'DEL' && slotPos === 'CEN') return 10;
-    if (playerPos === 'CEN' && slotPos === 'DEL') return 8;
-    if (playerPos === 'CEN' && slotPos === 'DEF') return 8;
-    if (playerPos === 'DEF' && slotPos === 'CEN') return 8;
-    return 10;
-}
-
-export function getEffectivePlayerRating(player: Player, slotPos: Player['position']): number {
-    const actualPos = getPlayerPosition(player);
-    const penalty = getPositionPenalty(actualPos, slotPos);
-    return Math.max(30, player.rating - penalty);
-}
-
-export const FORMATION_SLOTS: Record<FormationKey, FormationSlot[]> = {
-    '4-3-3': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'li', role: 'LI', positionType: 'DEF', x: 18, y: 70 },
-        { id: 'dci', role: 'DCI', positionType: 'DEF', x: 38, y: 73 },
-        { id: 'dcd', role: 'DCD', positionType: 'DEF', x: 62, y: 73 },
-        { id: 'ld', role: 'LD', positionType: 'DEF', x: 82, y: 70 },
-        { id: 'mcd', role: 'MCD', positionType: 'CEN', x: 50, y: 55 },
-        { id: 'mci', role: 'MC', positionType: 'CEN', x: 32, y: 44 },
-        { id: 'mcd_der', role: 'MC', positionType: 'CEN', x: 68, y: 44 },
-        { id: 'ei', role: 'EI', positionType: 'DEL', x: 22, y: 22 },
-        { id: 'dc', role: 'DC', positionType: 'DEL', x: 50, y: 17 },
-        { id: 'ed', role: 'ED', positionType: 'DEL', x: 78, y: 22 },
-    ],
-    '4-4-2': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'li', role: 'LI', positionType: 'DEF', x: 18, y: 71 },
-        { id: 'dci', role: 'DCI', positionType: 'DEF', x: 38, y: 73 },
-        { id: 'dcd', role: 'DCD', positionType: 'DEF', x: 62, y: 73 },
-        { id: 'ld', role: 'LD', positionType: 'DEF', x: 82, y: 71 },
-        { id: 'mi', role: 'MI', positionType: 'CEN', x: 18, y: 46 },
-        { id: 'mci', role: 'MC', positionType: 'CEN', x: 39, y: 49 },
-        { id: 'mcd', role: 'MC', positionType: 'CEN', x: 61, y: 49 },
-        { id: 'md', role: 'MD', positionType: 'CEN', x: 82, y: 46 },
-        { id: 'dc1', role: 'DC', positionType: 'DEL', x: 37, y: 20 },
-        { id: 'dc2', role: 'DC', positionType: 'DEL', x: 63, y: 20 },
-    ],
-    '4-2-3-1': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'li', role: 'LI', positionType: 'DEF', x: 18, y: 72 },
-        { id: 'dci', role: 'DCI', positionType: 'DEF', x: 38, y: 74 },
-        { id: 'dcd', role: 'DCD', positionType: 'DEF', x: 62, y: 74 },
-        { id: 'ld', role: 'LD', positionType: 'DEF', x: 82, y: 72 },
-        { id: 'mcd1', role: 'MCD', positionType: 'CEN', x: 36, y: 57 },
-        { id: 'mcd2', role: 'MCD', positionType: 'CEN', x: 64, y: 57 },
-        { id: 'mi', role: 'MI', positionType: 'CEN', x: 20, y: 38 },
-        { id: 'mco', role: 'MCO', positionType: 'CEN', x: 50, y: 35 },
-        { id: 'md', role: 'MD', positionType: 'CEN', x: 80, y: 38 },
-        { id: 'dc', role: 'DC', positionType: 'DEL', x: 50, y: 17 },
-    ],
-    '3-5-2': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'dci', role: 'DFC', positionType: 'DEF', x: 28, y: 72 },
-        { id: 'dfc', role: 'DFC', positionType: 'DEF', x: 50, y: 74 },
-        { id: 'dcd', role: 'DFC', positionType: 'DEF', x: 72, y: 72 },
-        { id: 'cai', role: 'CAI', positionType: 'CEN', x: 18, y: 48 },
-        { id: 'mcd', role: 'MCD', positionType: 'CEN', x: 50, y: 56 },
-        { id: 'mci', role: 'MC', positionType: 'CEN', x: 35, y: 46 },
-        { id: 'mcd_der', role: 'MC', positionType: 'CEN', x: 65, y: 46 },
-        { id: 'cad', role: 'CAD', positionType: 'CEN', x: 82, y: 48 },
-        { id: 'dc1', role: 'DC', positionType: 'DEL', x: 37, y: 20 },
-        { id: 'dc2', role: 'DC', positionType: 'DEL', x: 63, y: 20 },
-    ],
-    '5-3-2': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'li', role: 'LI', positionType: 'DEF', x: 17, y: 67 },
-        { id: 'dci', role: 'DFC', positionType: 'DEF', x: 33, y: 73 },
-        { id: 'dfc', role: 'DFC', positionType: 'DEF', x: 50, y: 75 },
-        { id: 'dcd', role: 'DFC', positionType: 'DEF', x: 67, y: 73 },
-        { id: 'ld', role: 'LD', positionType: 'DEF', x: 83, y: 67 },
-        { id: 'mci', role: 'MC', positionType: 'CEN', x: 32, y: 48 },
-        { id: 'mcd', role: 'MCD', positionType: 'CEN', x: 50, y: 53 },
-        { id: 'mcd_der', role: 'MC', positionType: 'CEN', x: 68, y: 48 },
-        { id: 'dc1', role: 'DC', positionType: 'DEL', x: 37, y: 20 },
-        { id: 'dc2', role: 'DC', positionType: 'DEL', x: 63, y: 20 },
-    ],
-    '4-1-4-1': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'li', role: 'LI', positionType: 'DEF', x: 18, y: 71 },
-        { id: 'dci', role: 'DCI', positionType: 'DEF', x: 38, y: 73 },
-        { id: 'dcd', role: 'DCD', positionType: 'DEF', x: 62, y: 73 },
-        { id: 'ld', role: 'LD', positionType: 'DEF', x: 82, y: 71 },
-        { id: 'mcd', role: 'MCD', positionType: 'CEN', x: 50, y: 57 },
-        { id: 'mi', role: 'MI', positionType: 'CEN', x: 18, y: 41 },
-        { id: 'mci', role: 'MC', positionType: 'CEN', x: 39, y: 43 },
-        { id: 'mcd_der', role: 'MC', positionType: 'CEN', x: 61, y: 43 },
-        { id: 'md', role: 'MD', positionType: 'CEN', x: 82, y: 41 },
-        { id: 'dc', role: 'DC', positionType: 'DEL', x: 50, y: 18 },
-    ],
-    '3-4-3': [
-        { id: 'por', role: 'POR', positionType: 'POR', x: 50, y: 86 },
-        { id: 'dci', role: 'DFC', positionType: 'DEF', x: 28, y: 72 },
-        { id: 'dfc', role: 'DFC', positionType: 'DEF', x: 50, y: 74 },
-        { id: 'dcd', role: 'DFC', positionType: 'DEF', x: 72, y: 72 },
-        { id: 'mi', role: 'MI', positionType: 'CEN', x: 18, y: 48 },
-        { id: 'mc1', role: 'MC', positionType: 'CEN', x: 39, y: 50 },
-        { id: 'mc2', role: 'MC', positionType: 'CEN', x: 61, y: 50 },
-        { id: 'md', role: 'MD', positionType: 'CEN', x: 82, y: 48 },
-        { id: 'ei', role: 'EI', positionType: 'DEL', x: 22, y: 22 },
-        { id: 'dc', role: 'DC', positionType: 'DEL', x: 50, y: 17 },
-        { id: 'ed', role: 'ED', positionType: 'DEL', x: 78, y: 22 },
-    ]
-};
-
-const computeDefaultStarters = (squad: Player[], formation: FormationKey): number[] => {
-    const slots = FORMATION_SLOTS[formation] || FORMATION_SLOTS['4-4-2'];
-    const availablePool = squad.filter(p => !p.isInjured && !p.isSuspended);
-    const getEffectiveRating = (p: Player) => p.rating * ((p.condition ?? 100) / 100);
-
-    const remaining = [...availablePool];
-    const pickedIds: number[] = [];
-
-    slots.forEach(slot => {
-        const matching = remaining
-            .filter(p => getPlayerPosition(p) === slot.positionType)
-            .sort((a, b) => getEffectiveRating(b) - getEffectiveRating(a));
-
-        if (matching.length > 0) {
-            const picked = matching[0];
-            pickedIds.push(picked.id);
-            const idx = remaining.findIndex(p => p.id === picked.id);
-            if (idx > -1) remaining.splice(idx, 1);
-        } else {
-            remaining.sort((a, b) => getEffectiveRating(b) - getEffectiveRating(a));
-            if (remaining.length > 0) {
-                const picked = remaining[0];
-                pickedIds.push(picked.id);
-                remaining.splice(0, 1);
-            }
-        }
-    });
-
-    if (pickedIds.length < slots.length) {
-        const allSquadRemaining = squad.filter(p => !pickedIds.includes(p.id));
-        for (const p of allSquadRemaining) {
-            if (pickedIds.length >= slots.length) break;
-            pickedIds.push(p.id);
-        }
-    }
-
-    return pickedIds;
-};
-
 export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(({ gameState, dispatch }) => {
     const coach = gameState.team.coach;
-    const defaultFormation: FormationKey = (coach?.preferredFormation as FormationKey) || '4-4-2';
+    const defaultFormation: FormationKey = resolveFormationKey(coach?.preferredFormation);
     const userLineup = gameState.team.customLineup;
-    const initialFormation: FormationKey = (userLineup?.formation as FormationKey) || defaultFormation;
+    const initialFormation: FormationKey = resolveFormationKey(userLineup?.formation || defaultFormation);
 
     const [selectedFormation, setSelectedFormation] = useState<FormationKey>(initialFormation);
     const [pitchTheme, setPitchTheme] = useState<PitchTheme>('simple-svg');
     const [selectedPlayerForSwap, setSelectedPlayerForSwap] = useState<Player | null>(null);
+    const [autoRotateTired, setAutoRotateTired] = useState<boolean>(!!userLineup?.autoRotateTired);
 
-    const [starterIds, setStarterIds] = useState<number[]>(() => {
+    const initialSetup = useMemo(() => {
         const slotsNeeded = (FORMATION_SLOTS[initialFormation] || FORMATION_SLOTS['4-4-2']).length;
         if (userLineup?.starterIds && userLineup.starterIds.length === slotsNeeded) {
-            return userLineup.starterIds;
+            const sIds = userLineup.starterIds;
+            const bIds = (userLineup.benchIds && userLineup.benchIds.length > 0)
+                ? userLineup.benchIds
+                : buildBalancedBenchIds(gameState.team.squad, new Set(sIds));
+            return { starterIds: sIds, benchIds: bIds };
         }
-        return computeDefaultStarters(gameState.team.squad, initialFormation);
-    });
+        return computeBestXI(gameState.team.squad, initialFormation);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const [starterIds, setStarterIds] = useState<number[]>(initialSetup.starterIds);
+    const [benchIds, setBenchIds] = useState<number[]>(initialSetup.benchIds);
     const [hasCustomEdits, setHasCustomEdits] = useState<boolean>(() => {
         return !!(userLineup && (userLineup.formation !== defaultFormation || userLineup.starterIds.length > 0));
     });
 
-    const persistLineup = (form: FormationKey, sIds: number[]) => {
+    // Keep local view synchronized when customLineup is mutated externally (e.g., from HeroSection or after player sale)
+    const externalLineupSig = `${userLineup?.formation ?? ''}|${(userLineup?.starterIds ?? []).join(',')}|${(userLineup?.benchIds ?? []).join(',')}|${userLineup?.autoRotateTired ? '1' : '0'}`;
+    useEffect(() => {
+        if (!userLineup) return;
+        const nextForm = resolveFormationKey(userLineup.formation || defaultFormation);
+        setSelectedFormation(nextForm);
+        setAutoRotateTired(!!userLineup.autoRotateTired);
+        if (userLineup.starterIds && userLineup.starterIds.length > 0) {
+            setStarterIds(userLineup.starterIds);
+            const nextBench = (userLineup.benchIds && userLineup.benchIds.length > 0)
+                ? userLineup.benchIds
+                : buildBalancedBenchIds(gameState.team.squad, new Set(userLineup.starterIds));
+            setBenchIds(nextBench);
+        }
+        setHasCustomEdits(nextForm !== defaultFormation || (userLineup.starterIds?.length ?? 0) > 0);
+    }, [externalLineupSig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const persistLineup = (form: FormationKey, sIds: number[], bIds: number[], autoRot: boolean) => {
         dispatch({
             type: 'SET_CUSTOM_LINEUP',
             payload: {
                 formation: form,
-                starterIds: sIds
+                starterIds: sIds,
+                benchIds: bIds,
+                autoRotateTired: autoRot,
             }
         });
     };
@@ -237,7 +103,7 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
 
     const squadDistribution = useMemo(() => {
         const squad = gameState.team.squad;
-        const squadMap = new Map(squad.map(p => [p.id, p]));
+        const squadMap = new Map<number, Player>(squad.map(p => [p.id, p]));
 
         const uniqueStarterIds: number[] = [];
         const seenIds = new Set<number>();
@@ -253,7 +119,7 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
             const fillers = squad
                 .filter(p => !seenIds.has(p.id) && !p.isInjured && !p.isSuspended)
                 .sort((a, b) => b.rating - a.rating);
-            
+
             for (const filler of fillers) {
                 if (uniqueStarterIds.length >= slots.length) break;
                 uniqueStarterIds.push(filler.id);
@@ -265,43 +131,70 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
             .map(id => squadMap.get(id))
             .filter(Boolean) as Player[];
 
-        const remainingSquad = squad.filter(p => !seenIds.has(p.id));
+        // Build ordered 7-man substitutes list respecting benchIds, filling gaps deterministically
+        const uniqueBenchIds: number[] = [];
+        for (const id of benchIds) {
+            const candidate = squadMap.get(id);
+            if (candidate && !seenIds.has(id) && !candidate.isInjured && !candidate.isSuspended) {
+                seenIds.add(id);
+                uniqueBenchIds.push(id);
+            }
+            if (uniqueBenchIds.length >= 7) break;
+        }
+        if (uniqueBenchIds.length < 7) {
+            const extraBench = buildBalancedBenchIds(squad, seenIds);
+            for (const id of extraBench) {
+                if (uniqueBenchIds.length >= 7) break;
+                if (!seenIds.has(id)) {
+                    seenIds.add(id);
+                    uniqueBenchIds.push(id);
+                }
+            }
+        }
 
-        const availableBenchCandidates = remainingSquad
-            .filter(p => !p.isInjured && !p.isSuspended)
+        const substitutes: Player[] = uniqueBenchIds
+            .map(id => squadMap.get(id))
+            .filter(Boolean) as Player[];
+
+        const uncalled: Player[] = squad
+            .filter(p => !seenIds.has(p.id))
             .sort((a, b) => b.rating - a.rating);
-
-        const substitutes: Player[] = availableBenchCandidates.slice(0, 12);
-        const subIds = new Set(substitutes.map(p => p.id));
-
-        const uncalled: Player[] = remainingSquad.filter(p => !subIds.has(p.id));
 
         return {
             starters,
             substitutes,
             uncalled,
-            uniqueStarterIds
+            uniqueStarterIds,
+            uniqueBenchIds,
         };
-    }, [gameState.team.squad, starterIds, slots.length]);
+    }, [gameState.team.squad, starterIds, benchIds, slots.length]);
 
-    const { starters, substitutes, uncalled } = squadDistribution;
+    const { starters, substitutes, uncalled, uniqueStarterIds, uniqueBenchIds } = squadDistribution;
 
     const xiMetrics = useMemo(() => {
-        if (starters.length === 0) return { attack: 0, midfield: 0, defense: 0, avgRating: 0, avgAge: 0 };
-        
+        if (starters.length === 0) {
+            return { attack: 0, midfield: 0, defense: 0, avgRating: 0, avgAge: 0, avgCondition: 100, fatiguedCount: 0 };
+        }
+
         let atkSum = 0, atkCount = 0;
         let midSum = 0, midCount = 0;
         let defSum = 0, defCount = 0;
         let totalRating = 0;
         let totalAge = 0;
+        let totalCondition = 0;
+        let fatiguedCount = 0;
 
         starters.forEach((player, idx) => {
             const slot = slots[idx];
-            const effRating = slot ? getEffectivePlayerRating(player, slot.positionType) : player.rating;
+            const effRating = slot ? getEffectivePlayerRating(player, slot.positionType, true) : player.rating;
             const slotPos = slot ? slot.positionType : player.position;
+            const cond = player.condition ?? 100;
+            const streak = player.consecutiveMatches ?? 0;
 
             totalRating += effRating;
             totalAge += getPlayerAge(player);
+            totalCondition += cond;
+            if (cond < 65 || streak >= 3) fatiguedCount++;
 
             if (slotPos === 'DEL') {
                 atkSum += effRating;
@@ -320,37 +213,50 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
             midfield: midCount > 0 ? Math.round(midSum / midCount) : 70,
             defense: defCount > 0 ? Math.round(defSum / defCount) : 70,
             avgRating: Math.round(totalRating / starters.length),
-            avgAge: Math.round(totalAge / starters.length)
+            avgAge: Math.round(totalAge / starters.length),
+            avgCondition: Math.round(totalCondition / starters.length),
+            fatiguedCount,
         };
     }, [starters, slots]);
 
     const executeSwap = (playerAId: number, playerBId: number) => {
         if (playerAId === playerBId) return;
 
-        let nextIds: number[] = [];
-        setStarterIds(prevStarterIds => {
-            const currentIds = [...prevStarterIds];
-            const idxA = currentIds.indexOf(playerAId);
-            const idxB = currentIds.indexOf(playerBId);
+        const nextStarters = [...uniqueStarterIds];
+        const nextBench = [...uniqueBenchIds];
 
-            if (idxA > -1 && idxB > -1) {
-                currentIds[idxA] = playerBId;
-                currentIds[idxB] = playerAId;
-            } else if (idxA > -1) {
-                currentIds[idxA] = playerBId;
-            } else if (idxB > -1) {
-                currentIds[idxB] = playerAId;
-            }
+        const sIdxA = nextStarters.indexOf(playerAId);
+        const sIdxB = nextStarters.indexOf(playerBId);
+        const bIdxA = nextBench.indexOf(playerAId);
+        const bIdxB = nextBench.indexOf(playerBId);
 
-            nextIds = currentIds;
-            return currentIds;
-        });
-
-        if (nextIds.length > 0) {
-            persistLineup(selectedFormation, nextIds);
+        if (sIdxA > -1 && sIdxB > -1) {
+            nextStarters[sIdxA] = playerBId;
+            nextStarters[sIdxB] = playerAId;
+        } else if (sIdxA > -1 && bIdxB > -1) {
+            nextStarters[sIdxA] = playerBId;
+            nextBench[bIdxB] = playerAId;
+        } else if (sIdxB > -1 && bIdxA > -1) {
+            nextStarters[sIdxB] = playerAId;
+            nextBench[bIdxA] = playerBId;
+        } else if (sIdxA > -1) {
+            nextStarters[sIdxA] = playerBId;
+        } else if (sIdxB > -1) {
+            nextStarters[sIdxB] = playerAId;
+        } else if (bIdxA > -1 && bIdxB > -1) {
+            nextBench[bIdxA] = playerBId;
+            nextBench[bIdxB] = playerAId;
+        } else if (bIdxA > -1) {
+            nextBench[bIdxA] = playerBId;
+        } else if (bIdxB > -1) {
+            nextBench[bIdxB] = playerAId;
         }
+
+        setStarterIds(nextStarters);
+        setBenchIds(nextBench);
         setHasCustomEdits(true);
         setSelectedPlayerForSwap(null);
+        persistLineup(selectedFormation, nextStarters, nextBench, autoRotateTired);
     };
 
     const handleDragStart = (e: React.DragEvent, player: Player, source: 'starter' | 'sub' | 'uncalled', slotIndex?: number) => {
@@ -423,22 +329,38 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
         }
     };
 
-    const handleResetToCoachXI = () => {
-        const coachStarters = computeDefaultStarters(gameState.team.squad, defaultFormation);
+    const applyComputedLineup = (formation: FormationKey, result: { starterIds: number[]; benchIds: number[] }, customEdits: boolean) => {
         setSelectedPlayerForSwap(null);
-        setSelectedFormation(defaultFormation);
-        setStarterIds(coachStarters);
-        setHasCustomEdits(false);
-        persistLineup(defaultFormation, coachStarters);
+        setSelectedFormation(formation);
+        setStarterIds(result.starterIds);
+        setBenchIds(result.benchIds);
+        setHasCustomEdits(customEdits);
+        persistLineup(formation, result.starterIds, result.benchIds, autoRotateTired);
+    };
+
+    const handleResetToCoachXI = () => {
+        applyComputedLineup(defaultFormation, computeBestXI(gameState.team.squad, defaultFormation), false);
     };
 
     const handleFormationChange = (newFormation: FormationKey) => {
-        const newStarters = computeDefaultStarters(gameState.team.squad, newFormation);
-        setSelectedFormation(newFormation);
-        setSelectedPlayerForSwap(null);
-        setStarterIds(newStarters);
-        setHasCustomEdits(newFormation !== defaultFormation);
-        persistLineup(newFormation, newStarters);
+        applyComputedLineup(newFormation, computeBestXI(gameState.team.squad, newFormation), newFormation !== defaultFormation);
+    };
+
+    const handleBestXI = () => {
+        applyComputedLineup(selectedFormation, computeBestXI(gameState.team.squad, selectedFormation), true);
+    };
+
+    const handleRotateTired = () => {
+        applyComputedLineup(selectedFormation, computeRotatedXI(gameState.team.squad, selectedFormation, uniqueStarterIds, 76), true);
+    };
+
+    const handleAlternativeXI = () => {
+        applyComputedLineup(selectedFormation, computeAlternativeXI(gameState.team.squad, selectedFormation, uniqueStarterIds), true);
+    };
+
+    const handleToggleAutoRotateTired = (enabled: boolean) => {
+        setAutoRotateTired(enabled);
+        persistLineup(selectedFormation, uniqueStarterIds, uniqueBenchIds, enabled);
     };
 
     return (
@@ -449,9 +371,14 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
                 defaultFormation={defaultFormation}
                 pitchTheme={pitchTheme}
                 hasCustomEdits={hasCustomEdits}
+                autoRotateTired={autoRotateTired}
                 onFormationChange={handleFormationChange}
                 onPitchThemeChange={setPitchTheme}
                 onResetToCoachXI={handleResetToCoachXI}
+                onBestXI={handleBestXI}
+                onRotateTired={handleRotateTired}
+                onAlternativeXI={handleAlternativeXI}
+                onToggleAutoRotateTired={handleToggleAutoRotateTired}
             />
 
             {selectedPlayerForSwap && (
@@ -463,6 +390,7 @@ export const TacticalLineupView: React.FC<TacticalLineupViewProps> = React.memo(
                         </p>
                     </div>
                     <button
+                        type="button"
                         onClick={() => setSelectedPlayerForSwap(null)}
                         className="h-8 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold shrink-0"
                     >

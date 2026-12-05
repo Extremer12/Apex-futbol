@@ -28,6 +28,15 @@ import { formatDate, setGlobalCurrency } from './utils';
 // Custom Hooks
 import { useGameSave } from './hooks/useGameSave';
 import { useSimulation } from './hooks/useSimulation';
+import { simulationWorker } from './services/simulationWorker';
+
+function scheduleIdleTask(task: () => void, fallbackMs: number = 1500): void {
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+        (window as any).requestIdleCallback(() => task(), { timeout: 3000 });
+    } else {
+        setTimeout(task, fallbackMs);
+    }
+}
 
 let gameRuntimePromise: Promise<void> | null = null;
 function preloadGameRuntime(): Promise<void> {
@@ -35,7 +44,7 @@ function preloadGameRuntime(): Promise<void> {
         gameRuntimePromise = Promise.all([
             ensureGameReducerLoaded(),
             loadTeamCatalog(),
-            import('./services/resources/providers/DefaultResourceProvider').then(m => m.DefaultResourceProvider.preloadAssets())
+            import('./services/resources/providers/DefaultResourceProvider').then(m => m.DefaultResourceProvider.preloadClubLogos())
         ]).then(() => undefined);
     }
     return gameRuntimePromise;
@@ -86,12 +95,22 @@ function AppLogic() {
     const { preferredCurrency } = useFinancesSlice();
     const { season } = useCalendarSlice();
 
-    // Sync global currency formatters
+    // Sync global currency formatters and defer player-face dictionary preload until gameplay is active
     useEffect(() => {
         if (preferredCurrency) {
             setGlobalCurrency(preferredCurrency);
         }
     }, [preferredCurrency]);
+
+    useEffect(() => {
+        if (appState === 'GAME_ACTIVE') {
+            scheduleIdleTask(() => {
+                void import('./services/resources/providers/DefaultResourceProvider').then(m =>
+                    m.DefaultResourceProvider.preloadPlayerPhotos()
+                );
+            }, 1200);
+        }
+    }, [appState]);
 
     // Contexts
     const { notification, showNotification, hideNotification } = useNotification();
@@ -147,15 +166,9 @@ function AppLogic() {
         setAppState('ELECTION_PITCH');
     }, [setSelectedTeam, setAppState]);
 
-    const handlePitchSubmit = useCallback(async (debateSummary: string) => {
+    const handlePitchSubmit = useCallback(async (result: import('./services/gameLogic').ElectionResponse) => {
         if (!selectedTeam || !playerProfile) return;
-        const isSuccess = debateSummary.includes('Won');
-        setElectionResult({
-            success: isSuccess,
-            feedback: isSuccess
-                ? `¡Felicidades! Has ganado las elecciones del ${selectedTeam.name}.`
-                : `No has conseguido suficientes votos. Intenta con otro equipo.`
-        });
+        setElectionResult(result);
         setAppState('ELECTION_RESULT');
     }, [selectedTeam, playerProfile, setElectionResult, setAppState]);
 
@@ -172,11 +185,17 @@ function AppLogic() {
             payload: {
                 team: selectedTeam,
                 playerProfile,
-                initialPromises: promises
+                initialPromises: promises,
+                electionOutcome: electionResult || undefined,
             }
         });
         setAppState('GAME_ACTIVE');
-    }, [selectedTeam, playerProfile, dispatch, setAppState]);
+    }, [selectedTeam, playerProfile, electionResult, dispatch, setAppState]);
+
+    const handleRetrySameClub = useCallback(() => {
+        setElectionResult(null);
+        setAppState('ELECTION_PITCH');
+    }, [setElectionResult, setAppState]);
 
     const handleRetryElection = useCallback(() => {
         setSelectedTeam(null);
@@ -235,7 +254,9 @@ function AppLogic() {
         const gs = useGameStore.getState().gameState;
         handleWeekComplete();
         if (gs && (gs.currentWeek % 4 === 0 || gs.currentWeek === 1) && gs.currentTurn === 'weekend') {
-            performAutoSave();
+            scheduleIdleTask(() => {
+                void performAutoSave();
+            });
         }
     }, [handleWeekComplete, performAutoSave]);
 
@@ -251,15 +272,24 @@ function AppLogic() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [appState, performQuickSave]);
 
-    const handleStartNewSeason = useCallback(() => {
+    const handleStartNewSeason = useCallback(async () => {
+        const gs = useGameStore.getState().gameState;
+        if (!gs) return;
         setIsStartingSeason(true);
-        setTimeout(() => {
+        try {
+            const nextState = await simulationWorker.runNewSeasonAsync(gs);
+            dispatch({ type: 'APPLY_NEW_SEASON_STATE', payload: nextState });
+        } catch (err) {
+            console.warn('Worker season start failed, falling back to reducer:', err);
             dispatch({ type: 'START_NEW_SEASON' });
+        } finally {
             setIsSeasonEndModalOpen(false);
             setIsStartingSeason(false);
             showNotification('¡Ha comenzado la nueva temporada!', 'success');
-            performAutoSave();
-        }, 80);
+            scheduleIdleTask(() => {
+                void performAutoSave();
+            }, 800);
+        }
     }, [dispatch, showNotification, performAutoSave, setIsStartingSeason, setIsSeasonEndModalOpen]);
 
     const handleElectionComplete = useCallback(() => {
@@ -327,6 +357,7 @@ function AppLogic() {
                 onPitchSubmit={handlePitchSubmit}
                 onPromisesSubmit={handlePromisesSubmit}
                 onStartGame={handleStartGame}
+                onRetrySameClub={handleRetrySameClub}
                 onRetryElection={handleRetryElection}
             >
                 {hasGameState && (

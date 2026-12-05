@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useDeferredValue } from 'react';
 import { GameState, Player } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { formatTransferFee, formatWeeklyWage } from '../../utils';
@@ -107,8 +107,11 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
         } catch (_) {}
     };
 
+    const deferredSearchName = useDeferredValue(searchName);
+    const deferredAcademySearch = useDeferredValue(academySearch);
+
     const sortedSquad = useMemo(() => {
-        const query = searchName.toLowerCase().trim();
+        const query = deferredSearchName.toLowerCase().trim();
         return squad
             .filter(p => {
                 if (filterPosition !== 'ALL' && p.position !== filterPosition) return false;
@@ -133,10 +136,10 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                     default: return b.rating - a.rating;
                 }
             });
-    }, [squad, filterPosition, searchName, statusFilter, sortOption]);
+    }, [squad, filterPosition, deferredSearchName, statusFilter, sortOption]);
 
     const filteredReserve = useMemo(() => {
-        const query = academySearch.toLowerCase().trim();
+        const query = deferredAcademySearch.toLowerCase().trim();
         return reserve
             .filter(p => {
                 if (academyFilter !== 'ALL' && p.position !== academyFilter) return false;
@@ -144,7 +147,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                 return true;
             })
             .sort((a, b) => getPlayerPotential(b) - getPlayerPotential(a));
-    }, [reserve, academyFilter, academySearch]);
+    }, [reserve, academyFilter, deferredAcademySearch]);
 
     const activeFilterCount = (filterPosition !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0) + (sortOption !== 'position' ? 1 : 0);
 

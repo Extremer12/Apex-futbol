@@ -126,6 +126,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             action.type === 'INITIALIZE_GAME' ||
             action.type === 'LOAD_GAME' ||
             action.type === 'START_NEW_SEASON' ||
+            action.type === 'APPLY_NEW_SEASON_STATE' ||
             action.type === 'SWITCH_CLUB'
         ) {
             simulationWorker.resetSession();
@@ -138,6 +139,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
                 if (
                     action.type === 'INITIALIZE_GAME' ||
                     action.type === 'LOAD_GAME' ||
+                    action.type === 'APPLY_NEW_SEASON_STATE' ||
                     action.type === 'SWITCH_CLUB'
                 ) {
                     nextViewingPlayer = null;

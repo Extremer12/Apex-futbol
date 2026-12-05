@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { GameState, PlayerProfile } from '../types';
 import { SCHEMA_VERSION } from './db';
-import { compressStringAsync, decompressStringAsync } from '../utils/compression';
+import { serializeAndCompressAsync, decompressStringAsync } from '../utils/compression';
 import type { Json } from '../types/supabase';
 
 export const MAX_CLOUD_SAVES = 3;
@@ -55,20 +55,16 @@ export async function uploadSaveToCloud(
         throw new Error(`Has alcanzado el límite máximo de ${MAX_CLOUD_SAVES} carreras en la nube. Sobrescribe una existente o elimina una para continuar.`);
     }
 
-    // Clean non-serializable objects and prune transient/oversized data before serialization
+    // Prune transient fields and run both JSON.stringify and Gzip V3 inside the compression Web Worker
     const stateToSerialize = {
         ...gameState,
         careerId: canonicalSlotId,
+        team: { ...gameState.team, logo: undefined },
+        allTeams: (gameState.allTeams || []).map(t => (t.logo ? { ...t, logo: undefined } : t)),
         newsFeed: gameState.newsFeed ? gameState.newsFeed.slice(0, 60) : [],
         cinematicQueue: [],
     };
-    const replacer = (key: string, value: unknown) => (key === 'logo' ? undefined : value);
-    
-    // Yield a frame before JSON serialization, then compress off the main thread via Web Worker + Gzip V3
-    const rawJson = await new Promise<string>(resolve => {
-        setTimeout(() => resolve(JSON.stringify(stateToSerialize, replacer)), 0);
-    });
-    const compressedData = await compressStringAsync(rawJson);
+    const compressedData = await serializeAndCompressAsync(stateToSerialize);
 
     const storableGameState = {
         __compressed: true,

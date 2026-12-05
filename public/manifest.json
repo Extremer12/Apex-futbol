@@ -44,16 +44,16 @@
   ],
   "screenshots": [
     {
-      "src": "/screenshot-narrow.png",
+      "src": "/screenshot-narrow.webp",
       "sizes": "941x1672",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "narrow",
       "label": "Panel de Gestión y Presidencia Deportiva"
     },
     {
-      "src": "/screenshot-wide.png",
+      "src": "/screenshot-wide.webp",
       "sizes": "1920x1080",
-      "type": "image/png",
+      "type": "image/webp",
       "form_factor": "wide",
       "label": "Apex Football Simulator en Pantalla Grande"
     }

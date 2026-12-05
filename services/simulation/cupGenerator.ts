@@ -1,6 +1,18 @@
-import { Team, Match, CupCompetition, EuropeanTableRow, CupGroup, LeagueTableRow, LeagueId } from '../../types';
+import { Team, Match, CupCompetition, EuropeanTableRow, LeagueTableRow, LeagueId } from '../../types';
 import { generateArgentinePlayoffs } from './argentineFormat';
 import { calculateTournamentStandings } from '../argentinaRegulations';
+import { simulateMacroMatch } from './matchEngine';
+import { PROMOTION_RELEGATION_PAIRS } from './promotionRelegation';
+
+const SECOND_DIV_LEAGUES = new Set<string>(PROMOTION_RELEGATION_PAIRS.map(p => p[1]));
+
+function getTeamHierarchyScore(team: Team): number {
+    const isFirstDiv = !SECOND_DIV_LEAGUES.has(team.leagueId as string);
+    const avgOvr = team.squadPower?.overall
+        ?? (team.squad?.length ? team.squad.reduce((s, p) => s + p.rating, 0) / team.squad.length : 68);
+    const tierBonus = team.tier === 'Top' ? 30 : team.tier === 'Mid' ? 15 : 0;
+    return (isFirstDiv ? 1000 : 0) + (avgOvr * 10) + tierBonus;
+}
 
 /**
  * Helper function to determine the title of the next knockout round.
@@ -14,7 +26,8 @@ const getNextRoundName = (teamsRemaining: number): string => {
 };
 
 /**
- * Generates a knockout cup draw pairing teams in bracket order.
+ * Generates a knockout cup draw pairing teams in bracket order with division hierarchy
+ * and seeded pots (Pot 1 vs Pot 2) so powerhouse clubs don't all eliminate each other in Round 1.
  */
 export const generateCupDraw = (
     teams: Team[], 
@@ -22,38 +35,68 @@ export const generateCupDraw = (
     competition: Match['competition'] = 'FA_Cup',
     playerTeamId?: number
 ): Match[] => {
-    // Determine the largest power of 2 <= teams.length (capped at 32 for tournament UI symmetry)
     const allowedSizes = [32, 16, 8, 4, 2];
     const targetSize = allowedSizes.find(size => teams.length >= size) || (teams.length >= 2 ? 2 : 0);
     
     if (targetSize < 2) return [];
 
-    let selectedTeams = [...teams];
-    if (selectedTeams.length > targetSize) {
-        const playerTeam = playerTeamId ? selectedTeams.find(t => t.id === playerTeamId) : null;
-        const otherTeams = selectedTeams.filter(t => t.id !== playerTeamId);
-        const shuffledOthers = [...otherTeams].sort(() => 0.5 - Math.random());
-        if (playerTeam) {
-            selectedTeams = [playerTeam, ...shuffledOthers.slice(0, targetSize - 1)];
-        } else {
-            selectedTeams = shuffledOthers.slice(0, targetSize);
+    let selectedTeams: Team[];
+    if (teams.length > targetSize) {
+        const firstDiv = teams
+            .filter(t => !SECOND_DIV_LEAGUES.has(t.leagueId as string))
+            .sort((a, b) => getTeamHierarchyScore(b) - getTeamHierarchyScore(a));
+        const secondDiv = teams
+            .filter(t => SECOND_DIV_LEAGUES.has(t.leagueId as string))
+            .sort((a, b) => getTeamHierarchyScore(b) - getTeamHierarchyScore(a));
+
+        const firstDivQuota = Math.min(
+            firstDiv.length,
+            Math.max(Math.ceil(targetSize * 0.75), targetSize - Math.min(8, secondDiv.length))
+        );
+        const picked = [
+            ...firstDiv.slice(0, firstDivQuota),
+            ...secondDiv.slice(0, targetSize - firstDivQuota)
+        ];
+
+        // Fill up to targetSize if one pool was smaller
+        if (picked.length < targetSize) {
+            const pickedIds = new Set(picked.map(t => t.id));
+            const rest = [...firstDiv, ...secondDiv].filter(t => !pickedIds.has(t.id));
+            picked.push(...rest.slice(0, targetSize - picked.length));
         }
+
+        // Guarantee user's club participates if it is in the pool
+        if (playerTeamId) {
+            const playerTeam = teams.find(t => t.id === playerTeamId);
+            if (playerTeam && !picked.some(t => t.id === playerTeamId)) {
+                picked[picked.length - 1] = playerTeam;
+            }
+        }
+        selectedTeams = picked.slice(0, targetSize);
+    } else {
+        selectedTeams = [...teams];
     }
 
-    const shuffled = [...selectedTeams].sort(() => 0.5 - Math.random());
-    const fixtures: Match[] = [];
+    // Sort selected clubs by hierarchy and split into Pot 1 (Top half) and Pot 2 (Bottom half)
+    const ranked = [...selectedTeams].sort((a, b) => getTeamHierarchyScore(b) - getTeamHierarchyScore(a));
+    const half = Math.floor(ranked.length / 2);
+    const pot1 = ranked.slice(0, half).sort(() => 0.5 - Math.random());
+    const pot2 = ranked.slice(half).sort(() => 0.5 - Math.random());
 
-    for (let i = 0; i < shuffled.length; i += 2) {
-        if (i + 1 < shuffled.length) {
-            fixtures.push({
-                week: 0,
-                homeTeamId: shuffled[i].id,
-                awayTeamId: shuffled[i + 1].id,
-                competition: competition,
-                isCupMatch: true,
-                isMidweek: true
-            });
-        }
+    const fixtures: Match[] = [];
+    for (let i = 0; i < half; i++) {
+        const t1 = pot1[i];
+        const t2 = pot2[i];
+        if (!t1 || !t2) continue;
+        const flipHome = Math.random() < 0.5;
+        fixtures.push({
+            week: 0,
+            homeTeamId: flipHome ? t2.id : t1.id,
+            awayTeamId: flipHome ? t1.id : t2.id,
+            competition: competition,
+            isCupMatch: true,
+            isMidweek: true
+        });
     }
     return fixtures;
 };
@@ -668,6 +711,20 @@ export const resolveUnplayedCupMatch = (match: Match, allTeams: Team[]): void =>
 
     const homeTeam = allTeams.find(t => t.id === match.homeTeamId);
     const awayTeam = allTeams.find(t => t.id === match.awayTeamId);
+    if (homeTeam && awayTeam) {
+        const sim = simulateMacroMatch(homeTeam, awayTeam, undefined, undefined, true);
+        match.result = {
+            homeScore: sim.homeScore,
+            awayScore: sim.awayScore,
+            events: sim.events,
+            scorers: sim.scorers
+        };
+        if (sim.penalties) {
+            match.penalties = sim.penalties;
+        }
+        return;
+    }
+
     const getRating = (team?: Team): number => {
         if (!team) return 75;
         if ((team as any).rating) return (team as any).rating;
@@ -689,11 +746,7 @@ export const resolveUnplayedCupMatch = (match: Match, allTeams: Team[]): void =>
     let penalties: { home: number; away: number } | undefined;
     if (homeScore === awayScore) {
         const homeWinsPenalties = Math.random() + (ratingDiff * 0.1) >= 0.5;
-        if (homeWinsPenalties) {
-            penalties = { home: 5, away: 4 };
-        } else {
-            penalties = { home: 3, away: 5 };
-        }
+        penalties = homeWinsPenalties ? { home: 5, away: 4 } : { home: 3, away: 5 };
     }
 
     match.result = {
@@ -955,112 +1008,4 @@ export const finalizeSeasonCompetitions = (
     }
 };
 
-export const createInitialEuropeanTable = (teamIds: number[]): EuropeanTableRow[] => {
-    return teamIds.map(id => ({
-        teamId: id, position: 0, played: 0, won: 0, drawn: 0, lost: 0,
-        goalsFor: 0, goalsAgainst: 0, goalDifference: 0, points: 0
-    }));
-};
-
-export const generateSwissPhase = (teams: Team[], competition: Match['competition'], numMatches: number = 8): { table: EuropeanTableRow[], fixtures: Match[] } => {
-    const teamIds = teams.map(t => t.id);
-    const table: EuropeanTableRow[] = teams.map((t, idx) => ({
-        teamId: t.id,
-        position: idx + 1,
-        played: 0,
-        won: 0,
-        drawn: 0,
-        lost: 0,
-        goalsFor: 0,
-        goalsAgainst: 0,
-        goalDifference: 0,
-        points: 0
-    }));
-
-    const balancedFixtures: Match[] = [];
-
-    for (let j = 1; j <= numMatches; j++) {
-        const usedThisRound = new Set<number>();
-        for (let i = 0; i < teamIds.length; i++) {
-            const home = teamIds[i];
-            if (usedThisRound.has(home)) continue;
-            
-            const away = teamIds[(i + j) % teamIds.length];
-            if (usedThisRound.has(away)) continue;
-
-            balancedFixtures.push({
-                week: j * 2,
-                homeTeamId: j % 2 === 0 ? home : away,
-                awayTeamId: j % 2 === 0 ? away : home,
-                competition,
-                isCupMatch: true,
-                isMidweek: true
-            });
-
-            usedThisRound.add(home);
-            usedThisRound.add(away);
-        }
-    }
-
-    return { table, fixtures: balancedFixtures };
-};
-
-export const generateGroupPhase = (teams: Team[], competition: Match['competition']): CupGroup[] => {
-    const shuffled = [...teams].sort(() => 0.5 - Math.random());
-    const groups: CupGroup[] = [];
-    const numGroups = Math.floor(teams.length / 4);
-
-    for (let i = 0; i < numGroups; i++) {
-        const groupTeams = shuffled.slice(i * 4, (i + 1) * 4);
-        const teamIds = groupTeams.map(t => t.id);
-        const groupTable = groupTeams.map(t => ({
-            teamId: t.id,
-            position: 0,
-            played: 0,
-            won: 0,
-            drawn: 0,
-            lost: 0,
-            goalsFor: 0,
-            goalsAgainst: 0,
-            goalDifference: 0,
-            points: 0,
-            form: [] as ('W' | 'D' | 'L')[]
-        }));
-
-        const fixtures: Match[] = [];
-        const pairings = [
-            [0, 1], [2, 3],
-            [0, 2], [1, 3],
-            [0, 3], [1, 2],
-        ];
-
-        pairings.forEach((p, idx) => {
-            fixtures.push({
-                week: (idx + 1) * 2,
-                homeTeamId: teamIds[p[0]],
-                awayTeamId: teamIds[p[1]],
-                competition,
-                isCupMatch: true,
-                isMidweek: true
-            });
-            fixtures.push({
-                week: (idx + 4) * 2,
-                homeTeamId: teamIds[p[1]],
-                awayTeamId: teamIds[p[0]],
-                competition,
-                isCupMatch: true,
-                isMidweek: true
-            });
-        });
-
-        groups.push({
-            id: `group_${String.fromCharCode(65 + i)}`,
-            name: `Grupo ${String.fromCharCode(65 + i)}`,
-            teams: teamIds,
-            table: groupTable,
-            fixtures
-        });
-    }
-
-    return groups;
-};
+export { createInitialEuropeanTable, generateSwissPhase, generateGroupPhase } from './cupSwissAndGroups';

@@ -722,6 +722,47 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
+/* Cached Primary SPA Tabs (Faster view switching with content-visibility: hidden) */
+.spa-view.inactive {
+  display: none;
+}
+
+@supports (content-visibility: hidden) {
+  .spa-view.inactive {
+    display: block;
+    content-visibility: hidden;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+}
+
+/* Below-the-fold rendering deferral & complex layout containment */
+.apex-deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 280px;
+}
+
+.apex-deferred-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 64px;
+}
+
+.apex-layout-isolated {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px auto 630px;
+}
+
+@supports not (content-visibility: auto) {
+  .apex-layout-isolated {
+    contain: layout style paint;
+  }
+}
+
 dialog.apex-dialog {
   opacity: 0;
   margin: auto;

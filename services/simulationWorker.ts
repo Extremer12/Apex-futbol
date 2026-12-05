@@ -7,6 +7,7 @@
  */
 
 import { GameState, LeagueTableRow, Match, Team, LeagueId, NewsItem, Offer, CoachReport, CinematicEvent } from '../types';
+import type { CompactTeamDelta } from '../workers/simulation.worker';
 
 export interface SimulationResult {
     updatedSchedule: Match[];
@@ -65,6 +66,7 @@ class SimulationWorkerManager {
     private worker: Worker | null = null;
     private requestCounter = 0;
     private pendingRequests = new Map<string, PendingRequest>();
+    private pendingNewSeason = new Map<string, { resolve: (state: GameState) => void; reject: (reason?: any) => void; timeout: ReturnType<typeof setTimeout> }>();
     private syncedSession: SyncedSessionTracker | null = null;
 
     initialize() {
@@ -75,6 +77,27 @@ class SimulationWorkerManager {
 
             this.worker.onmessage = (e: MessageEvent) => {
                 const msgType = e.data?.type;
+
+                if (msgType === 'NEW_SEASON_COMPLETE') {
+                    const { requestId, nextState } = e.data.payload || {};
+                    const req = requestId ? this.pendingNewSeason.get(requestId) : undefined;
+                    if (!req) return;
+                    clearTimeout(req.timeout);
+                    this.pendingNewSeason.delete(requestId);
+                    this.resetSession();
+                    req.resolve(nextState);
+                    return;
+                }
+
+                if (msgType === 'NEW_SEASON_ERROR') {
+                    const { requestId, error } = e.data.payload || {};
+                    const req = requestId ? this.pendingNewSeason.get(requestId) : undefined;
+                    if (!req) return;
+                    clearTimeout(req.timeout);
+                    this.pendingNewSeason.delete(requestId);
+                    req.reject(new Error(error || 'New season error'));
+                    return;
+                }
 
                 if (msgType === 'STATE_SYNC_REQUIRED') {
                     const requestId = e.data?.payload?.requestId;
@@ -96,18 +119,48 @@ class SimulationWorkerManager {
                     clearTimeout(req.timeout);
                     this.pendingRequests.delete(requestId);
 
-                    // Reconstruct allTeams from modifiedTeams delta while keeping untouched team references intact
+                    // Reconstruct allTeams from modifiedTeams + compact teamDeltas while keeping untouched team references intact
                     let updatedAllTeams: Team[];
                     const originalLogoMap = new Map(req.gameState.allTeams.map(t => [t.id, t.logo]));
 
-                    if (payload.modifiedTeams && Array.isArray(payload.modifiedTeams)) {
-                        const modifiedMap = new Map<number, Team>(payload.modifiedTeams.map((t: Team) => [t.id, t]));
+                    if ((payload.modifiedTeams && Array.isArray(payload.modifiedTeams)) || (payload.teamDeltas && Array.isArray(payload.teamDeltas))) {
+                        const modifiedMap = new Map<number, Team>((payload.modifiedTeams || []).map((t: Team) => [t.id, t]));
+                        const deltaMap = new Map<number, CompactTeamDelta>((payload.teamDeltas || []).map((d: CompactTeamDelta) => [d.id, d]));
+
                         updatedAllTeams = req.gameState.allTeams.map(team => {
                             const mod = modifiedMap.get(team.id);
-                            if (!mod) return team;
+                            if (mod) {
+                                return {
+                                    ...mod,
+                                    logo: originalLogoMap.get(team.id) || mod.logo
+                                };
+                            }
+                            const delta = deltaMap.get(team.id);
+                            if (!delta) return team;
+
+                            const patchMap = new Map(delta.players.map(p => [p.id, p]));
+                            const nextSquad = patchMap.size === 0
+                                ? team.squad
+                                : team.squad.map(p => {
+                                    const patch = patchMap.get(p.id);
+                                    if (!patch) return p;
+                                    return {
+                                        ...p,
+                                        condition: patch.condition,
+                                        consecutiveMatches: patch.consecutiveMatches,
+                                        isInjured: patch.isInjured,
+                                        injuryWeeksRemaining: patch.injuryWeeksRemaining,
+                                        isSuspended: patch.isSuspended,
+                                        suspensionWeeksRemaining: patch.suspensionWeeksRemaining,
+                                        morale: patch.morale ?? p.morale,
+                                        stats: patch.stats ?? p.stats,
+                                    };
+                                });
+
                             return {
-                                ...mod,
-                                logo: originalLogoMap.get(team.id) || mod.logo
+                                ...team,
+                                teamMorale: delta.teamMorale ?? team.teamMorale,
+                                squad: nextSquad
                             };
                         });
                     } else if (payload.updatedAllTeams) {
@@ -172,6 +225,11 @@ class SimulationWorkerManager {
                     req.reject(error);
                 });
                 this.pendingRequests.clear();
+                this.pendingNewSeason.forEach(req => {
+                    clearTimeout(req.timeout);
+                    req.reject(error);
+                });
+                this.pendingNewSeason.clear();
             };
         }
     }
@@ -356,10 +414,62 @@ class SimulationWorkerManager {
         });
     }
 
+    async runNewSeasonAsync(gameState: GameState): Promise<GameState> {
+        if (typeof Worker === 'undefined') {
+            const { startNewSeason } = await import('./seasonManager');
+            return startNewSeason(gameState);
+        }
+
+        const originalLogoMap = new Map(gameState.allTeams.map(t => [t.id, t.logo]));
+
+        return new Promise<GameState>((resolve, reject) => {
+            if (!this.worker) {
+                this.initialize();
+            }
+            const requestId = `season_${++this.requestCounter}_${Date.now()}`;
+            const timeout = setTimeout(() => {
+                this.pendingNewSeason.delete(requestId);
+                reject(new Error(`New season timeout for request ${requestId}`));
+            }, 30000);
+
+            this.pendingNewSeason.set(requestId, {
+                resolve: (nextState) => {
+                    // Reattach React-stripped logo references cleanly
+                    const restoredAllTeams = nextState.allTeams.map(t => ({
+                        ...t,
+                        logo: originalLogoMap.get(t.id) || t.logo
+                    }));
+                    const restoredPlayerTeam = restoredAllTeams.find(t => t.id === nextState.team.id) || nextState.team;
+                    resolve({
+                        ...nextState,
+                        team: restoredPlayerTeam,
+                        allTeams: restoredAllTeams
+                    });
+                },
+                reject,
+                timeout
+            });
+
+            this.worker!.postMessage({
+                type: 'RUN_NEW_SEASON',
+                payload: {
+                    requestId,
+                    gameState: {
+                        ...gameState,
+                        team: stripTeamLogo(gameState.team),
+                        allTeams: gameState.allTeams.map(stripTeamLogo)
+                    }
+                }
+            });
+        });
+    }
+
     terminate() {
         if (this.worker) {
             this.pendingRequests.forEach(req => clearTimeout(req.timeout));
             this.pendingRequests.clear();
+            this.pendingNewSeason.forEach(req => clearTimeout(req.timeout));
+            this.pendingNewSeason.clear();
             this.syncedSession = null;
             this.worker.terminate();
             this.worker = null;

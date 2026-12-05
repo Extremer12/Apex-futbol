@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useDeferredValue } from 'react';
 import { Player, Team, GameState } from '../../../types';
 import { GameAction } from '../../../state/reducer';
 import { TeamLogo, PlayerPhoto } from '../../../data/teams/helpers';
@@ -32,6 +32,8 @@ interface TransfersMarketTabProps {
     setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
     onStartNegotiation: (player: Player) => void;
     playerTeamMap?: Map<number, Team>;
+    playerSearchById?: Map<number, string>;
+    teamSearchById?: Map<number, string>;
 }
 
 const PAGE_SIZE = 20;
@@ -66,6 +68,8 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
     filterName, setFilterName, filterPos, setFilterPos, filterCategory, setFilterCategory,
     sortOption, setSortOption, currentPage, setCurrentPage, onStartNegotiation,
     playerTeamMap: propPlayerTeamMap,
+    playerSearchById,
+    teamSearchById,
 }) => {
     const { showToast } = useToast();
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -83,14 +87,21 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
         normalizeMonetaryValue(gameState.finances.balance, 0)
     ), [gameState.finances.transferBudget, gameState.finances.balance]);
 
+    const deferredFilterName = useDeferredValue(filterName);
+
     const filteredPlayers = useMemo(() => {
-        const query = filterName.toLowerCase().trim();
+        const query = deferredFilterName.toLowerCase().trim();
         return availablePlayers.filter(player => {
             if (query) {
-                const team = playerTeamMap.get(player.id);
-                const hit = player.name.toLowerCase().includes(query)
-                    || (team?.name.toLowerCase().includes(query) ?? false)
-                    || ((team?.shortName || '').toLowerCase().includes(query));
+                const pLower = playerSearchById?.get(player.id) ?? player.name.toLowerCase();
+                let hit = pLower.includes(query);
+                if (!hit) {
+                    const team = playerTeamMap.get(player.id);
+                    if (team) {
+                        const tLower = teamSearchById?.get(team.id) ?? `${team.name} ${team.shortName || ''}`.toLowerCase();
+                        hit = tLower.includes(query);
+                    }
+                }
                 if (!hit) return false;
             }
             if (filterPos !== 'ALL' && player.position !== filterPos) return false;
@@ -118,7 +129,7 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
                 default: return b.rating - a.rating;
             }
         });
-    }, [availablePlayers, filterName, filterPos, filterCategory, sortOption, maxSpendable, playerTeamMap]);
+    }, [availablePlayers, deferredFilterName, filterPos, filterCategory, sortOption, maxSpendable, playerTeamMap, playerSearchById, teamSearchById]);
 
     const visible = filteredPlayers.slice(0, currentPage * PAGE_SIZE);
     const hasMore = visible.length < filteredPlayers.length;

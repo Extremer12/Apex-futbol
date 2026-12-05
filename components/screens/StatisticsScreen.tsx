@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useDeferredValue } from 'react';
 import { GameState, Player, Team } from '../../types';
 import { ALL_COMPETITIONS, CompetitionItem } from './league/constants';
 import { customPacksService } from '../../services/customPacks/packService';
@@ -22,6 +22,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = React.memo(({ g
     const [selectedCompId, setSelectedCompId] = useState<string>(userTeam?.leagueId || gameState?.team?.leagueId || 'PREMIER_LEAGUE');
     const [selectedRegion, setSelectedRegion] = useState<string>('ALL');
     const [searchQuery, setSearchQuery] = useState<string>('');
+    const deferredSearchQuery = useDeferredValue(searchQuery);
     const [isSelectorOpen, setIsSelectorOpen] = useState<boolean>(false);
 
     const selectedCompDef = useMemo(() => {
@@ -82,8 +83,8 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = React.memo(({ g
             list = list.filter(c => c.country && europeanCountries.includes(c.country));
         }
 
-        if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase().trim();
+        if (deferredSearchQuery.trim()) {
+            const q = deferredSearchQuery.toLowerCase().trim();
             list = list.filter(c =>
                 c.name.toLowerCase().includes(q) ||
                 (c.country && c.country.toLowerCase().includes(q)) ||
@@ -92,7 +93,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = React.memo(({ g
         }
 
         return list;
-    }, [selectedRegion, searchQuery, teamNamesByLeague]);
+    }, [selectedRegion, deferredSearchQuery, teamNamesByLeague]);
 
     const leagueTeams = useMemo(() => {
         if (!isLeague) return [];

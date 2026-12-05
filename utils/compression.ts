@@ -65,7 +65,7 @@ function getCompressionWorker(): Worker | null {
     }
 }
 
-function runInWorker(action: 'compress' | 'decompress', payload: string): Promise<string> | null {
+function runInWorker(action: 'compress' | 'decompress' | 'serializeAndCompress', payload: any): Promise<string> | null {
     const worker = getCompressionWorker();
     if (!worker) return null;
 
@@ -97,6 +97,25 @@ export async function compressStringAsync(uncompressed: string): Promise<string>
     }
 
     return gzipCompressToBase64V3(uncompressed);
+}
+
+/**
+ * Serializes (stripping non-serializable `logo` nodes) and Gzip-compresses an object off the main thread.
+ */
+export async function serializeAndCompressAsync(data: unknown): Promise<string> {
+    if (data == null) return '';
+
+    const workerPromise = runInWorker('serializeAndCompress', data);
+    if (workerPromise) {
+        try {
+            return await workerPromise;
+        } catch {
+            // Fallback below
+        }
+    }
+
+    const rawJson = JSON.stringify(data, (key, value) => (key === 'logo' ? undefined : value));
+    return gzipCompressToBase64V3(rawJson);
 }
 
 /**
