@@ -199,26 +199,47 @@ class EventEngine {
         }
 
         if (effects.weeklyWages !== undefined) {
-            const wageChange = gameState.finances.weeklyWages * effects.weeklyWages;
+            const baseFin = updates.finances || gameState.finances;
+            const prevFx = baseFin.activeEventEffects || {};
+            const nextWagesPct = Math.max(-0.5, Math.min(0.5, (prevFx.weeklyWagesPct || 0) + effects.weeklyWages));
+            const wageChange = baseFin.weeklyWages * effects.weeklyWages;
             updates.finances = {
-                ...(updates.finances || gameState.finances),
-                weeklyWages: gameState.finances.weeklyWages + wageChange
+                ...baseFin,
+                weeklyWages: Math.max(0, baseFin.weeklyWages + wageChange),
+                activeEventEffects: {
+                    ...prevFx,
+                    weeklyWagesPct: nextWagesPct
+                }
             };
         }
 
         if (effects.sponsorRevenue !== undefined) {
-            const revenueChange = gameState.finances.weeklyIncome * effects.sponsorRevenue;
+            const baseFin = updates.finances || gameState.finances;
+            const prevFx = baseFin.activeEventEffects || {};
+            const nextSponsorPct = Math.max(-0.75, Math.min(0.5, (prevFx.sponsorRevenuePct || 0) + effects.sponsorRevenue));
+            const revenueChange = baseFin.weeklyIncome * effects.sponsorRevenue;
             updates.finances = {
-                ...(updates.finances || gameState.finances),
-                weeklyIncome: gameState.finances.weeklyIncome + revenueChange
+                ...baseFin,
+                weeklyIncome: Math.max(0, baseFin.weeklyIncome + revenueChange),
+                activeEventEffects: {
+                    ...prevFx,
+                    sponsorRevenuePct: nextSponsorPct
+                }
             };
         }
 
         if (effects.matchdayRevenue !== undefined) {
-            const revenueChange = gameState.finances.weeklyIncome * effects.matchdayRevenue;
+            const baseFin = updates.finances || gameState.finances;
+            const prevFx = baseFin.activeEventEffects || {};
+            const nextMatchdayPct = Math.max(-0.5, Math.min(0.5, (prevFx.matchdayRevenuePct || 0) + effects.matchdayRevenue));
+            const revenueChange = baseFin.weeklyIncome * effects.matchdayRevenue;
             updates.finances = {
-                ...(updates.finances || gameState.finances),
-                weeklyIncome: gameState.finances.weeklyIncome + revenueChange
+                ...baseFin,
+                weeklyIncome: Math.max(0, baseFin.weeklyIncome + revenueChange),
+                activeEventEffects: {
+                    ...prevFx,
+                    matchdayRevenuePct: nextMatchdayPct
+                }
             };
         }
 

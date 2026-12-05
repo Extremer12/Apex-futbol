@@ -11,6 +11,7 @@ import { generateWeeklyNewsAndOffers } from '../services/simulation/simulationNe
 import { generateCoachReport } from '../services/gameLogic';
 import { isTransferWindowOpen, simulateWeeklyAITransfers } from '../services/squadProgressionService';
 import { startNewSeason } from '../services/seasonManager';
+import { calculateCupProgressRewards } from '../services/cupPrizes';
 import { formatDate, formatCurrency } from '../utils';
 
 export interface CompactPlayerDelta {
@@ -145,6 +146,8 @@ interface SimulationOutput {
         newOffers?: any[];
         coachReport?: any;
         cinematicEvents?: any[];
+        cupPrizeMoney?: number;
+        cupPrizeNotes?: string[];
     };
 }
 
@@ -879,10 +882,18 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         updatedCups = cupResult.updatedCups;
         const finalSchedule = cupResult.updatedSchedule;
 
-        // 2. Detect Champion & Achievement Cinematics (Off-Main-Thread)
+        // 2. Detect Champion & Achievement Cinematics + Round-by-round Cup Prizes (Off-Main-Thread)
         const justPlayedMatches = finalSchedule.filter(
             m => m.result !== undefined && m.week === simulatedWeek && !!m.isMidweek === isMidweek
         );
+        const cupPrizeAward = calculateCupProgressRewards(
+            cups,
+            updatedCups,
+            justPlayedMatches,
+            updatedAllTeams,
+            effectivePlayerTeam?.id
+        );
+        const cupPrizeNotes = cupPrizeAward.entries.map(e => `${e.competition}: ${e.reason} (+${formatCurrency(e.amount)})`);
 
         const contextualGameState: any = {
             team: effectivePlayerTeam,
@@ -999,7 +1010,9 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 newsToAdd: [...newsToAdd, ...generatedNews],
                 newOffers: generatedOffers,
                 coachReport,
-                cinematicEvents: allWeeklyCinematics
+                cinematicEvents: allWeeklyCinematics,
+                cupPrizeMoney: cupPrizeAward.totalPrizeMoney,
+                cupPrizeNotes
             }
         };
 

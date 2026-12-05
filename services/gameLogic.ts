@@ -310,14 +310,15 @@ export const generatePlayerContractNegotiationResponse = async (
     role: SquadRole,
     signingBonus: number,
     buyingTeam: Team,
-    gameMode: GameMode = 'REALISTIC'
+    gameMode: GameMode = 'REALISTIC',
+    options?: { isRenewal?: boolean }
 ): Promise<ContractNegotiationResult> => {
     const isFreeMode = gameMode === 'FREE';
 
-    // 0. Prestigio Continental (solo en Modo Realista)
+    // 0. Prestigio Continental (solo en fichajes externos en Modo Realista)
     const isSouthAmericanBuyer = isSouthAmericanClubLeague(buyingTeam.leagueId);
 
-    if (!isFreeMode && isSouthAmericanBuyer && player.rating >= 83) {
+    if (!isFreeMode && !options?.isRenewal && isSouthAmericanBuyer && player.rating >= 83) {
         return {
             decision: 'rejected',
             message: `Mi cliente (${player.name}) desea continuar disputando las mejores competiciones de Europa (Champions League). No aceptará un contrato fuera del continente europeo.`

@@ -9,7 +9,7 @@ import {
 import { resolvePlayerNationality } from '../../services/nationalityService';
 import { applyMembershipEventBoost, generateClubMembership } from '../../services/membership';
 import { calculateFanApproval } from '../../services/political';
-import { getRegionalWageScale } from '../../services/economy';
+import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
 import { calculateSquadPower } from '../../services/squadProgressionService';
 import type { GameAction } from '../reducer';
 
@@ -83,11 +83,26 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const offeringTeam = state.allTeams.find(t => t.id === offer.offeringTeamId);
             const finalFee = normalizeMonetaryValue(offer.counterOfferValue || offer.offerValue);
 
-            // Update finances
+            // Update finances with honest single-cash accounting + solidarity tax + solvency retention %
             const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget);
             const currentBalance = normalizeMonetaryValue(state.finances.balance);
-            const newBalance = currentBalance + finalFee;
-            const newTransferBudget = currentTransferBudget + finalFee;
+            const taxAndSolidarity = Math.round(finalFee * 0.10);
+            const netProceeds = Math.max(0, finalFee - taxAndSolidarity);
+
+            const playerTable = state.leagueTables[state.team.leagueId] || [];
+            const playerPosition = playerTable.find(r => r.teamId === state.team.id)?.position || 10;
+            const breakdown = calculateFinancialBreakdown(
+                state.team, state.stadium, state.sponsors, playerPosition,
+                { bought: 0, sold: 0 }, false, state.team.leagueId,
+                state.finances.ticketPolicy, state.finances.activeLoans || [], state.finances.clubDirectives,
+                state.scouts, state.playerProfile?.style, state.membership, state.finances.membershipPolicy
+            );
+            const health = evaluateFinancialHealth(state.finances, getNetWeeklyIncome(breakdown), 30, state.team.leagueId);
+            const retentionRate = getTransferRetentionRate(health.grade);
+            const budgetReinvestment = Math.round(netProceeds * retentionRate);
+
+            const newBalance = currentBalance + netProceeds;
+            const newTransferBudget = currentTransferBudget + budgetReinvestment;
             const newWages = inFirstTeam
                 ? Math.max(0, state.finances.weeklyWages - player.wage)
                 : state.finances.weeklyWages;
@@ -125,10 +140,13 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             });
 
             // Create news item
+            const retentionNote = retentionRate < 1
+                ? ` Neto en caja: ${formatCurrency(netProceeds)} tras retención del ${Math.round(retentionRate * 100)}% para fichajes (solvencia ${health.grade}).`
+                : ` Neto en caja: ${formatCurrency(netProceeds)} tras 10% de solidaridad e impuestos.`;
             const newsItem: NewsItem = {
                 id: `news_${Date.now()}_${player.id}`,
                 headline: `¡OFICIAL! ${player.name} traspasado al ${offeringTeam?.name || 'otro club'}`,
-                body: `${player.name} ha completado su traspaso al ${offeringTeam?.name || 'otro club'} por una cifra acordada de ${formatCurrency(finalFee)}. El presidente expresó que era "una operación redonda para la entidad".`,
+                body: `${player.name} ha completado su traspaso al ${offeringTeam?.name || 'otro club'} por ${formatCurrency(finalFee)}.${retentionNote}`,
                 date: formatDate(state.currentDate),
                 type: 'transfer',
                 sourceName: 'Comunicado Oficial',
@@ -137,16 +155,43 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 playerPhoto: player.photo
             };
 
+            const nextLedger = appendLedgerEntry(state.finances.ledger, {
+                id: `led_sell_${Date.now()}_${player.id}`,
+                week: state.currentWeek,
+                date: formatDate(state.currentDate),
+                category: 'transfer_out',
+                label: `Venta de ${player.name} (${offeringTeam?.name || 'Club'})`,
+                amount: netProceeds,
+                balanceAfter: newBalance
+            });
+            const nextFinancesBase = {
+                ...state.finances,
+                balance: newBalance,
+                transferBudget: newTransferBudget,
+                weeklyWages: newWages,
+                balanceHistory: [...(state.finances.balanceHistory || []), newBalance],
+                ledger: nextLedger
+            };
+            const refreshedFfp = evaluateClubFfpSnapshot({
+                team: newTeam,
+                stadium: state.stadium,
+                sponsors: state.sponsors,
+                leagueTables: state.leagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: state.membership,
+                gameMode: state.gameMode,
+                finances: nextFinancesBase
+            }, false).ffp;
+
             return {
                 ...state,
                 team: newTeam,
                 allTeams: newAllTeams,
                 youthAcademy: newReserve,
                 finances: {
-                    ...state.finances,
-                    balance: newBalance,
-                    transferBudget: newTransferBudget,
-                    weeklyWages: newWages
+                    ...nextFinancesBase,
+                    ffp: refreshedFfp
                 },
                 // Remove ALL offers for the sold player so stale bids vanish automatically
                 incomingOffers: state.incomingOffers.filter(o => o.playerId !== player.id),
@@ -217,6 +262,30 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const totalCashDeducted = fee + normalizedSigningBonus;
 
             const sellingClub = state.allTeams.find(t => t.squad.some(p => p.id === player.id));
+            const isFreeAgentSigning = !sellingClub && (state.freeAgents || []).some(fa => fa.id === player.id);
+            const effectiveFee = isFreeAgentSigning ? 0 : fee;
+            const totalCashDeductedWithFree = effectiveFee + normalizedSigningBonus;
+
+            const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget);
+            const currentBalance = normalizeMonetaryValue(state.finances.balance);
+            const isFreeMode = state.gameMode === 'FREE';
+
+            if (!isFreeMode) {
+                // Active FFP Embargo blocks paid transfers & cash signing bonuses (allows €0 emergency free signings within cap)
+                if (state.finances.ffp?.embargoActive && (effectiveFee > 0 || normalizedSigningBonus > 0)) {
+                    return state;
+                }
+                if (totalCashDeductedWithFree > currentBalance || totalCashDeductedWithFree > currentTransferBudget) {
+                    return state;
+                }
+                if (!sendToReserve && state.finances.wageBudget !== undefined) {
+                    const currentSquadWages = state.team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+                    if (currentSquadWages + negotiatedWage > state.finances.wageBudget) {
+                        return state;
+                    }
+                }
+            }
+
             const resolvedNat = resolvePlayerNationality(player, sellingClub?.leagueId || state.team.leagueId);
 
             const playerToAdd: Player = {
@@ -229,13 +298,12 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 isTransferListed: false,
                 isUntouchable: false
             };
-            const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget);
-            const currentBalance = normalizeMonetaryValue(state.finances.balance);
+
             const newWages = sendToReserve
                 ? state.finances.weeklyWages
                 : state.finances.weeklyWages + negotiatedWage;
-            const newTransferBudget = Math.max(0, currentTransferBudget - totalCashDeducted);
-            const newBalance = currentBalance - totalCashDeducted;
+            const newTransferBudget = Math.max(0, currentTransferBudget - totalCashDeductedWithFree);
+            const newBalance = currentBalance - totalCashDeductedWithFree;
 
             const updatedAllTeams = state.allTeams.map(t => {
                 if (t.squad.some(p => p.id === player.id)) {
@@ -252,12 +320,19 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const updatedReserve = sendToReserve
                 ? [playerToAdd, ...(state.youthAcademy || [])]
                 : state.youthAcademy;
+            const updatedFreeAgents = isFreeAgentSigning
+                ? (state.freeAgents || []).filter(fa => fa.id !== player.id)
+                : state.freeAgents;
 
             // Add signing news
             const newsItem: NewsItem = {
                 id: `news_${Date.now()}_${player.id}`,
-                headline: `¡FICHAJE OFICIAL! ${player.name} llega al ${state.team.name}`,
-                body: `${player.name} ha firmado su contrato por ${negotiatedYears} temporadas con el ${state.team.name}${sendToReserve ? ' (asignado inicialmente a la Reserva)' : ''}. Traspaso valorado en ${formatCurrency(fee)} con un salario semanal de ${formatCurrency(negotiatedWage)}.`,
+                headline: isFreeAgentSigning
+                    ? `¡FICHAJE LIBRE! ${player.name} llega sin traspaso al ${state.team.name}`
+                    : `¡FICHAJE OFICIAL! ${player.name} llega al ${state.team.name}`,
+                body: isFreeAgentSigning
+                    ? `${player.name} firmó como agente libre por ${negotiatedYears} temporadas con salario de ${formatCurrency(negotiatedWage)}/sem${normalizedSigningBonus > 0 ? ` y prima de ${formatCurrency(normalizedSigningBonus)}` : ''}.`
+                    : `${player.name} ha firmado su contrato por ${negotiatedYears} temporadas con el ${state.team.name}${sendToReserve ? ' (asignado inicialmente a la Reserva)' : ''}. Traspaso valorado en ${formatCurrency(effectiveFee)} con un salario semanal de ${formatCurrency(negotiatedWage)}.`,
                 date: formatDate(state.currentDate),
                 type: 'transfer',
                 sourceName: 'Comunicado Oficial',
@@ -266,16 +341,49 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 playerPhoto: player.photo
             };
 
+            const signLedger = totalCashDeductedWithFree > 0
+                ? appendLedgerEntry(state.finances.ledger, {
+                    id: `led_buy_${Date.now()}_${player.id}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'transfer_in',
+                    label: isFreeAgentSigning
+                        ? `Prima fichaje libre: ${player.name}`
+                        : `Fichaje de ${player.name} (${sellingClub?.name || 'Mercado'})`,
+                    amount: -totalCashDeductedWithFree,
+                    balanceAfter: newBalance
+                })
+                : state.finances.ledger;
+
+            const signFinancesBase = {
+                ...state.finances,
+                balance: newBalance,
+                transferBudget: newTransferBudget,
+                weeklyWages: newWages,
+                balanceHistory: [...(state.finances.balanceHistory || []), newBalance],
+                ledger: signLedger
+            };
+            const refreshedSignFfp = evaluateClubFfpSnapshot({
+                team: updatedPlayerTeam,
+                stadium: state.stadium,
+                sponsors: state.sponsors,
+                leagueTables: state.leagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: state.membership,
+                gameMode: state.gameMode,
+                finances: signFinancesBase
+            }, false).ffp;
+
             const baseState: GameState = {
                 ...state,
                 team: updatedPlayerTeam,
                 allTeams: updatedAllTeams,
                 youthAcademy: updatedReserve,
+                freeAgents: updatedFreeAgents,
                 finances: {
-                    ...state.finances,
-                    balance: newBalance,
-                    transferBudget: newTransferBudget,
-                    weeklyWages: newWages
+                    ...signFinancesBase,
+                    ffp: refreshedSignFfp
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 20)
             };

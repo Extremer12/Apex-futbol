@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { TicketPolicy, MembershipPolicy, ClubDirectives, Stadium, ClubMembership } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
 import { getDirectiveCosts } from '../../../services/economy';
 import { calculateMembershipRevenue, MEMBERSHIP_POLICY_META } from '../../../services/membership';
-import { Tag, ArrowRightLeft, Award, Globe, CheckCircle2, Info, Users } from 'lucide-react';
+import { Tag, Award, Globe, CheckCircle2, Users } from 'lucide-react';
+import { BudgetAllocationSlider } from './BudgetAllocationSlider';
 
 interface FinancesStrategyTabProps {
     stadium: Stadium;
@@ -13,10 +14,12 @@ interface FinancesStrategyTabProps {
     directives: ClubDirectives | undefined;
     balance: number;
     transferBudget: number;
+    wageBudget: number;
+    committedWages: number;
     leagueId: string;
     onSetTicketPolicy: (policy: TicketPolicy) => void;
     onSetMembershipPolicy?: (policy: MembershipPolicy) => void;
-    onReallocateBudget: (amount: number, direction: 'to_transfers' | 'to_balance') => void;
+    onSetBudgetAllocation: (transferBudget: number, wageBudget: number) => void;
     onUpdateDirectives: (directives: Partial<ClubDirectives>) => void;
 }
 
@@ -28,23 +31,15 @@ export const FinancesStrategyTab: React.FC<FinancesStrategyTabProps> = React.mem
     directives,
     balance,
     transferBudget,
+    wageBudget,
+    committedWages,
     leagueId,
     onSetTicketPolicy,
     onSetMembershipPolicy,
-    onReallocateBudget,
+    onSetBudgetAllocation,
     onUpdateDirectives
 }) => {
-    const [reallocateDirection, setReallocateDirection] = useState<'to_transfers' | 'to_balance'>('to_transfers');
-    const [reallocateAmount, setReallocateAmount] = useState<number>(1_000_000);
-
     const directiveCosts = getDirectiveCosts(directives, leagueId);
-    const maxTransferable = reallocateDirection === 'to_transfers' ? Math.max(0, balance) : Math.max(0, transferBudget);
-    const validAmount = Math.min(reallocateAmount, maxTransferable);
-
-    const handleApplyReallocation = () => {
-        if (validAmount <= 0) return;
-        onReallocateBudget(validAmount, reallocateDirection);
-    };
 
     return (
         <div className="space-y-4">
@@ -147,68 +142,14 @@ export const FinancesStrategyTab: React.FC<FinancesStrategyTabProps> = React.mem
                 </div>
             )}
 
-            {/* 2. Budget Reallocation */}
-            <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3.5">
-                <div className="flex items-center gap-2 pb-2.5 border-b border-white/10">
-                    <ArrowRightLeft className="w-4 h-4 text-[var(--apex-gold)]" />
-                    <h3 className="text-xs font-black uppercase tracking-wider text-white">Reasignación de Fondos</h3>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-xl">
-                    <button
-                        onClick={() => setReallocateDirection('to_transfers')}
-                        className={`py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${reallocateDirection === 'to_transfers' ? 'bg-[var(--apex-gold)] text-slate-950 font-black' : 'text-slate-400 hover:text-white'
-                            }`}
-                    >
-                        Tesorería a Fichajes
-                    </button>
-                    <button
-                        onClick={() => setReallocateDirection('to_balance')}
-                        className={`py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${reallocateDirection === 'to_balance' ? 'bg-[var(--apex-gold)] text-slate-950 font-black' : 'text-slate-400 hover:text-white'
-                            }`}
-                    >
-                        Fichajes a Tesorería
-                    </button>
-                </div>
-
-                <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Monto a transferir</span>
-                    <span className="font-black text-[var(--apex-gold)] text-sm tabular-nums">{formatCurrencyShort(validAmount)}</span>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2">
-                    {[0.25, 0.50, 0.75, 1.0].map(pct => {
-                        const val = Math.floor(maxTransferable * pct);
-                        return (
-                            <button
-                                key={pct}
-                                onClick={() => setReallocateAmount(val)}
-                                className="py-1.5 rounded-xl text-[11px] font-bold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 cursor-pointer"
-                            >
-                                {pct === 1.0 ? '100%' : `${pct * 100}%`}
-                            </button>
-                        );
-                    })}
-                </div>
-
-                <button
-                    onClick={handleApplyReallocation}
-                    disabled={validAmount <= 0}
-                    className={`w-full h-11 rounded-xl font-black text-xs uppercase tracking-wider transition-colors ${validAmount > 0
-                            ? 'bg-[var(--apex-gold)] hover:bg-[var(--apex-gold-light)] text-slate-950 cursor-pointer'
-                            : 'bg-white/5 text-slate-500 cursor-not-allowed'
-                        }`}
-                >
-                    Confirmar Traspaso ({formatCurrencyShort(validAmount)})
-                </button>
-
-                <div className="flex items-start gap-2 text-[11px] text-slate-400 bg-white/[0.03] p-3 rounded-xl border border-white/5">
-                    <Info className="w-4 h-4 text-[var(--apex-gold)] shrink-0 mt-0.5" />
-                    <span>
-                        Tesorería: <strong className="text-white">{formatCurrencyShort(balance)}</strong> · Fichajes: <strong className="text-[var(--apex-gold)]">{formatCurrencyShort(transferBudget)}</strong>
-                    </span>
-                </div>
-            </div>
+            {/* 2. Honest Zero-Sum Budget Slider: Transfers ↔ Weekly Wage Cap */}
+            <BudgetAllocationSlider
+                balance={balance}
+                transferBudget={transferBudget}
+                wageBudget={wageBudget}
+                committedWages={committedWages}
+                onSetBudgetAllocation={onSetBudgetAllocation}
+            />
 
             {/* 3. Club Directives */}
             <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3.5">

@@ -34,6 +34,8 @@ export interface SimulationResult {
     newOffers?: Offer[];
     coachReport?: CoachReport;
     cinematicEvents?: CinematicEvent[];
+    cupPrizeMoney?: number;
+    cupPrizeNotes?: string[];
 }
 
 interface PendingRequest {
@@ -212,7 +214,9 @@ class SimulationWorkerManager {
                         newsToAdd: payload.newsToAdd || [],
                         newOffers: payload.newOffers || [],
                         coachReport: payload.coachReport,
-                        cinematicEvents: payload.cinematicEvents || []
+                        cinematicEvents: payload.cinematicEvents || [],
+                        cupPrizeMoney: payload.cupPrizeMoney || 0,
+                        cupPrizeNotes: payload.cupPrizeNotes || []
                     });
                 }
             };

@@ -68,6 +68,7 @@ let cachedMarketAvailKey: {
     myTeamId: number;
     mySquad: Player[];
     youthAcademy: Player[];
+    freeAgents?: Player[];
 } | null = null;
 let cachedMarketAvailResult: {
     availablePlayers: Player[];
@@ -288,7 +289,8 @@ export function getAvailableMarketPlayers(
     allTeams: Team[] | undefined,
     myTeamId: number,
     mySquad: Player[],
-    youthAcademy: Player[]
+    youthAcademy: Player[],
+    freeAgents: Player[] = []
 ): {
     availablePlayers: Player[];
     playerTeamMap: Map<number, Team>;
@@ -302,7 +304,8 @@ export function getAvailableMarketPlayers(
         cachedMarketAvailKey.version === idx.version &&
         cachedMarketAvailKey.myTeamId === myTeamId &&
         cachedMarketAvailKey.mySquad === mySquad &&
-        cachedMarketAvailKey.youthAcademy === youthAcademy
+        cachedMarketAvailKey.youthAcademy === youthAcademy &&
+        cachedMarketAvailKey.freeAgents === freeAgents
     ) {
         return cachedMarketAvailResult;
     }
@@ -312,6 +315,14 @@ export function getAvailableMarketPlayers(
     for (let i = 0; i < youthAcademy.length; i++) excludedIds.add(youthAcademy[i].id);
 
     const availablePlayers: Player[] = [];
+    for (let i = 0; i < freeAgents.length; i++) {
+        const fa = freeAgents[i];
+        if (!excludedIds.has(fa.id)) {
+            excludedIds.add(fa.id);
+            idx.playerSearchById.set(fa.id, getPlayerLower(fa));
+            availablePlayers.push(fa);
+        }
+    }
     for (let i = 0; i < idx.allPlayers.length; i++) {
         const p = idx.allPlayers[i];
         const ownerTeam = idx.playerTeamById.get(p.id);
@@ -319,7 +330,7 @@ export function getAvailableMarketPlayers(
         availablePlayers.push(p);
     }
 
-    cachedMarketAvailKey = { version: idx.version, myTeamId, mySquad, youthAcademy };
+    cachedMarketAvailKey = { version: idx.version, myTeamId, mySquad, youthAcademy, freeAgents };
     cachedMarketAvailResult = {
         availablePlayers,
         playerTeamMap: idx.playerTeamById,

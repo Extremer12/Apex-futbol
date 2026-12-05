@@ -47,7 +47,9 @@ export function useSimulation(
                 updatedCups: simulationResult.updatedCups,
                 updatedScoutedPlayerIds: simulationResult.updatedScoutedPlayerIds,
                 coachReport: simulationResult.coachReport,
-                cinematicEvents: simulationResult.cinematicEvents || []
+                cinematicEvents: simulationResult.cinematicEvents || [],
+                cupPrizeMoney: simulationResult.cupPrizeMoney || 0,
+                cupPrizeNotes: simulationResult.cupPrizeNotes || []
             });
 
             state.setMatchPhase('LIVE');
@@ -79,7 +81,10 @@ export function useSimulation(
                 newCups: pending.updatedCups,
                 newScoutedPlayerIds: pending.updatedScoutedPlayerIds,
                 coachReport: pending.coachReport,
-                cinematicEvents: pending.cinematicEvents
+                cinematicEvents: pending.cinematicEvents,
+                playerMatchAttendance: pending.playerMatchResult?.stats?.stadiumAttendance,
+                cupPrizeMoney: pending.cupPrizeMoney || 0,
+                cupPrizeNotes: pending.cupPrizeNotes || []
             }
         });
 

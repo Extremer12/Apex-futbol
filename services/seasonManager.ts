@@ -6,16 +6,17 @@
 import { GameState, Team, Player, NewsItem, Match, CupCompetition, LeagueId, SeasonHistoryRecord, LeagueTableRow } from '../types';
 import { generateYouthPlayer, generateSeasonSchedule, createInitialLeagueTable, handlePromotionRelegation, sortArgentineZones, simulateMacroMatch, PROMOTION_RELEGATION_PAIRS, getPromotionRelegationSlots, finalizeSeasonCompetitions } from './simulation';
 import { computeArgentineRelegation } from './argentinaRegulations';
-import { calculatePrizeMoney, evaluateSponsorshipClauses, generateSponsorMarket, isCalendarYearSeasonLeague, isSouthAmericanClubLeague, isNorthAmericanClubLeague } from './economy';
+import { calculatePrizeMoney, evaluateSponsorshipClauses, generateSponsorMarket, isCalendarYearSeasonLeague, isSouthAmericanClubLeague, isNorthAmericanClubLeague, computeInitialWageBudget } from './economy';
 import { generateClubMembership, applyMembershipEventBoost } from './membership';
 import { generateCoachMarket } from './coaching';
 import { generateStaffMarket, generateScoutMarket } from './staffService';
 import { awardPresidentXp, getPresidentialStyleModifiers } from './presidentialProgression';
-import { formatDate, formatCurrency } from '../utils';
+import { formatDate, formatCurrency, normalizeMonetaryValue } from '../utils';
 import { evaluateAchievements } from './achievementService';
 import { buildSeasonCompetitions } from './competitionFactory';
 import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../data/teams/southAmericanClubs';
-import { processFullSeasonSquadProgression } from './squadProgressionService';
+import { processFullSeasonSquadProgression, calculateSquadPower } from './squadProgressionService';
+import { processSeasonContractExpirations } from './freeAgentsService';
 import { getLeagueCountryCode } from './nationalityService';
 import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
 
@@ -33,18 +34,38 @@ export function startNewSeason(currentState: GameState): GameState {
 
     // 1. Process Aging, Progressive Decline, Retirements, Regens, and AI Transfers (including User Reserve/Academy)
     const {
-        updatedTeams: processedTeams,
-        updatedUserReserve,
+        updatedTeams: rawProcessedTeams,
+        updatedUserReserve: rawUpdatedReserve,
         retiredLegends,
         notableTransfers,
         regensCount
     } = processFullSeasonSquadProgression(currentState.allTeams, currentState.team.id, currentState.youthAcademy || []);
 
+    // 1b. Process real Contract Expirations (contractYears === 0 -> Bosman Free Agents)
+    const {
+        updatedTeams: postExpiryTeams,
+        updatedUserReserve: postExpiryReserve,
+        updatedFreeAgents,
+        expiredUserPlayers,
+        expiringNextYearUserPlayers
+    } = processSeasonContractExpirations({
+        allTeams: rawProcessedTeams,
+        userTeamId: currentState.team.id,
+        userReserve: rawUpdatedReserve,
+        existingFreeAgents: currentState.freeAgents || [],
+        userLeagueId: currentState.team.leagueId,
+        userTier: currentState.team.tier
+    });
+
+    const processedTeams = postExpiryTeams.map(t =>
+        t.id === currentState.team.id ? { ...t, squadPower: calculateSquadPower(t) } : t
+    );
+
     const updatedPlayerTeam = processedTeams.find(t => t.id === currentState.team.id)!;
     const homeCountry = getLeagueCountryCode(updatedPlayerTeam.leagueId);
 
     // 2. Refresh Player Reserve & Academy (keep developed players + add domestic prospects up to MAX_RESERVE_SIZE)
-    let updatedAcademy: Player[] = updatedUserReserve.slice(0, MAX_RESERVE_SIZE);
+    let updatedAcademy: Player[] = postExpiryReserve.slice(0, MAX_RESERVE_SIZE);
     let youthBlockedByFullRoster = false;
 
     const youthCoach = currentState.team.clubStaff?.youthCoach || updatedPlayerTeam.clubStaff?.youthCoach;
@@ -60,7 +81,7 @@ export function startNewSeason(currentState: GameState): GameState {
     } else {
         for (let i = 0; i < desiredProspects; i++) {
             if (updatedAcademy.length >= MAX_RESERVE_SIZE) break;
-            updatedAcademy.push(generateYouthPlayer(updatedPlayerTeam.tier, totalYouthBonus, homeCountry));
+            updatedAcademy.push(generateYouthPlayer(updatedPlayerTeam.tier, totalYouthBonus, homeCountry, updatedPlayerTeam.leagueId));
         }
     }
 
@@ -78,7 +99,7 @@ export function startNewSeason(currentState: GameState): GameState {
 
     const unplayedLeagueMatches = workingSchedule.filter(m => m.result === undefined && !m.isCupMatch);
     if (unplayedLeagueMatches.length > 0) {
-        const teamMap = new Map<number, Team>(processedTeams.map(t => [t.id, t]));
+        const teamMap = new Map<number, Team>(currentState.allTeams.map(t => [t.id, t]));
         const tableRowIndex = new Map<LeagueId, Map<number, LeagueTableRow>>();
         Object.entries(workingLeagueTables).forEach(([lid, rows]) => {
             tableRowIndex.set(lid as LeagueId, new Map(rows.map(r => [r.teamId, r])));
@@ -151,7 +172,7 @@ export function startNewSeason(currentState: GameState): GameState {
     });
 
     // 2.2 Ensure all cup & playoff competitions are finalized before awarding trophies
-    finalizeSeasonCompetitions(workingCups, processedTeams, workingSchedule);
+    finalizeSeasonCompetitions(workingCups, currentState.allTeams, workingSchedule);
 
     // 2.3 Crown League & Cup Champions from settled tables/cups
     const currentSeason = currentState.season;
@@ -318,7 +339,9 @@ export function startNewSeason(currentState: GameState): GameState {
 
         const performanceBonus = (p.stats.goals * 0.4) + (p.stats.assists * 0.2);
         if (performanceBonus > 0) {
-            p.value = Number((p.value + performanceBonus * 0.3).toFixed(1));
+            const curVal = normalizeMonetaryValue(p.value, 300_000);
+            const pctBoost = Math.min(0.22, performanceBonus * 0.012);
+            p.value = Math.max(100_000, Math.round((curVal * (1 + pctBoost)) / 50_000) * 50_000);
         }
 
         p.stats = { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
@@ -904,6 +927,28 @@ export function startNewSeason(currentState: GameState): GameState {
         });
     }
 
+    // Build contract expiration & final-year alert news if applicable
+    if (expiredUserPlayers.length > 0) {
+        finalNewsFeed.unshift({
+            id: `contracts_expired_${newSeasonYear}`,
+            headline: `Salidas por Fin de Contrato (${expiredUserPlayers.length})`,
+            body: `Finalizaron su vínculo sin renovación y pasaron a Agentes Libres: ${expiredUserPlayers.slice(0, 5).map(p => `${p.name} (${p.rating})`).join(', ')}.`,
+            date: formatDate(newDate),
+            type: 'warning',
+            sourceName: 'Dirección Deportiva'
+        });
+    }
+    if (expiringNextYearUserPlayers.length > 0) {
+        finalNewsFeed.unshift({
+            id: `contracts_warning_${newSeasonYear}`,
+            headline: `Alerta Contractual: ${expiringNextYearUserPlayers.length} en su Último Año`,
+            body: `Entran en su último año de contrato y quedarán libres la próxima temporada si no renuevan o se venden: ${expiringNextYearUserPlayers.slice(0, 5).map(p => p.name).join(', ')}.`,
+            date: formatDate(newDate),
+            type: 'institutional',
+            sourceName: 'Secretaría Técnica'
+        });
+    }
+
     // 8. Return updated state
     return {
         ...currentState,
@@ -911,6 +956,7 @@ export function startNewSeason(currentState: GameState): GameState {
         team: updatedPlayerTeamWithTrophies,
         allTeams: teamsAfterProRel,
         youthAcademy: updatedAcademy,
+        freeAgents: updatedFreeAgents,
         incomingOffers: [],
         season: newSeasonYear,
         currentDate: newDate,
@@ -951,19 +997,24 @@ export function startNewSeason(currentState: GameState): GameState {
                 maxBudgetCap = updatedPlayerTeam.tier === 'Mid' ? 35_000_000 : 12_000_000;
             }
 
-            // Presupuesto asignado por la junta: fracción prudente del balance disponible
+            // Presupuesto autorizado por la junta: capado por liquidez real (caja única honesta)
             const boardTransferBudget = Math.min(
                 maxBudgetCap,
+                Math.max(0, newBalance),
                 Math.max(500_000, Math.round(newBalance * (isSouthAm ? 0.25 : 0.40)))
             );
+            const nextWageBudget = computeInitialWageBudget(updatedPlayerTeamWithTrophies, userLeagueId);
 
             return {
                 ...currentState.finances,
                 balance: newBalance,
-                transferBudget: boardTransferBudget
+                transferBudget: boardTransferBudget,
+                wageBudget: nextWageBudget,
+                activeEventEffects: undefined
             };
         })(),
         availableSponsors: generateSponsorMarket(updatedPlayerTeam.tier, userLeagueId),
+        lastSponsorMarketRefreshWeek: undefined,
         availableCoaches: generateCoachMarket(5, userLeagueId, updatedPlayerTeam.tier),
         availableStaff: generateStaffMarket(updatedPlayerTeam.tier, userLeagueId),
         availableScouts: generateScoutMarket(updatedPlayerTeam.tier, userLeagueId),

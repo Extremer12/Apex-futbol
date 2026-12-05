@@ -1,6 +1,7 @@
 import { Team, Match, LeagueTableRow, Morale, Player, MatchLiveStats, PlayerNationality } from '../../types';
 import { getTacticalMatchup } from '../coaching';
 import { getCoachEffect, getDoctorEffect, getFitnessEffect } from '../staffService';
+import { getRegionalFinancialScale, getRegionalWageScale } from '../economy';
 import { generateRandomName } from '../../utils';
 import { generateNameByNationality } from '../nationalityService';
 import { checkDerbyMatch } from './derbyRegistry';
@@ -46,7 +47,8 @@ export const generatePlayerId = (): number => {
 export const generateYouthPlayer = (
     tier: Team['tier'] = 'Lower',
     youthCoachBonus: number = 0,
-    nationality?: PlayerNationality
+    nationality?: PlayerNationality,
+    leagueId?: string
 ): Player => {
     const positions: Player['position'][] = ['POR', 'DEF', 'CEN', 'DEL'];
     const position = positions[Math.floor(Math.random() * positions.length)];
@@ -58,7 +60,11 @@ export const generateYouthPlayer = (
     const bonus = Math.max(0, Math.min(15, youthCoachBonus));
     const rating = Math.min(88, Math.max(45, baseRating + bonus + Math.floor(Math.random() * 13) - 5));
     const potential = Math.min(94, Math.max(rating + 6, rating + 8 + Math.floor(Math.random() * 10)));
-    const value = Math.round((rating * rating * rating) / 8000) / 10;
+    const rawMillions = Math.max(0.2, Math.round((rating * rating * rating) / 8000) / 10);
+    const regionFactor = leagueId ? Math.max(0.30, getRegionalFinancialScale(leagueId)) : 1.0;
+    const value = Math.max(150_000, Math.round((rawMillions * 1_000_000 * regionFactor) / 50_000) * 50_000);
+    const wageScale = leagueId ? getRegionalWageScale(leagueId, tier) : 1.0;
+    const wage = Math.max(1_000, Math.round(((value * 0.0028 * wageScale) + 500) / 500) * 500);
     const resolvedNat: PlayerNationality = nationality || 'ARG';
 
     return {
@@ -67,8 +73,8 @@ export const generateYouthPlayer = (
         position,
         rating,
         potential,
-        value: Math.max(0.1, value),
-        wage: Math.round(value * 1000) + 500,
+        value,
+        wage,
         morale: 'Contento',
         contractYears: 3,
         age: 16 + Math.floor(Math.random() * 3),

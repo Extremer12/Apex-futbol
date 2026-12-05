@@ -1,6 +1,7 @@
 import { Team, Player, SquadPower, CountryCode, PlayerNationality } from '../types';
 import { generateYouthPlayer, generatePlayerId } from './simulation';
-import { isTransferWindowOpen } from '../utils';
+import { isTransferWindowOpen, normalizeMonetaryValue } from '../utils';
+import { getRegionalFinancialScale, getRegionalWageScale } from './economy';
 import {
     ensureSquadNationalities,
     generateNameByNationality,
@@ -94,7 +95,7 @@ export function processPlayerAgingAndProgression(player: Player): {
 } {
     const age = (player.age || 24) + 1;
     let rating = player.rating;
-    let value = player.value;
+    let value = normalizeMonetaryValue(player.value, 300_000);
     const potential = player.potential || Math.min(99, rating + (age <= 21 ? 8 : age <= 25 ? 4 : 1));
 
     let retired = false;
@@ -103,14 +104,14 @@ export function processPlayerAgingAndProgression(player: Player): {
         // High Youth Growth: +1 to +4 OVR per year (bounded by potential)
         const growth = Math.floor(Math.random() * 4) + 1;
         rating = Math.min(potential, rating + growth);
-        value = Math.round((value * 1.35 + 0.5) * 10) / 10;
+        value = Math.max(150_000, Math.round((value * 1.35 + 250_000) / 50_000) * 50_000);
     } else if (age <= 25) {
         // Developing Prime: +1 to +2 OVR per year towards potential
         if (rating < potential) {
             const growth = Math.floor(Math.random() * 2) + 1;
             rating = Math.min(potential, rating + growth);
         }
-        value = Math.round((value * 1.15 + 0.2) * 10) / 10;
+        value = Math.max(150_000, Math.round((value * 1.15 + 150_000) / 50_000) * 50_000);
     } else if (age <= 29) {
         // Absolute Peak / Prime: stability, +/- 1 fluctuation
         const delta = Math.floor(Math.random() * 3) - 1; // -1, 0, or +1
@@ -119,12 +120,12 @@ export function processPlayerAgingAndProgression(player: Player): {
         // Early Veteran: slight plateau/minor decline (-0 to -1 OVR)
         const decline = Math.random() < 0.65 ? 1 : 0;
         rating = Math.max(45, rating - decline);
-        value = Math.max(0.2, Math.round(value * 0.8 * 10) / 10);
+        value = Math.max(150_000, Math.round((value * 0.80) / 50_000) * 50_000);
     } else if (age <= 35) {
         // Veteran Decline: -1 to -3 OVR per year, lower market value
         const decline = Math.floor(Math.random() * 3) + 1;
         rating = Math.max(40, rating - decline);
-        value = Math.max(0.1, Math.round(value * 0.6 * 10) / 10);
+        value = Math.max(100_000, Math.round((value * 0.60) / 50_000) * 50_000);
 
         // Retirement chance starts (10% at 33, 20% at 34, 30% at 35)
         const retireProb = age === 33 ? 0.10 : age === 34 ? 0.20 : 0.30;
@@ -135,7 +136,7 @@ export function processPlayerAgingAndProgression(player: Player): {
         // Elder Decline (36+): -2 to -5 OVR per year, high retirement rate
         const decline = Math.floor(Math.random() * 4) + 2;
         rating = Math.max(38, rating - decline);
-        value = Math.max(0.1, Math.round(value * 0.4 * 10) / 10);
+        value = Math.max(100_000, Math.round((value * 0.40) / 50_000) * 50_000);
 
         // Escalating retirement chance
         const retireProb = age === 36 ? 0.45 : age === 37 ? 0.65 : age === 38 ? 0.85 : 0.98;
@@ -170,7 +171,8 @@ export function processPlayerAgingAndProgression(player: Player): {
 export function generateRegenPlayer(
     retiredPlayer: Player,
     teamTier: Team['tier'] = 'Mid',
-    fallbackNationality: PlayerNationality = 'ARG'
+    fallbackNationality: PlayerNationality = 'ARG',
+    leagueId?: string
 ): Player {
     const positions: Player['position'][] = ['POR', 'DEF', 'CEN', 'DEL'];
     const position = positions.includes(retiredPlayer.position)
@@ -188,7 +190,11 @@ export function generateRegenPlayer(
     const potential = Math.max(rating + 8, Math.min(94, Math.round(retiredLegacy * 0.95 + (Math.random() * 6 - 3))));
 
     const age = 17 + Math.floor(Math.random() * 3); // 17, 18, or 19
-    const value = Math.max(0.3, Math.round((rating * rating * rating) / 7500) / 10);
+    const rawMillions = Math.max(0.3, Math.round((rating * rating * rating) / 7500) / 10);
+    const regionFactor = leagueId ? Math.max(0.30, getRegionalFinancialScale(leagueId)) : 1.0;
+    const value = Math.max(150_000, Math.round((rawMillions * 1_000_000 * regionFactor) / 50_000) * 50_000);
+    const wageScale = leagueId ? getRegionalWageScale(leagueId, teamTier) : 1.0;
+    const wage = Math.max(1_000, Math.round(((value * 0.0028 * wageScale) + 400) / 500) * 500);
 
     return {
         id: generatePlayerId(),
@@ -197,7 +203,7 @@ export function generateRegenPlayer(
         rating,
         potential,
         value,
-        wage: Math.round(value * 800) + 400,
+        wage,
         morale: 'Contento',
         contractYears: 3 + Math.floor(Math.random() * 2), // 3-4 years
         age,
@@ -248,11 +254,16 @@ export function simulateAITransferWindow(
         : (15 + Math.floor(Math.random() * 11));
 
     for (let i = 0; i < targetTransfers; i++) {
-        // Pick an AI buyer that has budget (at least €3M)
-        const potentialBuyers = aiTeams.filter(t => (t.budget || 0) >= 3_000_000 && t.squad.length < 26);
+        // Pick an AI buyer that has sufficient budget (scaled regionally)
+        const potentialBuyers = aiTeams.filter(t => {
+            const minReq = Math.max(600_000, Math.round(3_000_000 * getRegionalFinancialScale(t.leagueId)));
+            const budget = normalizeMonetaryValue(t.budget, 0);
+            return budget >= minReq && t.squad.length < 26;
+        });
         if (potentialBuyers.length === 0) break;
 
         const buyer = potentialBuyers[Math.floor(Math.random() * potentialBuyers.length)];
+        const buyerBudget = normalizeMonetaryValue(buyer.budget, 0);
 
         // Find positions buyer might need (less than ideal count in squad)
         const posCounts = {
@@ -272,7 +283,7 @@ export function simulateAITransferWindow(
         const sellers = aiTeams.filter(t =>
             t.id !== buyer.id &&
             t.squad.length >= 21 &&
-            t.squad.some(p => p.position === targetPos && p.rating >= 68 && p.value <= buyer.budget * 0.85)
+            t.squad.some(p => p.position === targetPos && p.rating >= 68 && normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85)
         );
 
         if (sellers.length === 0) continue;
@@ -283,7 +294,7 @@ export function simulateAITransferWindow(
         const candidates = seller.squad.filter(p =>
             p.position === targetPos &&
             p.rating >= 68 &&
-            p.value <= buyer.budget * 0.85 &&
+            normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85 &&
             (p.age || 25) <= 30 // AI prefers signing players under 30
         );
 
@@ -293,19 +304,25 @@ export function simulateAITransferWindow(
         candidates.sort((a, b) => b.rating - a.rating);
         const playerToBuy = candidates[0];
 
-        // Transfer fee calculation: player value + premium
-        const fee = Math.round(playerToBuy.value * (1.1 + Math.random() * 0.3));
+        // Transfer fee calculation in normalized EUR integers: player value + premium
+        const normalizedVal = normalizeMonetaryValue(playerToBuy.value, 250_000);
+        const fee = Math.round((normalizedVal * (1.1 + Math.random() * 0.3)) / 50_000) * 50_000;
 
-        if (buyer.budget < fee) continue;
+        if (buyerBudget < fee) continue;
 
         // Execute transfer
-        buyer.budget = Math.max(500_000, buyer.budget - fee);
-        seller.budget = seller.budget + fee;
+        const buyerMinFloor = Math.max(250_000, Math.round(500_000 * getRegionalFinancialScale(buyer.leagueId)));
+        buyer.budget = Math.max(buyerMinFloor, buyerBudget - fee);
+        buyer.transferBudget = Math.max(0, normalizeMonetaryValue(buyer.transferBudget, buyerBudget) - fee);
+        const sellerBudget = normalizeMonetaryValue(seller.budget, 0);
+        seller.budget = sellerBudget + fee;
+        seller.transferBudget = normalizeMonetaryValue(seller.transferBudget, 0) + Math.round(fee * 0.75);
 
         // Move player
         seller.squad = seller.squad.filter(p => p.id !== playerToBuy.id);
         const playerInNewClub: Player = {
             ...playerToBuy,
+            value: normalizedVal,
             contractYears: 3 + Math.floor(Math.random() * 2),
             morale: 'Contento',
             isTransferListed: false
@@ -388,7 +405,7 @@ export function processFullSeasonSquadProgression(
                     });
                 }
                 // 1:1 Closed-loop Rebirth: every retiring player births 1 youth regen of matching nationality
-                const regen = generateRegenPlayer({ ...player, nationality: nat }, team.tier, homeCountry);
+                const regen = generateRegenPlayer({ ...player, nationality: nat }, team.tier, homeCountry, team.leagueId);
                 regensPool.push({ regen, sourceTeamId: team.id });
                 regensCount++;
             } else {
@@ -411,7 +428,7 @@ export function processFullSeasonSquadProgression(
         const { updatedPlayer, retired } = processPlayerAgingAndProgression(rPlayer);
         if (retired) {
             const nat = resolvePlayerNationality(rPlayer, userTeamRef?.leagueId);
-            const regen = generateRegenPlayer({ ...rPlayer, nationality: nat }, userTeamRef?.tier || 'Mid', userHomeCountry);
+            const regen = generateRegenPlayer({ ...rPlayer, nationality: nat }, userTeamRef?.tier || 'Mid', userHomeCountry, userTeamRef?.leagueId);
             regensPool.push({ regen, sourceTeamId: userTeamId });
             regensCount++;
         } else {
@@ -473,7 +490,7 @@ export function processFullSeasonSquadProgression(
             const youthCoach = team.clubStaff?.youthCoach;
             const youthBonus = youthCoach ? Math.max(0, Math.min(12, Math.round(((youthCoach.power - 50) / 50) * 10))) : 0;
             while (team.squad.length < 18) {
-                team.squad.push(generateYouthPlayer(team.tier, youthBonus, homeCountry));
+                team.squad.push(generateYouthPlayer(team.tier, youthBonus, homeCountry, team.leagueId));
             }
             if (team.squad.length > MAX_FIRST_TEAM_SIZE) {
                 team.squad.sort((a, b) => b.rating - a.rating);

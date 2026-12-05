@@ -541,8 +541,11 @@ export interface Stadium {
   maintenanceCost: number;      // Coste semanal de mantenimiento
   expansionCost?: number;       // Coste de expansión (si disponible)
   expansionCapacity?: number;   // Nueva capacidad tras expansión
-  constructionWeeksRemaining?: number; // Semanas para terminar obra
+  constructionWeeksRemaining?: number; // Semanas para terminar obra de gradas
+  pendingExpansionCapacity?: number;   // Capacidad objetivo al finalizar la obra
   facilityLevel: number;        // 1-5 (afecta a ingresos VIP y servicios)
+  facilityConstructionWeeks?: number;  // Semanas restantes para modernización VIP
+  pendingFacilityLevel?: number;       // Nivel VIP objetivo al finalizar obra
 }
 
 export type SponsorSector = 'apparel' | 'airline' | 'tech' | 'betting' | 'automotive' | 'beverage' | 'banking';
@@ -577,10 +580,12 @@ export interface Sponsor {
   clauses?: string[];           // e.g. ["Bono Champions League", "Penalización por Descenso"]
   brandColor?: string;
   description?: string;
+  performanceCommitment?: boolean; // Contrato sujeto a objetivos deportivos con penalización por incumplimiento
 }
 
 export interface BankLoan {
   id: string;
+  lineId?: 'loan_micro' | 'loan_expansion' | 'loan_structural';
   name: string;
   principal: number;
   remainingAmount: number;
@@ -593,6 +598,38 @@ export interface ClubDirectives {
   youthInvestment: 'low' | 'medium' | 'high';
   globalMarketing: boolean;
   winBonuses: 'none' | 'normal' | 'high';
+}
+
+export type FfpStage = 'compliant' | 'warning' | 'embargo' | 'ultimatum';
+
+export interface FinancialFairPlayState {
+  status: FfpStage;
+  consecutiveViolationWeeks: number;
+  wageToRevenueRatio: number; // e.g. 0.65 = 65% of recurring revenue
+  reason?: string;
+  embargoActive: boolean;
+  ultimatumWeeksLeft?: number;
+}
+
+export type FinancialLedgerCategory =
+  | 'matchday'
+  | 'transfer_in'
+  | 'transfer_out'
+  | 'contract'
+  | 'sponsor'
+  | 'loan'
+  | 'stadium'
+  | 'prize'
+  | 'weekly_close';
+
+export interface FinancialLedgerEntry {
+  id: string;
+  week: number;
+  date: string;
+  category: FinancialLedgerCategory;
+  label: string;
+  amount: number;
+  balanceAfter: number;
 }
 
 export interface FinancialBreakdown {
@@ -655,6 +692,7 @@ export interface GameState {
   finances: {
     balance: number;
     transferBudget: number;
+    wageBudget?: number;
     weeklyIncome: number;
     weeklyWages: number;
     balanceHistory: number[];
@@ -663,6 +701,13 @@ export interface GameState {
     membershipPolicy?: MembershipPolicy;
     activeLoans?: BankLoan[];
     clubDirectives?: ClubDirectives;
+    activeEventEffects?: {
+      weeklyWagesPct?: number;
+      sponsorRevenuePct?: number;
+      matchdayRevenuePct?: number;
+    };
+    ffp?: FinancialFairPlayState;
+    ledger?: FinancialLedgerEntry[];
   };
   stadium: Stadium;
   membership?: ClubMembership;
@@ -700,10 +745,12 @@ export interface GameState {
   availableStaff?: StaffMember[]; // Market of available staff specialists
   availableScouts?: Scout[]; // Market of available scouts scaled by region
   lastStaffMarketRefreshWeek?: number;
+  lastSponsorMarketRefreshWeek?: number;
   coachReport?: CoachReport;
   // New Fields for Academy & Regens
   playerProfile?: PlayerProfile;
   youthAcademy: Player[];
+  freeAgents?: Player[]; // Pool global de agentes libres (contratos vencidos / Ley Bosman)
   season: number;
   // Scouting System
   scouts: Scout[];
@@ -825,4 +872,6 @@ export interface PendingSimulationResults {
   updatedScoutedPlayerIds?: Record<number, number>;
   coachReport?: CoachReport;
   cinematicEvents?: CinematicEvent[];
+  cupPrizeMoney?: number;
+  cupPrizeNotes?: string[];
 }

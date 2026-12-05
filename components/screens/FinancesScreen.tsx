@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { GameState, Sponsor, BankLoan, TicketPolicy, MembershipPolicy, ClubDirectives } from '../../types';
+import { GameState, Sponsor, BankLoan, TicketPolicy, MembershipPolicy, ClubDirectives, Player } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { formatCurrency, formatCurrencyShort } from '../../utils';
 import {
@@ -7,8 +7,13 @@ import {
     getNetWeeklyIncome,
     getAvailableLoans,
     evaluateFinancialHealth,
-    getStadiumExpansionCost
+    evaluateClubFfpSnapshot,
+    getStadiumExpansionCost,
+    computeInitialWageBudget,
+    getCreditLimit
 } from '../../services/economy';
+import { ContractRenewalModal } from '../ui/ContractRenewalModal';
+import { SPONSOR_REFRESH_COOLDOWN_WEEKS } from '../../state/reducers/economyReducer';
 import { generateClubMembership, MEMBERSHIP_POLICY_META } from '../../services/membership';
 import { AlertTriangle } from 'lucide-react';
 import { useToast } from '../common/ToastProvider';
@@ -38,6 +43,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
     const [negotiatingSponsor, setNegotiatingSponsor] = useState<Sponsor | null>(null);
     const [terminatingSponsor, setTerminatingSponsor] = useState<Sponsor | null>(null);
     const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
+    const [renewingPlayer, setRenewingPlayer] = useState<Player | null>(null);
 
     const playerTable = leagueTables[team.leagueId] || [];
     const playerPosition = playerTable.find(row => row.teamId === team.id)?.position || 10;
@@ -55,6 +61,9 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         [gameState.membership, team, stadium]
     );
     const membershipPolicy: MembershipPolicy = finances.membershipPolicy || 'standard';
+    const committedWages = useMemo(() => team.squad.reduce((sum, p) => sum + (p.wage || 0), 0), [team.squad]);
+    const fallbackWageBudget = useMemo(() => computeInitialWageBudget(team, team.leagueId), [team]);
+    const wageBudget = finances.wageBudget ?? fallbackWageBudget;
 
     const breakdown = useMemo(() => {
         return calculateFinancialBreakdown(
@@ -71,9 +80,14 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
             scouts,
             gameState.playerProfile?.style,
             activeMembership,
-            membershipPolicy
+            membershipPolicy,
+            {
+                didWinMatch: Boolean(finances.breakdown?.winBonusExpenses && finances.breakdown.winBonusExpenses > 0),
+                isCupMatch: Boolean(currentMatch?.isCupMatch),
+                activeEventEffects: finances.activeEventEffects
+            }
         );
-    }, [team, stadium, sponsors, playerPosition, wasHomeMatch, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy]);
+    }, [team, stadium, sponsors, playerPosition, wasHomeMatch, currentMatch?.isCupMatch, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.breakdown?.winBonusExpenses, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy]);
 
     const breakdownWithoutMatchday = useMemo(() => {
         return calculateFinancialBreakdown(
@@ -90,9 +104,12 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
             scouts,
             gameState.playerProfile?.style,
             activeMembership,
-            membershipPolicy
+            membershipPolicy,
+            {
+                activeEventEffects: finances.activeEventEffects
+            }
         );
-    }, [team, stadium, sponsors, playerPosition, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy]);
+    }, [team, stadium, sponsors, playerPosition, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy]);
 
     const netIncome = useMemo(() => getNetWeeklyIncome(breakdown), [breakdown]);
     const netIncomeWithoutMatchday = useMemo(() => getNetWeeklyIncome(breakdownWithoutMatchday), [breakdownWithoutMatchday]);
@@ -106,8 +123,23 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         );
     }, [finances, netIncome, gameState.currentWeek, team.leagueId]);
 
-    const availableLoanOffers = useMemo(() => getAvailableLoans(team, team.leagueId), [team]);
+    const ffpState = useMemo(() => {
+        if (finances.ffp) return finances.ffp;
+        return evaluateClubFfpSnapshot(gameState, false).ffp;
+    }, [finances.ffp, gameState]);
+
+    const expiringPlayers = useMemo(() => {
+        return [...(team.squad || []), ...(gameState.youthAcademy || [])]
+            .filter(p => (p.contractYears || 0) <= 1)
+            .sort((a, b) => (a.contractYears || 0) - (b.contractYears || 0) || b.rating - a.rating);
+    }, [team.squad, gameState.youthAcademy]);
+
+    const availableLoanOffers = useMemo(() => getAvailableLoans(team, team.leagueId, health.grade), [team, health.grade]);
+    const creditLimit = useMemo(() => getCreditLimit(team, team.leagueId, health.grade), [team, health.grade]);
     const totalDebt = useMemo(() => (finances.activeLoans || []).reduce((sum, l) => sum + (l.remainingAmount || 0), 0), [finances.activeLoans]);
+    const sponsorCooldownRemaining = gameState.lastSponsorMarketRefreshWeek !== undefined
+        ? Math.max(0, SPONSOR_REFRESH_COOLDOWN_WEEKS - Math.max(0, (gameState.currentWeek || 0) - gameState.lastSponsorMarketRefreshWeek))
+        : 0;
 
     const handleSetTicketPolicy = useCallback((policy: TicketPolicy) => {
         dispatch({ type: 'SET_TICKET_POLICY', payload: { policy } });
@@ -124,13 +156,12 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         showToast(`Cuota social: ${MEMBERSHIP_POLICY_META[policy].label}`, 'info');
     }, [dispatch, showToast]);
 
-    const handleReallocateBudget = useCallback((amount: number, direction: 'to_transfers' | 'to_balance') => {
-        dispatch({ type: 'REALLOCATE_BUDGET', payload: { amount, direction } });
-        if (direction === 'to_transfers') {
-            showToast(`Inyectados ${formatCurrencyShort(amount)} a fichajes.`, 'success');
-        } else {
-            showToast(`Reintegrados ${formatCurrencyShort(amount)} a tesorería.`, 'info');
-        }
+    const handleSetBudgetAllocation = useCallback((nextTransferBudget: number, nextWageBudget: number) => {
+        dispatch({
+            type: 'SET_BUDGET_ALLOCATION',
+            payload: { transferBudget: nextTransferBudget, wageBudget: nextWageBudget }
+        });
+        showToast(`Reparto actualizado: Fichajes ${formatCurrencyShort(nextTransferBudget)}`, 'success');
     }, [dispatch, showToast]);
 
     const handleUpdateDirectives = useCallback((updates: Partial<ClubDirectives>) => {
@@ -139,14 +170,26 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
     }, [dispatch, showToast]);
 
     const handleRefreshMarket = useCallback(() => {
+        if (sponsorCooldownRemaining > 0) {
+            showToast(`Mercado en enfriamiento. Disponible en ${sponsorCooldownRemaining} sem.`, 'info');
+            return;
+        }
         dispatch({ type: 'REFRESH_SPONSOR_MARKET' });
         showToast('Mercado de patrocinios renovado.', 'info');
-    }, [dispatch, showToast]);
+    }, [dispatch, showToast, sponsorCooldownRemaining]);
 
-    const handleAcceptSponsor = useCallback((sponsorId: string, negotiatedIncome: number, customSigningBonus: number, fanImpact: number) => {
+    const handleAcceptSponsor = useCallback((
+        sponsorId: string,
+        negotiatedIncome: number,
+        customSigningBonus: number,
+        fanImpact: number,
+        bonus?: Sponsor['bonus'],
+        clauses?: string[],
+        performanceCommitment?: boolean
+    ) => {
         dispatch({
             type: 'ACCEPT_SPONSOR',
-            payload: { sponsorId, negotiatedIncome, customSigningBonus, fanImpact }
+            payload: { sponsorId, negotiatedIncome, customSigningBonus, fanImpact, bonus, clauses, performanceCommitment }
         });
         showToast('Contrato de patrocinio firmado.', 'success');
     }, [dispatch, showToast]);
@@ -192,11 +235,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
 
         setConfirmModal({
             title: 'Ampliación de Gradas',
-            message: `¿Ampliar ${stadium.name} a ${capacity.toLocaleString()} espectadores por ${formatCurrency(cost)}?`,
+            message: `¿Iniciar ampliación de ${stadium.name} a ${capacity.toLocaleString()} espectadores por ${formatCurrency(cost)}? Las obras tomarán 10 semanas.`,
             confirmText: 'Iniciar Obras',
             onConfirm: () => {
                 dispatch({ type: 'EXPAND_STADIUM' });
-                showToast(`Capacidad ampliada a ${capacity.toLocaleString()} asientos.`, 'success');
+                showToast(`Obras de ampliación iniciadas (10 semanas).`, 'success');
             }
         });
     }, [dispatch, stadium, team.tier, team.leagueId, showToast]);
@@ -205,11 +248,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         const nextLevel = stadium.facilityLevel + 1;
         setConfirmModal({
             title: 'Modernizar Palcos VIP',
-            message: `¿Mejorar las zonas VIP al Nivel ${nextLevel} por ${formatCurrency(cost)}? (+12.5% ingresos de taquilla)`,
+            message: `¿Iniciar remodelación VIP al Nivel ${nextLevel} por ${formatCurrency(cost)}? Tomará 6 semanas (+12.5% recaudación).`,
             confirmText: 'Aprobar Inversión',
             onConfirm: () => {
                 dispatch({ type: 'UPGRADE_FACILITY', payload: { cost } });
-                showToast(`Palcos VIP modernizados al Nivel ${nextLevel}.`, 'success');
+                showToast(`Remodelación VIP al Nivel ${nextLevel} iniciada (6 semanas).`, 'success');
             }
         });
     }, [dispatch, stadium.facilityLevel, showToast]);
@@ -224,7 +267,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Finanzas</h1>
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 truncate">
-                        {team.name} · Solvencia {health.grade} · {health.fairPlayCompliant ? 'Fair Play OK' : 'En riesgo'}
+                        {team.name} · Solvencia {health.grade} · {ffpState.status === 'compliant' ? 'Fair Play OK' : ffpState.status === 'warning' ? 'Advertencia FFP' : ffpState.status === 'embargo' ? 'Embargo FFP' : 'Ultimátum FFP'}
                     </span>
                 </div>
                 <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
@@ -265,18 +308,41 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                 </div>
             </nav>
 
-            {/* Negative Balance Alert */}
-            {finances.balance < 0 && (
-                <div className="apex-card p-3.5 rounded-2xl border-rose-500/40 bg-rose-950/20 flex items-start gap-3">
-                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    <div className="text-xs">
-                        <span className="font-black text-rose-400 uppercase tracking-wider block">
-                            Déficit Crítico ({formatCurrency(finances.balance)})
-                        </span>
-                        <span className="text-slate-300">
-                            Reasigna presupuesto de fichajes en Estrategia o solicita liquidez en Banca.
-                        </span>
+            {/* Active FFP & Negative Balance Alert */}
+            {(ffpState.status !== 'compliant' || finances.balance < 0) && (
+                <div className={`apex-card p-3.5 rounded-2xl flex items-start justify-between gap-3 ${
+                    ffpState.status === 'warning' && finances.balance >= 0
+                        ? 'border-amber-500/40 bg-amber-950/20'
+                        : 'border-rose-500/45 bg-rose-950/25'
+                }`}>
+                    <div className="flex items-start gap-3 min-w-0">
+                        <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${
+                            ffpState.status === 'warning' && finances.balance >= 0 ? 'text-amber-400' : 'text-rose-400'
+                        }`} />
+                        <div className="text-xs min-w-0">
+                            <span className={`font-black uppercase tracking-wider block ${
+                                ffpState.status === 'warning' && finances.balance >= 0 ? 'text-amber-300' : 'text-rose-400'
+                            }`}>
+                                {ffpState.status === 'ultimatum'
+                                    ? `Ultimátum de Solvencia (${ffpState.ultimatumWeeksLeft ?? 3} sem restantes)`
+                                    : ffpState.status === 'embargo'
+                                        ? 'Embargo de Fichajes FFP Activo'
+                                        : ffpState.status === 'warning'
+                                            ? `Advertencia de Fair Play Financiero (Sem. ${ffpState.consecutiveViolationWeeks})`
+                                            : `Déficit Crítico (${formatCurrency(finances.balance)})`}
+                            </span>
+                            <span className="text-slate-300">
+                                {ffpState.reason || 'Reasigna presupuesto en Estrategia, vende jugadores o busca liquidez en Banca.'}
+                            </span>
+                        </div>
                     </div>
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('banking')}
+                        className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-black uppercase tracking-wider text-white shrink-0 cursor-pointer"
+                    >
+                        Sanear
+                    </button>
                 </div>
             )}
 
@@ -285,16 +351,23 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                 <FinancesOverviewTab
                     balance={finances.balance}
                     transferBudget={finances.transferBudget}
+                    wageBudget={wageBudget}
+                    committedWages={committedWages}
                     netIncome={netIncome}
                     netIncomeWithoutMatchday={netIncomeWithoutMatchday}
                     totalDebt={totalDebt}
                     activeLoansCount={activeLoansCount}
                     breakdown={breakdown}
                     health={health}
+                    ffp={ffpState}
+                    ledger={finances.ledger || []}
+                    expiringPlayers={expiringPlayers}
                     balanceHistory={finances.balanceHistory || []}
                     membership={activeMembership}
                     membershipPolicy={membershipPolicy}
                     fanApprovalRating={gameState.fanApproval?.rating ?? 60}
+                    onSetBudgetAllocation={handleSetBudgetAllocation}
+                    onRenewPlayerContract={(player) => setRenewingPlayer(player)}
                     onNavigateToStrategy={() => setActiveTab('strategy')}
                     onNavigateToBanking={() => setActiveTab('banking')}
                 />
@@ -304,6 +377,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                 <FinancesSponsorsTab
                     sponsors={sponsors}
                     availableSponsors={availableSponsors}
+                    refreshCooldownWeeks={sponsorCooldownRemaining}
                     onStartNegotiation={setNegotiatingSponsor}
                     onRequestTermination={setTerminatingSponsor}
                     onRefreshMarket={handleRefreshMarket}
@@ -319,10 +393,12 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     directives={finances.clubDirectives}
                     balance={finances.balance}
                     transferBudget={finances.transferBudget}
+                    wageBudget={wageBudget}
+                    committedWages={committedWages}
                     leagueId={team.leagueId}
                     onSetTicketPolicy={handleSetTicketPolicy}
                     onSetMembershipPolicy={handleSetMembershipPolicy}
-                    onReallocateBudget={handleReallocateBudget}
+                    onSetBudgetAllocation={handleSetBudgetAllocation}
                     onUpdateDirectives={handleUpdateDirectives}
                 />
             )}
@@ -332,6 +408,8 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     activeLoans={finances.activeLoans || []}
                     availableLoans={availableLoanOffers}
                     balance={finances.balance}
+                    creditLimit={creditLimit}
+                    healthGrade={health.grade}
                     onRequestTakeLoan={handleTakeLoan}
                     onRequestRepayLoan={handleRepayLoan}
                 />
@@ -366,6 +444,21 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                 modalState={confirmModal}
                 onClose={() => setConfirmModal(null)}
             />
+
+            {renewingPlayer && (
+                <ContractRenewalModal
+                    open={Boolean(renewingPlayer)}
+                    player={renewingPlayer}
+                    team={team}
+                    balance={finances.balance}
+                    wageBudget={wageBudget}
+                    isInFirstTeam={team.squad.some(p => p.id === renewingPlayer.id)}
+                    gameMode={gameState.gameMode}
+                    dispatch={dispatch}
+                    onRenewed={(msg) => showToast(msg, 'success')}
+                    onClose={() => setRenewingPlayer(null)}
+                />
+            )}
         </div>
     );
 });

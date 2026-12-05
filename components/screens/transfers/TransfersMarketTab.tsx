@@ -10,7 +10,7 @@ import { Search, X, SlidersHorizontal, Eye, Lock, ChevronRight, SearchX } from '
 import { useToast } from '../../common/ToastProvider';
 import { BottomSheet, OvrBadge, StatCell, EmptyState, positionLabel } from './TransferUI';
 
-export type CategoryFilter = 'ALL' | 'WONDERKIDS' | 'PRIME' | 'VETERANS' | 'EXPIRING' | 'AFFORDABLE';
+export type CategoryFilter = 'ALL' | 'FREE_AGENTS' | 'WONDERKIDS' | 'PRIME' | 'VETERANS' | 'EXPIRING' | 'AFFORDABLE';
 export type SortOption = 'rating' | 'potential' | 'value' | 'age' | 'wage';
 
 interface TransfersMarketTabProps {
@@ -40,6 +40,7 @@ const PAGE_SIZE = 20;
 
 const CATEGORIES: { id: CategoryFilter; label: string }[] = [
     { id: 'ALL', label: 'Todos' },
+    { id: 'FREE_AGENTS', label: 'Agentes Libres (€0)' },
     { id: 'AFFORDABLE', label: 'En presupuesto' },
     { id: 'WONDERKIDS', label: 'Promesas Sub-22' },
     { id: 'PRIME', label: 'Plenitud 23-29' },
@@ -107,7 +108,9 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
             if (filterPos !== 'ALL' && player.position !== filterPos) return false;
             if (filterCategory !== 'ALL') {
                 const age = getPlayerAge(player);
-                if (filterCategory === 'WONDERKIDS') {
+                if (filterCategory === 'FREE_AGENTS') {
+                    if (playerTeamMap.has(player.id) && (player.contractYears || 0) > 0) return false;
+                } else if (filterCategory === 'WONDERKIDS') {
                     if (getPlayerPotentialTier(player) !== 'Wonderkid' && (age > 22 || getPlayerPotential(player) < 85)) return false;
                 } else if (filterCategory === 'PRIME') {
                     if (age < 23 || age > 29) return false;
@@ -239,12 +242,16 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
                                             <span className="font-bold text-slate-300">{positionLabel[player.position]}</span>
                                             <span>·</span>
                                             <span>{getPlayerAge(player)} años</span>
-                                            {team && (<><span>·</span><span className="w-3.5 h-3.5 inline-flex shrink-0"><TeamLogo team={team} /></span><span className="truncate">{team.shortName || team.name}</span></>)}
+                                            {team ? (
+                                                <><span>·</span><span className="w-3.5 h-3.5 inline-flex shrink-0"><TeamLogo team={team} /></span><span className="truncate">{team.shortName || team.name}</span></>
+                                            ) : (
+                                                <><span>·</span><span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-black uppercase text-[9px] shrink-0">Libre</span></>
+                                            )}
                                         </div>
                                     </div>
                                     <div className="text-right shrink-0">
-                                        <p className="text-sm font-black text-emerald-400">{formatTransferFee(player.value)}</p>
-                                        <p className="text-[10px] text-slate-500">{player.contractYears}a contrato</p>
+                                        <p className="text-sm font-black text-emerald-400">{team ? formatTransferFee(player.value) : '€0'}</p>
+                                        <p className="text-[10px] text-slate-500">{team ? `${player.contractYears}a contrato` : 'Agente libre'}</p>
                                     </div>
                                     <OvrBadge value={ovrText(player)} muted={scoutLevel(player) < 100} />
                                 </button>
@@ -311,10 +318,11 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
             {/* PLAYER ACTION SHEET */}
             <BottomSheet open={!!selected} onClose={() => setSelected(null)}
                 footer={selected && (() => {
-                    if (!marketOpen) {
+                    const isFreeAgent = !selectedTeam;
+                    if (!marketOpen && !isFreeAgent) {
                         return (
                             <div className="w-full h-12 rounded-xl bg-white/5 text-slate-400 text-sm font-bold flex items-center justify-center gap-2">
-                                <Lock className="w-4 h-4" /> Mercado cerrado
+                                <Lock className="w-4 h-4" /> Mercado cerrado (solo agentes libres)
                             </div>
                         );
                     }

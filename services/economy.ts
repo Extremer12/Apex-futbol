@@ -1,4 +1,4 @@
-import { Stadium, Sponsor, Team, FinancialBreakdown, LeagueId, SponsorSector, SponsorPrestige, TicketPolicy, BankLoan, ClubDirectives, Scout, ClubMembership, MembershipPolicy } from '../types';
+import { Stadium, Sponsor, Team, FinancialBreakdown, LeagueId, SponsorSector, SponsorPrestige, TicketPolicy, BankLoan, ClubDirectives, Scout, ClubMembership, MembershipPolicy, FinancialFairPlayState, FinancialLedgerEntry, FfpStage, GameMode } from '../types';
 import { getTeamStadium } from '../data/stadiums';
 import { getPresidentialStyleModifiers } from './presidentialProgression';
 import { calculateMembershipRevenue } from './membership';
@@ -418,6 +418,19 @@ export const BRAND_CATALOG: BrandDefinition[] = [
     }
 ];
 
+export const computeStadiumMaintenance = (
+    capacity: number,
+    leagueId?: string,
+    facilityLevel: number = 1
+): number => {
+    const isSouthAm = isSouthAmericanClubLeague(leagueId);
+    const isNorthAm = isNorthAmericanClubLeague(leagueId);
+    const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string);
+    const maintenancePerSeat = isSouthAm ? 1.5 : isNorthAm ? 1.75 : isEuroMid ? 1.9 : 2.6;
+    const facilityUpkeepFactor = 1 + (Math.max(1, facilityLevel) - 1) * 0.08;
+    return Math.max(10_000, Math.floor(capacity * maintenancePerSeat * facilityUpkeepFactor));
+};
+
 export const generateStadium = (team: Team): Stadium => {
     const info = getTeamStadium(team);
     const capacity = info.capacity;
@@ -428,11 +441,11 @@ export const generateStadium = (team: Team): Stadium => {
 
     let ticketPrice = 25;
     if (isSouthAm) {
-        ticketPrice = team.tier === 'Top' ? 18 : team.tier === 'Mid' ? 12 : 8;
+        ticketPrice = team.tier === 'Top' ? 15 : team.tier === 'Mid' ? 10 : 7;
     } else if (isNorthAm) {
-        ticketPrice = team.tier === 'Top' ? 26 : team.tier === 'Mid' ? 18 : 12;
+        ticketPrice = team.tier === 'Top' ? 24 : team.tier === 'Mid' ? 17 : 12;
     } else if (isEuroMid) {
-        ticketPrice = team.tier === 'Top' ? 32 : team.tier === 'Mid' ? 22 : 15;
+        ticketPrice = team.tier === 'Top' ? 30 : team.tier === 'Mid' ? 21 : 14;
     } else {
         switch (team.tier) {
             case 'Top': ticketPrice = 50; break;
@@ -441,9 +454,8 @@ export const generateStadium = (team: Team): Stadium => {
         }
     }
 
-    const maintenancePerSeat = isSouthAm ? 1.2 : isNorthAm ? 1.6 : isEuroMid ? 1.8 : 2.5;
     const expansionPerSeat = isSouthAm ? 400 : isNorthAm ? 600 : isEuroMid ? 700 : 1000;
-    const maintenanceCost = Math.max(10000, Math.floor(capacity * maintenancePerSeat));
+    const maintenanceCost = computeStadiumMaintenance(capacity, team.leagueId, 1);
 
     return {
         name: info.name,
@@ -504,7 +516,15 @@ export const evaluateSponsorshipClauses = (
             if (achieved) {
                 totalBonuses += sponsor.bonus.amount;
                 bonusMessages.push(`Bono por ${sponsor.name}: +${formatMoney(sponsor.bonus.amount)}`);
+            } else if (sponsor.performanceCommitment) {
+                const penalty = Math.round(sponsor.weeklyIncome * 4);
+                totalPenalties += penalty;
+                penaltyMessages.push(`Incumplimiento de objetivos ${sponsor.name}: -${formatMoney(penalty)}`);
             }
+        } else if (sponsor.performanceCommitment && !context.qualifiedContinental && context.playerPosition > 6) {
+            const penalty = Math.round(sponsor.weeklyIncome * 4);
+            totalPenalties += penalty;
+            penaltyMessages.push(`Incumplimiento de objetivos ${sponsor.name}: -${formatMoney(penalty)}`);
         }
 
         // 2. Contractual clauses (penalties and secondary performance incentives)
@@ -671,7 +691,9 @@ export const calculateMatchdayRevenue = (
     stadium: Stadium,
     leaguePosition: number,
     isCupMatch: boolean = false,
-    ticketPolicy: TicketPolicy = 'standard'
+    ticketPolicy: TicketPolicy = 'standard',
+    attendanceOverride?: number,
+    activeMembers?: number
 ): number => {
     let attendanceRate = 0.70;
     if (leaguePosition <= 4) attendanceRate = 0.95;
@@ -690,10 +712,79 @@ export const calculateMatchdayRevenue = (
         attendanceRate = Math.max(0.35, attendanceRate - penalty);
     }
 
-    const attendance = Math.floor(stadium.capacity * attendanceRate);
+    // Demographic elasticity: over-expanding a stadium without growing fan/member base reduces fill rate
+    if (typeof activeMembers === 'number' && activeMembers > 0 && stadium.capacity > 0) {
+        const pullFactor = isCupMatch ? 1.85 : 1.55;
+        const supportRatio = Math.min(1.0, Math.max(0.45, (activeMembers * pullFactor) / stadium.capacity));
+        attendanceRate = Math.min(attendanceRate, Math.max(0.38, attendanceRate * (0.45 + 0.55 * supportRatio)));
+    }
+
+    let attendance = Math.floor(stadium.capacity * attendanceRate);
+    if (typeof attendanceOverride === 'number' && attendanceOverride > 0) {
+        const baseAtt = Math.min(stadium.capacity, attendanceOverride);
+        if (ticketPolicy === 'cheap') {
+            attendance = Math.min(stadium.capacity, Math.floor(baseAtt * 1.10));
+        } else if (ticketPolicy === 'premium') {
+            const factor = leaguePosition > 8 ? 0.80 : 0.88;
+            attendance = Math.max(Math.floor(stadium.capacity * 0.35), Math.floor(baseAtt * factor));
+        } else {
+            attendance = baseAtt;
+        }
+    }
     const facilityMultiplier = 1 + (stadium.facilityLevel - 1) * 0.125;
 
     return Math.floor(attendance * (stadium.ticketPrice * priceMultiplier) * facilityMultiplier);
+};
+
+export interface FinancialMatchContext {
+    didWinMatch?: boolean;
+    attendanceOverride?: number;
+    isCupMatch?: boolean;
+    cupPrizeMoney?: number;
+    activeMembers?: number;
+    activeEventEffects?: {
+        weeklyWagesPct?: number;
+        sponsorRevenuePct?: number;
+        matchdayRevenuePct?: number;
+    };
+}
+
+export const computeInitialWageBudget = (team: Team, leagueId?: string): number => {
+    const scale = getRegionalFinancialScale(leagueId || team.leagueId);
+    const committedWages = (team.squad || []).reduce((sum, p) => sum + (p.wage || 0), 0);
+    const minBuffer = Math.round((team.tier === 'Top' ? 120_000 : team.tier === 'Mid' ? 60_000 : 25_000) * scale);
+    const target = Math.max(Math.round(committedWages * 1.20), committedWages + minBuffer);
+    return Math.max(25_000, Math.round(target / 1_000) * 1_000);
+};
+
+export const getTransferRetentionRate = (grade: FinancialHealthEvaluation['grade']): number => {
+    switch (grade) {
+        case 'AAA': return 1.00;
+        case 'AA': return 0.90;
+        case 'A': return 0.80;
+        case 'BBB': return 0.65;
+        case 'BB': return 0.45;
+        case 'C': return 0.30;
+        default: return 0.80;
+    }
+};
+
+export const getCreditLimit = (
+    team: Team,
+    leagueId: string,
+    healthGrade: FinancialHealthEvaluation['grade'] = 'A'
+): number => {
+    const scale = getRegionalFinancialScale(leagueId);
+    const baseCap = (team.tier === 'Top' ? 95_000_000 : team.tier === 'Mid' ? 38_000_000 : 14_000_000) * scale;
+    const gradeMultiplier: Record<FinancialHealthEvaluation['grade'], number> = {
+        AAA: 1.15,
+        AA: 1.05,
+        A: 1.00,
+        BBB: 0.80,
+        BB: 0.55,
+        C: 0.30,
+    };
+    return Math.floor(baseCap * (gradeMultiplier[healthGrade] ?? 1.0));
 };
 
 export const calculateFinancialBreakdown = (
@@ -710,18 +801,37 @@ export const calculateFinancialBreakdown = (
     scouts: Scout[] = [],
     presidentialStyle?: string,
     membership?: ClubMembership,
-    membershipPolicy: MembershipPolicy = 'standard'
+    membershipPolicy: MembershipPolicy = 'standard',
+    matchContext?: FinancialMatchContext
 ): FinancialBreakdown => {
     const styleMods = getPresidentialStyleModifiers(presidentialStyle);
     const isSouthAm = isSouthAmericanClubLeague(leagueId);
     const regionScale = getRegionalFinancialScale(leagueId);
+    const eventFx = matchContext?.activeEventEffects;
 
     // Ingresos
-    const matchdayRevenue = wasHomeMatch ? calculateMatchdayRevenue(stadium, leaguePosition, false, ticketPolicy) : 0;
-    const sponsorshipRevenue = sponsors.reduce((sum, s) => sum + s.weeklyIncome, 0);
+    let matchdayRevenue = wasHomeMatch
+        ? calculateMatchdayRevenue(
+            stadium,
+            leaguePosition,
+            Boolean(matchContext?.isCupMatch),
+            ticketPolicy,
+            matchContext?.attendanceOverride,
+            matchContext?.activeMembers ?? membership?.activeMembers
+        )
+        : 0;
+    if (matchdayRevenue > 0 && eventFx?.matchdayRevenuePct) {
+        matchdayRevenue = Math.max(0, Math.floor(matchdayRevenue * (1 + eventFx.matchdayRevenuePct)));
+    }
+
+    let sponsorshipRevenue = sponsors.reduce((sum, s) => sum + s.weeklyIncome, 0);
+    if (eventFx?.sponsorRevenuePct) {
+        sponsorshipRevenue = Math.max(0, Math.floor(sponsorshipRevenue * (1 + eventFx.sponsorRevenuePct)));
+    }
+
     const tvRevenue = getBaseWeeklyIncome(leagueId);
     const membershipRevenue = calculateMembershipRevenue(membership, membershipPolicy);
-    const prizeMoneyRevenue = 0;
+    const prizeMoneyRevenue = Math.max(0, Math.round(matchContext?.cupPrizeMoney || 0));
     const transferRevenue = transfersThisWeek.sold;
 
     // Directiva de Marketing Global & Merchandising
@@ -744,11 +854,24 @@ export const calculateFinancialBreakdown = (
         youthAcademyExpenses = isSouthAm ? 18_000 : 65_000;
     }
 
+    // Primas por victoria reales (solo cuando el equipo gana en la jornada)
+    let winBonusExpenses = 0;
+    if (matchContext?.didWinMatch) {
+        if (clubDirectives?.winBonuses === 'high') {
+            winBonusExpenses = Math.floor(40_000 * regionScale);
+        } else if (clubDirectives?.winBonuses === 'normal') {
+            winBonusExpenses = Math.floor(15_000 * regionScale);
+        }
+    }
+
     // Cuotas de préstamos bancarios
     const loanExpenses = activeLoans.reduce((sum, l) => sum + (l.remainingWeeks > 0 ? l.weeklyPayment : 0), 0);
 
     // Gastos
-    const wageExpenses = team.squad.reduce((sum, p) => sum + p.wage, 0);
+    let wageExpenses = team.squad.reduce((sum, p) => sum + p.wage, 0);
+    if (eventFx?.weeklyWagesPct) {
+        wageExpenses = Math.max(0, Math.floor(wageExpenses * (1 + eventFx.weeklyWagesPct)));
+    }
     let staffSalaries = 0;
     if (team.clubStaff) {
         if (team.clubStaff.doctor) staffSalaries += team.clubStaff.doctor.salary;
@@ -760,7 +883,8 @@ export const calculateFinancialBreakdown = (
     const coachExpenses = (team.coach?.salary || 0) + staffSalaries + scoutsSalaries;
     const stadiumExpenses = stadium.maintenanceCost;
     const baseOps = team.tier === 'Top' ? 250000 : team.tier === 'Mid' ? 100000 : 40000;
-    const operationalExpenses = Math.floor(baseOps * regionScale * styleMods.operationalCostMultiplier);
+    const opsScale = isSouthAm ? 0.28 : regionScale;
+    const operationalExpenses = Math.floor(baseOps * opsScale * styleMods.operationalCostMultiplier);
     const transferExpenses = transfersThisWeek.bought;
 
     return {
@@ -778,7 +902,8 @@ export const calculateFinancialBreakdown = (
         transferExpenses,
         loanExpenses,
         youthAcademyExpenses,
-        merchandisingExpenses
+        merchandisingExpenses,
+        winBonusExpenses
     };
 };
 
@@ -798,40 +923,61 @@ export const getNetWeeklyIncome = (breakdown: FinancialBreakdown): number => {
     return income - expenses;
 };
 
-export const getAvailableLoans = (team: Team, leagueId: string): BankLoan[] => {
+export const getAvailableLoans = (
+    team: Team,
+    leagueId: string,
+    healthGrade: FinancialHealthEvaluation['grade'] = 'A'
+): BankLoan[] => {
     const scale = getRegionalFinancialScale(leagueId);
+
+    const spreadByGrade: Record<FinancialHealthEvaluation['grade'], number> = {
+        AAA: -0.01,
+        AA: -0.005,
+        A: 0,
+        BBB: 0.02,
+        BB: 0.045,
+        C: 0.075,
+    };
+    const rateDelta = spreadByGrade[healthGrade] ?? 0;
 
     const microPrincipal = Math.floor((team.tier === 'Top' ? 8_000_000 : team.tier === 'Mid' ? 3_500_000 : 1_500_000) * scale);
     const expansionPrincipal = Math.floor((team.tier === 'Top' ? 25_000_000 : team.tier === 'Mid' ? 10_000_000 : 4_000_000) * scale);
     const structuralPrincipal = Math.floor((team.tier === 'Top' ? 60_000_000 : team.tier === 'Mid' ? 25_000_000 : 8_000_000) * scale);
 
+    const microRate = Math.max(0.025, Number((0.06 + rateDelta).toFixed(3)));
+    const expansionRate = Math.max(0.025, Number((0.05 + rateDelta).toFixed(3)));
+    const structuralRate = Math.max(0.025, Number((0.045 + rateDelta).toFixed(3)));
+
     return [
         {
             id: 'loan_micro',
+            lineId: 'loan_micro',
             name: 'Línea de Tesorería Inmediata',
             principal: microPrincipal,
-            remainingAmount: Math.floor(microPrincipal * 1.06),
-            weeklyPayment: Math.ceil((microPrincipal * 1.06) / 24),
+            remainingAmount: Math.floor(microPrincipal * (1 + microRate)),
+            weeklyPayment: Math.ceil((microPrincipal * (1 + microRate)) / 24),
             remainingWeeks: 24,
-            interestRate: 0.06
+            interestRate: microRate
         },
         {
             id: 'loan_expansion',
+            lineId: 'loan_expansion',
             name: 'Préstamo de Mercado e Inversión',
             principal: expansionPrincipal,
-            remainingAmount: Math.floor(expansionPrincipal * 1.05),
-            weeklyPayment: Math.ceil((expansionPrincipal * 1.05) / 52),
+            remainingAmount: Math.floor(expansionPrincipal * (1 + expansionRate)),
+            weeklyPayment: Math.ceil((expansionPrincipal * (1 + expansionRate)) / 52),
             remainingWeeks: 52,
-            interestRate: 0.05
+            interestRate: expansionRate
         },
         {
             id: 'loan_structural',
+            lineId: 'loan_structural',
             name: 'Crédito Estructural de Infraestructura',
             principal: structuralPrincipal,
-            remainingAmount: Math.floor(structuralPrincipal * 1.045),
-            weeklyPayment: Math.ceil((structuralPrincipal * 1.045) / 78),
+            remainingAmount: Math.floor(structuralPrincipal * (1 + structuralRate)),
+            weeklyPayment: Math.ceil((structuralPrincipal * (1 + structuralRate)) / 78),
             remainingWeeks: 78,
-            interestRate: 0.045
+            interestRate: structuralRate
         }
     ];
 };
@@ -901,6 +1047,242 @@ export const evaluateFinancialHealth = (
         projectedEndBalance,
         fairPlayCompliant
     };
+};
+
+export const FFP_WAGE_WARNING_RATIO = 0.72;
+export const FFP_WAGE_SEVERE_RATIO = 0.85;
+export const MAX_LEDGER_ENTRIES = 40;
+
+/**
+ * Estimates smoothed steady weekly revenue (using 50% average home matchday share)
+ * so Fair Play ratios do not swing artificially between home and away weeks.
+ */
+export const computeSteadyWeeklyRevenue = (
+    breakdown: FinancialBreakdown,
+    estimatedHomeMatchday: number
+): number => {
+    const baseStreams =
+        (breakdown.tvRevenue || 0) +
+        (breakdown.sponsorshipRevenue || 0) +
+        (breakdown.membershipRevenue || 0) +
+        (breakdown.merchandisingRevenue || 0);
+    return Math.max(1, baseStreams + Math.round(Math.max(0, estimatedHomeMatchday) * 0.5));
+};
+
+export interface FfpEvaluationResult {
+    ffp: FinancialFairPlayState;
+    boardConfidenceDelta: number;
+    stageChanged: boolean;
+}
+
+/**
+ * Gradual Active Financial Fair Play Engine:
+ * compliant -> warning -> embargo (transfer embargo on paid deals) -> ultimatum (board confidence collapse).
+ */
+export const evaluateFinancialFairPlay = (params: {
+    balance: number;
+    committedWages: number;
+    weeklyRecurringRevenue: number;
+    totalDebt: number;
+    leagueId?: string;
+    previousFfp?: FinancialFairPlayState;
+    gameMode?: GameMode;
+    advanceWeekStreak?: boolean;
+}): FfpEvaluationResult => {
+    const {
+        balance,
+        committedWages,
+        weeklyRecurringRevenue,
+        totalDebt,
+        leagueId,
+        previousFfp,
+        gameMode = 'REALISTIC',
+        advanceWeekStreak = true,
+    } = params;
+
+    const scale = getRegionalFinancialScale(leagueId);
+    const wageToRevenueRatio = Number((committedWages / Math.max(1, weeklyRecurringRevenue)).toFixed(3));
+    const prevStage: FfpStage = previousFfp?.status || 'compliant';
+    const prevStreak = previousFfp?.consecutiveViolationWeeks || 0;
+
+    if (gameMode === 'FREE') {
+        const nextFfp: FinancialFairPlayState = {
+            status: 'compliant',
+            consecutiveViolationWeeks: 0,
+            wageToRevenueRatio,
+            reason: 'Modo Libre activo: restricciones de Fair Play Financiero desactivadas.',
+            embargoActive: false,
+        };
+        return { ffp: nextFfp, boardConfidenceDelta: 0, stageChanged: prevStage !== 'compliant' };
+    }
+
+    const deficitThreshold = -Math.round(500_000 * scale);
+    const severeDeficitThreshold = -Math.round(2_500_000 * scale);
+    const criticalDebtOverhang = balance < Math.round(500_000 * scale) && totalDebt > Math.max(balance * 3, 2_000_000 * scale);
+
+    const wageBreach = wageToRevenueRatio > FFP_WAGE_WARNING_RATIO;
+    const severeWageBreach = wageToRevenueRatio > FFP_WAGE_SEVERE_RATIO;
+    const deficitBreach = balance < deficitThreshold || criticalDebtOverhang;
+    const severeDeficit = balance < severeDeficitThreshold;
+
+    const isViolating = wageBreach || deficitBreach;
+    const isSevere = severeWageBreach || severeDeficit;
+
+    if (!isViolating) {
+        const nextFfp: FinancialFairPlayState = {
+            status: 'compliant',
+            consecutiveViolationWeeks: 0,
+            wageToRevenueRatio,
+            reason: 'Masa salarial y liquidez dentro de los límites de Fair Play Financiero.',
+            embargoActive: false,
+        };
+        return {
+            ffp: nextFfp,
+            boardConfidenceDelta: 0,
+            stageChanged: prevStage !== 'compliant'
+        };
+    }
+
+    const nextStreak = advanceWeekStreak ? prevStreak + 1 : Math.max(1, prevStreak);
+
+    let nextStage: FfpStage = prevStage === 'compliant' ? 'warning' : prevStage;
+    if (advanceWeekStreak) {
+        if (nextStreak >= 8 || (nextStreak >= 5 && severeDeficit)) {
+            nextStage = 'ultimatum';
+        } else if (nextStreak >= 4 || (nextStreak >= 2 && isSevere)) {
+            nextStage = 'embargo';
+        } else {
+            nextStage = 'warning';
+        }
+    } else if (prevStage === 'ultimatum' || prevStage === 'embargo') {
+        nextStage = prevStage;
+    }
+
+    const reasonParts: string[] = [];
+    if (wageBreach) {
+        reasonParts.push(`Masa salarial en ${Math.round(wageToRevenueRatio * 100)}% de ingresos (límite ${Math.round(FFP_WAGE_WARNING_RATIO * 100)}%)`);
+    }
+    if (balance < deficitThreshold) {
+        reasonParts.push('Tesorería en descubierto');
+    } else if (criticalDebtOverhang) {
+        reasonParts.push('Sobreendeudamiento respecto a liquidez');
+    }
+
+    let ultimatumWeeksLeft: number | undefined;
+    let boardConfidenceDelta = 0;
+
+    if (nextStage === 'ultimatum') {
+        const prevUltimatumWeeks = previousFfp?.status === 'ultimatum'
+            ? (previousFfp.ultimatumWeeksLeft ?? 3)
+            : 3;
+        ultimatumWeeksLeft = advanceWeekStreak
+            ? Math.max(0, prevUltimatumWeeks - (previousFfp?.status === 'ultimatum' ? 1 : 0))
+            : prevUltimatumWeeks;
+
+        if (advanceWeekStreak) {
+            boardConfidenceDelta = ultimatumWeeksLeft === 0 ? -20 : -12;
+        }
+    } else if (nextStage === 'embargo' && advanceWeekStreak) {
+        boardConfidenceDelta = -3;
+    }
+
+    const nextFfp: FinancialFairPlayState = {
+        status: nextStage,
+        consecutiveViolationWeeks: nextStreak,
+        wageToRevenueRatio,
+        reason: reasonParts.join(' · ') || 'Desequilibrio financiero detectado',
+        embargoActive: nextStage === 'embargo' || nextStage === 'ultimatum',
+        ultimatumWeeksLeft,
+    };
+
+    return {
+        ffp: nextFfp,
+        boardConfidenceDelta,
+        stageChanged: nextStage !== prevStage
+    };
+};
+
+export const appendLedgerEntry = (
+    existingLedger: FinancialLedgerEntry[] | undefined,
+    entry: FinancialLedgerEntry
+): FinancialLedgerEntry[] => {
+    const clean = (existingLedger || []).filter(Boolean);
+    return [entry, ...clean].slice(0, MAX_LEDGER_ENTRIES);
+};
+
+export interface ClubFfpSnapshotInput {
+    team: Team;
+    stadium: Stadium;
+    sponsors: Sponsor[];
+    leagueTables: Partial<Record<LeagueId, { teamId: number; position: number }[]>>;
+    scouts?: Scout[];
+    playerProfile?: { style?: string };
+    membership?: ClubMembership;
+    gameMode?: GameMode;
+    finances: {
+        balance: number;
+        ticketPolicy?: TicketPolicy;
+        membershipPolicy?: MembershipPolicy;
+        activeLoans?: BankLoan[];
+        clubDirectives?: ClubDirectives;
+        activeEventEffects?: {
+            weeklyWagesPct?: number;
+            sponsorRevenuePct?: number;
+            matchdayRevenuePct?: number;
+        };
+        ffp?: FinancialFairPlayState;
+    };
+}
+
+/**
+ * Single shared FFP snapshot evaluator used across gameFactory and reducers
+ * so steady-state wage-to-revenue ratios and sanctions never drift.
+ */
+export const evaluateClubFfpSnapshot = (
+    input: ClubFfpSnapshotInput,
+    advanceWeekStreak: boolean = false
+): FfpEvaluationResult => {
+    const { team, stadium, sponsors, leagueTables, scouts = [], playerProfile, membership, gameMode, finances } = input;
+    const playerPos = (leagueTables[team.leagueId] || []).find(r => r.teamId === team.id)?.position || 10;
+    const breakdown = calculateFinancialBreakdown(
+        team,
+        stadium,
+        sponsors,
+        playerPos,
+        { bought: 0, sold: 0 },
+        false,
+        team.leagueId,
+        finances.ticketPolicy || 'standard',
+        finances.activeLoans || [],
+        finances.clubDirectives,
+        scouts,
+        playerProfile?.style,
+        membership,
+        finances.membershipPolicy || 'standard',
+        { activeEventEffects: finances.activeEventEffects }
+    );
+    const estHomeMatchday = calculateMatchdayRevenue(
+        stadium,
+        playerPos,
+        false,
+        finances.ticketPolicy || 'standard',
+        undefined,
+        membership?.activeMembers
+    );
+    const steadyRevenue = computeSteadyWeeklyRevenue(breakdown, estHomeMatchday);
+    const committedWages = (team.squad || []).reduce((sum, p) => sum + (p.wage || 0), 0);
+    const totalDebt = (finances.activeLoans || []).reduce((sum, l) => sum + (l.remainingAmount || 0), 0);
+
+    return evaluateFinancialFairPlay({
+        balance: finances.balance,
+        committedWages,
+        weeklyRecurringRevenue: steadyRevenue,
+        totalDebt,
+        leagueId: team.leagueId,
+        previousFfp: finances.ffp,
+        gameMode,
+        advanceWeekStreak,
+    });
 };
 
 export const getFacilityUpgradeCost = (

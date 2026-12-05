@@ -8,13 +8,14 @@ import { TEAMS } from '../constants';
 import { generateRandomCoach, generateCoachMarket } from './coaching';
 import { generateYouthPlayer, generateSeasonSchedule, createInitialLeagueTable, sortArgentineZones } from './simulation';
 import { buildSeasonCompetitions } from './competitionFactory';
-import { getBaseWeeklyIncome, generateStadium, generateSponsor, generateSponsorMarket, isCalendarYearSeasonLeague } from './economy';
+import { getBaseWeeklyIncome, generateStadium, generateSponsor, generateSponsorMarket, isCalendarYearSeasonLeague, computeInitialWageBudget, evaluateClubFfpSnapshot } from './economy';
 import { generateClubMembership, calculateMembershipRevenue } from './membership';
 import { formatDate } from '../utils';
 import { getInitialAchievements } from './achievementService';
 import { calculateFanApproval } from './political';
 import { calculateSquadPower } from './squadProgressionService';
 import { generateInitialClubStaff, generateStaffMarket, generateScoutMarket } from './staffService';
+import { generateInitialFreeAgents } from './freeAgentsService';
 import { getRegionalMediaSource } from './newsEngine';
 import { ensureSquadNationalities, getLeagueCountryCode } from './nationalityService';
 import type { ElectionResponse } from './gameLogic';
@@ -67,11 +68,12 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     // Create initial youth academy / reserve matching club's nation
     const initialYouthAcademy: Player[] = Array.from(
         { length: 4 },
-        () => generateYouthPlayer(playerTeamCopy.tier, 0, homeCountry)
+        () => generateYouthPlayer(playerTeamCopy.tier, 0, homeCountry, playerTeamCopy.leagueId)
     );
 
     // Calculate initial finances & membership
     const totalWages = playerTeamCopy.squad.reduce((sum, player) => sum + player.wage, 0);
+    const initialWageBudget = computeInitialWageBudget(playerTeamCopy, selectedTeam.leagueId);
     const initialStadium = generateStadium(playerTeamCopy);
     const initialMembership = generateClubMembership(playerTeamCopy, initialStadium);
     const weeklyIncome = getBaseWeeklyIncome(selectedTeam.leagueId) + calculateMembershipRevenue(initialMembership, 'standard');
@@ -224,7 +226,8 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
         },
         finances: {
             balance: selectedTeam.budget,
-            transferBudget: selectedTeam.transferBudget,
+            transferBudget: Math.min(selectedTeam.budget, selectedTeam.transferBudget),
+            wageBudget: initialWageBudget,
             weeklyIncome,
             weeklyWages: totalWages,
             balanceHistory: [selectedTeam.budget],
@@ -252,6 +255,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
         electoralPromises: initialPromises || [],
         incomingOffers: [],
         youthAcademy: initialYouthAcademy,
+        freeAgents: generateInitialFreeAgents(playerTeamCopy.leagueId, playerTeamCopy.tier, 24),
         cups: initialCups,
         availableCoaches: generateCoachMarket(5, playerTeamCopy.leagueId, playerTeamCopy.tier),
         clubStaff: initialStaff,
@@ -279,6 +283,22 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
             }
             : undefined,
         careerId: `career_${playerTeamCopy.id}_${Date.now()}`,
+    };
+
+    // Calculate initial FFP snapshot & opening treasury ledger
+    const initialFfp = evaluateClubFfpSnapshot(initialState, false).ffp;
+    initialState.finances = {
+        ...initialState.finances,
+        ffp: initialFfp,
+        ledger: [{
+            id: `ledger_init_${Date.now()}`,
+            week: 0,
+            date: formatDate(now),
+            category: 'weekly_close',
+            label: `Balance inicial de mandato (${playerTeamCopy.name})`,
+            amount: selectedTeam.budget,
+            balanceAfter: selectedTeam.budget
+        }]
     };
 
     // Calculate dynamic initial fan approval and apply electoral mandate momentum

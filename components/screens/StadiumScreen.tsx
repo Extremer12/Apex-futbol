@@ -28,11 +28,11 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
 
         setConfirmModal({
             title: 'Ampliación de Gradas',
-            message: `¿Ampliar ${stadium.name} a ${capacity.toLocaleString()} espectadores por ${formatCurrency(cost)}?`,
+            message: `¿Iniciar ampliación de ${stadium.name} a ${capacity.toLocaleString()} espectadores por ${formatCurrency(cost)}? Tomará 10 semanas de obra.`,
             confirmText: 'Iniciar Obras',
             onConfirm: () => {
                 dispatch({ type: 'EXPAND_STADIUM' });
-                showToast(`Capacidad ampliada a ${capacity.toLocaleString()} asientos.`, 'success');
+                showToast(`Obras de ampliación iniciadas (10 semanas).`, 'success');
             }
         });
     }, [dispatch, stadium, team.tier, team.leagueId, showToast]);
@@ -41,11 +41,11 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
         const nextLevel = stadium.facilityLevel + 1;
         setConfirmModal({
             title: 'Modernizar Palcos VIP',
-            message: `¿Mejorar las zonas VIP al Nivel ${nextLevel} por ${formatCurrency(cost)}? (+12.5% ingresos de taquilla)`,
+            message: `¿Iniciar remodelación VIP al Nivel ${nextLevel} por ${formatCurrency(cost)}? Tomará 6 semanas (+12.5% taquilla).`,
             confirmText: 'Aprobar Inversión',
             onConfirm: () => {
                 dispatch({ type: 'UPGRADE_FACILITY', payload: { cost } });
-                showToast(`Palcos VIP modernizados al Nivel ${nextLevel}.`, 'success');
+                showToast(`Remodelación VIP al Nivel ${nextLevel} iniciada (6 semanas).`, 'success');
             }
         });
     }, [dispatch, stadium.facilityLevel, showToast]);

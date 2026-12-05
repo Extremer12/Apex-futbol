@@ -7,6 +7,7 @@ import { useToast } from '../common/ToastProvider';
 import { useGameStore } from '../../state/gameStore';
 import { FinancesSponsorsTab } from './finances/FinancesSponsorsTab';
 import { SponsorNegotiationModal, SponsorTerminationModal } from './finances/FinancesModals';
+import { SPONSOR_REFRESH_COOLDOWN_WEEKS } from '../../state/reducers/economyReducer';
 
 interface SponsorshipScreenProps {
     gameState: GameState;
@@ -24,16 +25,31 @@ export const SponsorshipScreen: React.FC<SponsorshipScreenProps> = ({ gameState,
     const [terminatingSponsor, setTerminatingSponsor] = useState<Sponsor | null>(null);
 
     const totalWeeklyIncome = useMemo(() => sponsors.reduce((sum, s) => sum + s.weeklyIncome, 0), [sponsors]);
+    const refreshCooldownWeeks = gameState.lastSponsorMarketRefreshWeek !== undefined
+        ? Math.max(0, SPONSOR_REFRESH_COOLDOWN_WEEKS - Math.max(0, (gameState.currentWeek || 0) - gameState.lastSponsorMarketRefreshWeek))
+        : 0;
 
     const handleRefreshMarket = useCallback(() => {
+        if (refreshCooldownWeeks > 0) {
+            showToast(`Mercado en enfriamiento. Disponible en ${refreshCooldownWeeks} sem.`, 'info');
+            return;
+        }
         dispatch({ type: 'REFRESH_SPONSOR_MARKET' });
         showToast('Mercado de patrocinios renovado.', 'info');
-    }, [dispatch, showToast]);
+    }, [dispatch, showToast, refreshCooldownWeeks]);
 
-    const handleAcceptSponsor = useCallback((sponsorId: string, negotiatedIncome: number, customSigningBonus: number, fanImpact: number) => {
+    const handleAcceptSponsor = useCallback((
+        sponsorId: string,
+        negotiatedIncome: number,
+        customSigningBonus: number,
+        fanImpact: number,
+        bonus?: Sponsor['bonus'],
+        clauses?: string[],
+        performanceCommitment?: boolean
+    ) => {
         dispatch({
             type: 'ACCEPT_SPONSOR',
-            payload: { sponsorId, negotiatedIncome, customSigningBonus, fanImpact }
+            payload: { sponsorId, negotiatedIncome, customSigningBonus, fanImpact, bonus, clauses, performanceCommitment }
         });
         showToast('Contrato de patrocinio firmado.', 'success');
     }, [dispatch, showToast]);
@@ -77,6 +93,7 @@ export const SponsorshipScreen: React.FC<SponsorshipScreenProps> = ({ gameState,
             <FinancesSponsorsTab
                 sponsors={sponsors}
                 availableSponsors={availableSponsors}
+                refreshCooldownWeeks={refreshCooldownWeeks}
                 onStartNegotiation={setNegotiatingSponsor}
                 onRequestTermination={setTerminatingSponsor}
                 onRefreshMarket={handleRefreshMarket}

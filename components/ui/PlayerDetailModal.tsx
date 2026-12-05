@@ -4,6 +4,7 @@ import { GameAction } from '../../state/reducer';
 import { useGameStore } from '../../state/gameStore';
 import { usePlayerById, useTeamSlice } from '../../state/selectors';
 import { Modal } from './Modal';
+import { ContractRenewalModal } from './ContractRenewalModal';
 import { formatCurrency, formatTransferFee, formatWeeklyWage } from '../../utils';
 import { PlayerPhoto, TeamLogo } from '../../data/teams/helpers';
 import {
@@ -42,6 +43,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
     const { player: livePlayer, ownerTeam, isInFirstTeam, isInReserve } = usePlayerById(initialPlayer.id);
     const { team: userTeam, squad, youthAcademy, leagueId } = useTeamSlice();
     const gameMode = useGameStore(s => s.gameState?.gameMode);
+    const finances = useGameStore(s => s.gameState?.finances);
     const player = livePlayer || initialPlayer;
     const { showToast } = useToast();
 
@@ -49,6 +51,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
 
     const [hasTalked, setHasTalked] = useState(false);
     const [hasRenewed, setHasRenewed] = useState(false);
+    const [showRenewalModal, setShowRenewalModal] = useState(false);
 
     const MORALE_COLORS: Record<Morale, string> = {
         'Feliz': 'text-emerald-400',
@@ -82,16 +85,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
 
     const handleRenewContract = () => {
         if (hasRenewed) return;
-        dispatch({
-            type: 'RENEW_PLAYER_CONTRACT',
-            payload: {
-                playerId: player.id,
-                contractYearsBonus: 2,
-                wageMultiplier: 1.15
-            }
-        });
-        setHasRenewed(true);
-        showToast(`Contrato de ${player.name} extendido por 2 años.`, 'success');
+        setShowRenewalModal(true);
     };
 
     const handleMotivationalTalk = () => {
@@ -234,7 +228,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                     </div>
                     <div className="flex justify-between">
                         <span className="text-slate-400">Contrato:</span>
-                        <span className="font-bold text-white">{player.contractYears} año{player.contractYears !== 1 ? 's' : ''} restantes</span>
+                        <span className={`font-bold ${(player.contractYears || 0) <= 1 ? 'text-amber-400' : 'text-white'}`}>
+                            {player.contractYears} año{player.contractYears !== 1 ? 's' : ''} restantes
+                            {(player.contractYears || 0) <= 1 && isUserPlayer ? ' · ¡Último año!' : ''}
+                        </span>
                     </div>
                     <div className="flex justify-between">
                         <span className="text-slate-400">Cláusula de Rescisión:</span>
@@ -288,7 +285,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                                 }`}
                             >
                                 {hasRenewed ? <Check className="w-3.5 h-3.5" /> : <PenTool className="w-3.5 h-3.5" />}
-                                <span>{hasRenewed ? 'Renovado' : 'Renovar (+2a)'}</span>
+                                <span>{hasRenewed ? 'Renovado' : 'Negociar Contrato'}</span>
                             </button>
 
                             <button
@@ -386,6 +383,23 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                     </div>
                 )}
             </div>
+            {userTeam && isUserPlayer && (
+                <ContractRenewalModal
+                    open={showRenewalModal}
+                    player={player}
+                    team={userTeam}
+                    balance={finances?.balance ?? 0}
+                    wageBudget={finances?.wageBudget}
+                    isInFirstTeam={isInFirstTeam}
+                    gameMode={gameMode}
+                    dispatch={dispatch}
+                    onRenewed={(msg) => {
+                        setHasRenewed(true);
+                        showToast(msg, 'success');
+                    }}
+                    onClose={() => setShowRenewalModal(false)}
+                />
+            )}
         </Modal>
     );
 };

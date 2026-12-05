@@ -1,9 +1,21 @@
 import { GameState, NewsItem } from '../../types';
-import { formatDate, formatCurrency } from '../../utils';
-import { generateSponsorMarket, getStadiumExpansionCost } from '../../services/economy';
+import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
+import {
+    generateSponsorMarket,
+    getStadiumExpansionCost,
+    computeInitialWageBudget,
+    evaluateFinancialHealth,
+    getCreditLimit,
+    calculateFinancialBreakdown,
+    getNetWeeklyIncome,
+    evaluateClubFfpSnapshot,
+    appendLedgerEntry
+} from '../../services/economy';
 import { calculateFanApproval } from '../../services/political';
 import { MEMBERSHIP_POLICY_META } from '../../services/membership';
 import type { GameAction } from '../reducer';
+
+export const SPONSOR_REFRESH_COOLDOWN_WEEKS = 4;
 
 // Actions handled by this reducer
 type EconomyAction = Extract<GameAction,
@@ -14,6 +26,7 @@ type EconomyAction = Extract<GameAction,
     | { type: 'SET_TICKET_POLICY' }
     | { type: 'SET_MEMBERSHIP_POLICY' }
     | { type: 'REALLOCATE_BUDGET' }
+    | { type: 'SET_BUDGET_ALLOCATION' }
     | { type: 'UPDATE_CLUB_DIRECTIVES' }
     | { type: 'UPGRADE_FACILITY' }
     | { type: 'REMOVE_SPONSOR_OFFER' }
@@ -26,16 +39,27 @@ type EconomyAction = Extract<GameAction,
 export function handleEconomyAction(state: GameState, action: EconomyAction): GameState {
     switch (action.type) {
         case 'ACCEPT_SPONSOR': {
-            const { sponsorId, negotiatedIncome, customSigningBonus, fanImpact } = action.payload;
+            const {
+                sponsorId,
+                negotiatedIncome,
+                customSigningBonus,
+                fanImpact,
+                bonus,
+                clauses,
+                performanceCommitment
+            } = action.payload;
             const sponsorOffer = state.availableSponsors.find(s => s.id === sponsorId);
 
             if (!sponsorOffer) return state;
 
             const finalWeeklyIncome = negotiatedIncome || sponsorOffer.weeklyIncome;
-            const sponsor = { 
-                ...sponsorOffer, 
+            const sponsor = {
+                ...sponsorOffer,
                 weeklyIncome: finalWeeklyIncome,
-                duration: sponsorOffer.duration || 52
+                duration: sponsorOffer.duration || 52,
+                ...(bonus !== undefined ? { bonus } : {}),
+                ...(clauses !== undefined ? { clauses } : {}),
+                ...(performanceCommitment !== undefined ? { performanceCommitment } : {})
             };
 
             const signingBonus = customSigningBonus !== undefined 
@@ -80,15 +104,44 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
 
             const newMarket = state.availableSponsors.filter(s => s.id !== sponsorId && s.type !== sponsor.type);
 
+            const sponsorLedger = signingBonus > 0
+                ? appendLedgerEntry(state.finances.ledger, {
+                    id: `led_spon_${Date.now()}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'sponsor',
+                    label: `Bono firma sponsor: ${sponsor.name}`,
+                    amount: signingBonus,
+                    balanceAfter: newBalance
+                })
+                : state.finances.ledger;
+
+            const sponsorFinancesBase = {
+                ...state.finances,
+                balance: newBalance,
+                balanceHistory: [...state.finances.balanceHistory, newBalance],
+                ledger: sponsorLedger
+            };
+            const nextFfp = evaluateClubFfpSnapshot({
+                team: state.team,
+                stadium: state.stadium,
+                sponsors: newSponsors,
+                leagueTables: state.leagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: state.membership,
+                gameMode: state.gameMode,
+                finances: sponsorFinancesBase
+            }, false).ffp;
+
             return {
                 ...state,
                 sponsors: newSponsors,
                 availableSponsors: newMarket,
                 fanApproval: updatedFanApproval,
                 finances: {
-                    ...state.finances,
-                    balance: newBalance,
-                    balanceHistory: [...state.finances.balanceHistory, newBalance]
+                    ...sponsorFinancesBase,
+                    ffp: nextFfp
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
             };
@@ -117,7 +170,16 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
                 finances: {
                     ...state.finances,
                     balance: newBalance,
-                    balanceHistory: [...state.finances.balanceHistory, newBalance]
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_term_spon_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'sponsor',
+                        label: `Indemnización rescisión: ${targetSponsor.name}`,
+                        amount: -indemnityCost,
+                        balanceAfter: newBalance
+                    })
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
             };
@@ -126,24 +188,77 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
         case 'TAKE_LOAN': {
             const { loan } = action.payload;
             const currentLoans = state.finances.activeLoans || [];
-            const newBalance = state.finances.balance + loan.principal;
+            const lineId = loan.lineId || (loan.id.startsWith('loan_') ? (loan.id.split('__')[0] as typeof loan.lineId) : 'loan_micro');
+
+            // One active loan per credit line to prevent infinite stacking
+            if (currentLoans.some(l => (l.lineId || l.id.split('__')[0]) === lineId)) {
+                return state;
+            }
+
+            // Validate total credit ceiling according to solvency grade
+            const playerPos = (state.leagueTables[state.team.leagueId] || []).find(r => r.teamId === state.team.id)?.position || 10;
+            const breakdown = calculateFinancialBreakdown(
+                state.team, state.stadium, state.sponsors, playerPos,
+                { bought: 0, sold: 0 }, false, state.team.leagueId,
+                state.finances.ticketPolicy, currentLoans, state.finances.clubDirectives,
+                state.scouts, state.playerProfile?.style, state.membership, state.finances.membershipPolicy
+            );
+            const health = evaluateFinancialHealth(state.finances, getNetWeeklyIncome(breakdown), 30, state.team.leagueId);
+            const creditLimit = getCreditLimit(state.team, state.team.leagueId, health.grade);
+            const currentDebt = currentLoans.reduce((sum, l) => sum + (l.remainingAmount || 0), 0);
+
+            if (currentDebt + loan.remainingAmount > creditLimit) {
+                return state;
+            }
+
+            const uniqueLoan = {
+                ...loan,
+                lineId,
+                id: `${lineId}__${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+            };
+            const newBalance = state.finances.balance + uniqueLoan.principal;
 
             const newsItem: NewsItem = {
                 id: `loan_taken_${Date.now()}`,
                 headline: 'Línea de Crédito Otorgada',
-                body: `La entidad bancaria ha aprobado el préstamo "${loan.name}" por ${formatCurrency(loan.principal)}. Se amortizará a razón de ${formatCurrency(loan.weeklyPayment)}/semana durante ${loan.remainingWeeks} semanas.`,
+                body: `La entidad bancaria ha aprobado el préstamo "${uniqueLoan.name}" por ${formatCurrency(uniqueLoan.principal)} (tasa ${(uniqueLoan.interestRate * 100).toFixed(1)}%). Cuota: ${formatCurrency(uniqueLoan.weeklyPayment)}/semana durante ${uniqueLoan.remainingWeeks} semanas.`,
                 date: formatDate(state.currentDate),
                 type: 'institutional',
                 sourceName: 'Comunicado Oficial'
             };
 
+            const loanFinancesBase = {
+                ...state.finances,
+                balance: newBalance,
+                activeLoans: [...currentLoans, uniqueLoan],
+                balanceHistory: [...state.finances.balanceHistory, newBalance],
+                ledger: appendLedgerEntry(state.finances.ledger, {
+                    id: `led_loan_${Date.now()}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'loan',
+                    label: `Desembolso crédito: ${uniqueLoan.name}`,
+                    amount: uniqueLoan.principal,
+                    balanceAfter: newBalance
+                })
+            };
+            const nextLoanFfp = evaluateClubFfpSnapshot({
+                team: state.team,
+                stadium: state.stadium,
+                sponsors: state.sponsors,
+                leagueTables: state.leagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: state.membership,
+                gameMode: state.gameMode,
+                finances: loanFinancesBase
+            }, false).ffp;
+
             return {
                 ...state,
                 finances: {
-                    ...state.finances,
-                    balance: newBalance,
-                    activeLoans: [...currentLoans, loan],
-                    balanceHistory: [...state.finances.balanceHistory, newBalance]
+                    ...loanFinancesBase,
+                    ffp: nextLoanFfp
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
             };
@@ -169,13 +284,38 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
                 sourceName: 'Comunicado Oficial'
             };
 
+            const repayFinancesBase = {
+                ...state.finances,
+                balance: newBalance,
+                activeLoans: updatedLoans,
+                balanceHistory: [...state.finances.balanceHistory, newBalance],
+                ledger: appendLedgerEntry(state.finances.ledger, {
+                    id: `led_repay_${Date.now()}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'loan',
+                    label: `Liquidación préstamo: ${targetLoan.name}`,
+                    amount: -targetLoan.remainingAmount,
+                    balanceAfter: newBalance
+                })
+            };
+            const nextRepayFfp = evaluateClubFfpSnapshot({
+                team: state.team,
+                stadium: state.stadium,
+                sponsors: state.sponsors,
+                leagueTables: state.leagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: state.membership,
+                gameMode: state.gameMode,
+                finances: repayFinancesBase
+            }, false).ffp;
+
             return {
                 ...state,
                 finances: {
-                    ...state.finances,
-                    balance: newBalance,
-                    activeLoans: updatedLoans,
-                    balanceHistory: [...state.finances.balanceHistory, newBalance]
+                    ...repayFinancesBase,
+                    ffp: nextRepayFfp
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
             };
@@ -220,36 +360,66 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
         }
 
         case 'REALLOCATE_BUDGET': {
+            // Honest zero-sum conversion between Transfer Budget and Weekly Wage Budget (never mints free cash into balance)
             const { amount, direction } = action.payload;
             if (amount <= 0) return state;
 
-            if (direction === 'to_transfers') {
-                const transferAmount = Math.min(amount, Math.max(0, state.finances.balance));
-                if (transferAmount <= 0) return state;
+            const committedWages = state.team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+            const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget, 0);
+            const currentWageBudget = state.finances.wageBudget ?? computeInitialWageBudget(state.team, state.team.leagueId);
+            const totalPool = currentTransferBudget + (currentWageBudget * 52);
 
+            if (direction === 'to_transfers') {
+                const freeWageRoom = Math.max(0, currentWageBudget - committedWages);
+                const weeklyShift = Math.min(freeWageRoom, Math.floor(amount / 52));
+                if (weeklyShift <= 0) return state;
+                const nextWageBudget = currentWageBudget - weeklyShift;
+                const nextTransferBudget = Math.max(0, Math.round(totalPool - (nextWageBudget * 52)));
                 return {
                     ...state,
                     finances: {
                         ...state.finances,
-                        balance: state.finances.balance - transferAmount,
-                        transferBudget: state.finances.transferBudget + transferAmount,
-                        balanceHistory: [...state.finances.balanceHistory, state.finances.balance - transferAmount]
+                        transferBudget: nextTransferBudget,
+                        wageBudget: nextWageBudget
                     }
                 };
             } else {
-                const transferAmount = Math.min(amount, Math.max(0, state.finances.transferBudget));
-                if (transferAmount <= 0) return state;
-
+                const shiftAmount = Math.min(amount, currentTransferBudget);
+                if (shiftAmount <= 0) return state;
+                const nextTransferBudget = currentTransferBudget - shiftAmount;
+                const nextWageBudget = Math.floor((totalPool - nextTransferBudget) / 52);
                 return {
                     ...state,
                     finances: {
                         ...state.finances,
-                        balance: state.finances.balance + transferAmount,
-                        transferBudget: state.finances.transferBudget - transferAmount,
-                        balanceHistory: [...state.finances.balanceHistory, state.finances.balance + transferAmount]
+                        transferBudget: nextTransferBudget,
+                        wageBudget: nextWageBudget
                     }
                 };
             }
+        }
+
+        case 'SET_BUDGET_ALLOCATION': {
+            const committedWages = state.team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+            const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget, 0);
+            const currentWageBudget = state.finances.wageBudget ?? computeInitialWageBudget(state.team, state.team.leagueId);
+            const totalPool = Math.max(committedWages * 52, currentTransferBudget + (currentWageBudget * 52));
+
+            const maxWageCap = Math.floor(totalPool / 52);
+            const clampedWageBudget = Math.max(
+                committedWages,
+                Math.min(maxWageCap, Math.round(action.payload.wageBudget))
+            );
+            const nextTransferBudget = Math.max(0, Math.round(totalPool - (clampedWageBudget * 52)));
+
+            return {
+                ...state,
+                finances: {
+                    ...state.finances,
+                    transferBudget: nextTransferBudget,
+                    wageBudget: clampedWageBudget
+                }
+            };
         }
 
         case 'UPDATE_CLUB_DIRECTIVES': {
@@ -274,15 +444,17 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
         case 'UPGRADE_FACILITY': {
             const { cost } = action.payload;
             if (state.stadium.facilityLevel >= 5) return state;
+            if ((state.stadium.facilityConstructionWeeks || 0) > 0) return state;
             if (state.finances.balance < cost) return state;
 
             const nextLevel = state.stadium.facilityLevel + 1;
             const newBalance = state.finances.balance - cost;
+            const buildWeeks = 6;
 
             const newsItem: NewsItem = {
                 id: `stadium_facility_${Date.now()}`,
-                headline: 'Instalaciones VIP Modernizadas',
-                body: `Las zonas de hospitalidad y palcos VIP de ${state.stadium.name} han alcanzado el Nivel ${nextLevel}. Los ingresos comerciales por día de partido aumentan un 12.5%.`,
+                headline: 'Remodelación de Palcos VIP Iniciada',
+                body: `Comenzaron las obras para modernizar los palcos VIP de ${state.stadium.name} al Nivel ${nextLevel}. Finalización estimada en ${buildWeeks} semanas.`,
                 date: formatDate(state.currentDate),
                 type: 'institutional',
                 sourceName: 'Comunicado Oficial'
@@ -293,11 +465,21 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
                 finances: {
                     ...state.finances,
                     balance: newBalance,
-                    balanceHistory: [...state.finances.balanceHistory, newBalance]
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_vip_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'stadium',
+                        label: `Modernización Palcos VIP Nivel ${nextLevel}`,
+                        amount: -cost,
+                        balanceAfter: newBalance
+                    })
                 },
                 stadium: {
                     ...state.stadium,
-                    facilityLevel: nextLevel
+                    facilityConstructionWeeks: buildWeeks,
+                    pendingFacilityLevel: nextLevel
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
             };
@@ -312,38 +494,57 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
         }
 
         case 'REFRESH_SPONSOR_MARKET': {
+            if (
+                state.lastSponsorMarketRefreshWeek !== undefined &&
+                state.currentWeek >= state.lastSponsorMarketRefreshWeek &&
+                (state.currentWeek - state.lastSponsorMarketRefreshWeek) < SPONSOR_REFRESH_COOLDOWN_WEEKS
+            ) {
+                return state;
+            }
             const freshSponsors = generateSponsorMarket(state.team.tier, state.team.leagueId);
             return {
                 ...state,
-                availableSponsors: freshSponsors
+                availableSponsors: freshSponsors,
+                lastSponsorMarketRefreshWeek: state.currentWeek
             };
         }
 
         case 'EXPAND_STADIUM': {
             if (state.stadium.capacity >= 120_000) return state;
+            if ((state.stadium.constructionWeeksRemaining || 0) > 0) return state;
             const expansionCost = state.stadium.expansionCost ?? getStadiumExpansionCost(state.stadium.capacity, state.team.tier, state.team.leagueId);
             const expansionCapacity = state.stadium.expansionCapacity ?? Math.min(120_000, Math.floor(state.stadium.capacity * 1.25));
             if (state.finances.balance < expansionCost) return state;
+
+            const buildWeeks = 10;
 
             return {
                 ...state,
                 finances: {
                     ...state.finances,
                     balance: state.finances.balance - expansionCost,
-                    balanceHistory: [...state.finances.balanceHistory, state.finances.balance - expansionCost]
+                    balanceHistory: [...state.finances.balanceHistory, state.finances.balance - expansionCost],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_exp_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'stadium',
+                        label: `Ampliación gradas (${expansionCapacity.toLocaleString()} esp.)`,
+                        amount: -expansionCost,
+                        balanceAfter: state.finances.balance - expansionCost
+                    })
                 },
                 stadium: {
                     ...state.stadium,
-                    capacity: expansionCapacity,
-                    expansionCost: undefined,
-                    expansionCapacity: undefined
+                    constructionWeeksRemaining: buildWeeks,
+                    pendingExpansionCapacity: expansionCapacity
                 },
                 newsFeed: [{
                     id: `stadium_expansion_${Date.now()}`,
-                    headline: 'Estadio Ampliado',
-                    body: `Las obras de ampliación del ${state.stadium.name} han finalizado. La nueva capacidad es de ${expansionCapacity.toLocaleString()} espectadores.`,
+                    headline: 'Obras de Ampliación Iniciadas',
+                    body: `Arrancó la ampliación del ${state.stadium.name} hacia ${expansionCapacity.toLocaleString()} espectadores (${buildWeeks} semanas de obra).`,
                     date: formatDate(state.currentDate),
-                    type: 'achievement' as const,
+                    type: 'institutional' as const,
                     sourceName: 'Comunicado Oficial'
                 }, ...state.newsFeed].slice(0, 25)
             };

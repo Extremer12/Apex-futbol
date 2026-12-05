@@ -1,8 +1,8 @@
 import React from 'react';
 import { Stadium, Team } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
-import { getFacilityUpgradeCost, getStadiumExpansionCost } from '../../../services/economy';
-import { Building2, Hammer, Star, Award } from 'lucide-react';
+import { getFacilityUpgradeCost, getStadiumExpansionCost, computeStadiumMaintenance } from '../../../services/economy';
+import { Building2, Hammer, Star, Award, Clock } from 'lucide-react';
 import { StatCell } from '../transfers/TransferUI';
 
 interface FinancesStadiumTabProps {
@@ -26,6 +26,9 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
     const expansionCapacity = stadium.expansionCapacity || Math.min(120_000, Math.floor(stadium.capacity * 1.25));
     const vipBonusPct = Math.floor((stadium.facilityLevel - 1) * 12.5);
     const maxMatchdayRevenue = Math.floor(stadium.capacity * stadium.ticketPrice * (1 + (stadium.facilityLevel - 1) * 0.125));
+    const isExpanding = (stadium.constructionWeeksRemaining || 0) > 0;
+    const isUpgradingVip = (stadium.facilityConstructionWeeks || 0) > 0;
+    const projectedExpandedMaint = computeStadiumMaintenance(expansionCapacity, team.leagueId, stadium.facilityLevel);
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -49,11 +52,29 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
                 </div>
 
                 <div className="pt-3 border-t border-white/10">
-                    {stadium.capacity < 120_000 ? (
+                    {isExpanding ? (
+                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                                <span className="font-black text-amber-300 flex items-center gap-1.5">
+                                    <Clock className="w-3.5 h-3.5" /> Obra en curso → {(stadium.pendingExpansionCapacity || expansionCapacity).toLocaleString()}
+                                </span>
+                                <span className="font-black text-white tabular-nums">{stadium.constructionWeeksRemaining} sem</span>
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-black/40 overflow-hidden">
+                                <div
+                                    className="h-full bg-amber-400 transition-all duration-300"
+                                    style={{ width: `${Math.min(100, Math.max(10, Math.round(((10 - (stadium.constructionWeeksRemaining || 0)) / 10) * 100)))}%` }}
+                                />
+                            </div>
+                        </div>
+                    ) : stadium.capacity < 120_000 ? (
                         <div className="space-y-2.5">
                             <div className="flex justify-between items-center text-xs">
-                                <span className="text-slate-400">Ampliación a {expansionCapacity.toLocaleString()}</span>
+                                <span className="text-slate-400">Ampliación a {expansionCapacity.toLocaleString()} (10 sem)</span>
                                 <span className="text-[var(--apex-gold)] font-black">+{(expansionCapacity - stadium.capacity).toLocaleString()} butacas</span>
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                                Mantenimiento tras obra: <strong className="text-rose-300">{formatCurrencyShort(projectedExpandedMaint)}/sem</strong>
                             </div>
                             <button
                                 onClick={onRequestExpand}
@@ -65,7 +86,7 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
                                 }`}
                             >
                                 <Hammer className="w-3.5 h-3.5" />
-                                <span>Ampliar Gradas ({formatCurrencyShort(expansionCost)})</span>
+                                <span>Iniciar Obras ({formatCurrencyShort(expansionCost)})</span>
                             </button>
                         </div>
                     ) : (
@@ -113,10 +134,25 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
                 </div>
 
                 <div className="pt-3 border-t border-white/10">
-                    {stadium.facilityLevel < 5 ? (
+                    {isUpgradingVip ? (
+                        <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                                <span className="font-black text-purple-300 flex items-center gap-1.5">
+                                    <Clock className="w-3.5 h-3.5" /> Remodelación Nivel {stadium.pendingFacilityLevel || nextFacilityLevel}
+                                </span>
+                                <span className="font-black text-white tabular-nums">{stadium.facilityConstructionWeeks} sem</span>
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-black/40 overflow-hidden">
+                                <div
+                                    className="h-full bg-purple-400 transition-all duration-300"
+                                    style={{ width: `${Math.min(100, Math.max(15, Math.round(((6 - (stadium.facilityConstructionWeeks || 0)) / 6) * 100)))}%` }}
+                                />
+                            </div>
+                        </div>
+                    ) : stadium.facilityLevel < 5 ? (
                         <div className="space-y-2.5">
                             <div className="flex justify-between items-center text-xs">
-                                <span className="text-slate-400">Palcos Nivel {nextFacilityLevel}</span>
+                                <span className="text-slate-400">Palcos Nivel {nextFacilityLevel} (6 sem)</span>
                                 <span className="text-emerald-400 font-black">+12.5% recaudación</span>
                             </div>
                             <button

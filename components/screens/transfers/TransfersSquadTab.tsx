@@ -125,6 +125,9 @@ export const TransfersSquadTab: React.FC<TransfersSquadTabProps> = React.memo(({
                                             {p.isUntouchable && (
                                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-indigo-500/15 text-indigo-300 shrink-0">Blindado</span>
                                             )}
+                                            {(p.contractYears || 0) <= 1 && (
+                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 shrink-0">Último año</span>
+                                            )}
                                             {division === 'Reserva' && (
                                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-white/10 text-slate-300 shrink-0">Reserva</span>
                                             )}

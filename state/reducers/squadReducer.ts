@@ -1,8 +1,9 @@
 import { GameState, Player, NewsItem } from '../../types';
-import { formatDate } from '../../utils';
+import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
 import { awardPresidentXp, getPresidentialStyleModifiers } from '../../services/presidentialProgression';
 import { canAddYouthProspect, canMoveToReserve, canPromoteToFirstTeam } from '../../services/squadRules';
 import { calculateSquadPower } from '../../services/squadProgressionService';
+import { evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -237,31 +238,90 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
         }
 
         case 'RENEW_PLAYER_CONTRACT': {
-            const { playerId, contractYearsBonus, wageMultiplier } = action.payload;
-            let wageDelta = 0;
-            const updatedSquad = state.team.squad.map(p => {
-                if (p.id !== playerId) return p;
-                const newWage = Math.round(p.wage * wageMultiplier);
-                wageDelta = newWage - p.wage;
-                return {
-                    ...p,
-                    contractYears: p.contractYears + contractYearsBonus,
-                    wage: newWage,
-                    morale: 'Feliz' as const
-                };
+            const { playerId, contractYearsBonus, wageMultiplier = 1.15, newWage: explicitWage, role, renewalBonus = 0 } = action.payload;
+            const normBonus = Math.max(0, normalizeMonetaryValue(renewalBonus, 0));
+            const currentBalance = normalizeMonetaryValue(state.finances.balance, 0);
+            if (normBonus > 0 && currentBalance < normBonus) {
+                return state;
+            }
+
+            const inFirstTeam = state.team.squad.find(p => p.id === playerId);
+            const inReserve = (state.youthAcademy || []).find(p => p.id === playerId);
+            const targetPlayer = inFirstTeam || inReserve;
+            if (!targetPlayer) return state;
+
+            const nextWage = explicitWage !== undefined
+                ? Math.max(500, Math.round(explicitWage))
+                : Math.round(targetPlayer.wage * wageMultiplier);
+            const wageDelta = inFirstTeam ? (nextWage - targetPlayer.wage) : 0;
+
+            if (state.gameMode !== 'FREE' && state.finances.ffp?.embargoActive && (wageDelta > 0 || normBonus > 0)) {
+                return state;
+            }
+
+            if (state.gameMode !== 'FREE' && inFirstTeam && state.finances.wageBudget !== undefined && wageDelta > 0) {
+                const committedWages = state.team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+                if (committedWages + wageDelta > state.finances.wageBudget) {
+                    return state;
+                }
+            }
+
+            const applyRenewal = (p: Player): Player => ({
+                ...p,
+                contractYears: Math.max(1, (p.contractYears || 0) + contractYearsBonus),
+                wage: nextWage,
+                preferredRole: role || p.preferredRole,
+                morale: 'Feliz' as const
             });
-            const updatedReserve = state.youthAcademy.map(p => {
-                if (p.id !== playerId) return p;
-                const newWage = Math.round(p.wage * wageMultiplier);
-                return {
-                    ...p,
-                    contractYears: p.contractYears + contractYearsBonus,
-                    wage: newWage,
-                    morale: 'Feliz' as const
-                };
-            });
+
+            const updatedSquad = state.team.squad.map(p => (p.id === playerId ? applyRenewal(p) : p));
+            const updatedReserve = (state.youthAcademy || []).map(p => (p.id === playerId ? applyRenewal(p) : p));
             const updatedTeam = { ...state.team, squad: updatedSquad };
-            const updatedAllTeams = state.allTeams.map(t => t.id === updatedTeam.id ? updatedTeam : t);
+            const updatedAllTeams = state.allTeams.map(t => (t.id === updatedTeam.id ? updatedTeam : t));
+            const newBalance = currentBalance - normBonus;
+
+            const newsItem: NewsItem = {
+                id: `renew_${Date.now()}_${playerId}`,
+                headline: `Renovación Oficial: ${targetPlayer.name}`,
+                body: `${targetPlayer.name} extendió su vínculo por +${contractYearsBonus} año(s) con un salario semanal de ${formatCurrency(nextWage)}${normBonus > 0 ? ` y prima de firma de ${formatCurrency(normBonus)}` : ''}.`,
+                date: formatDate(state.currentDate),
+                type: 'institutional',
+                sourceName: 'Comunicado Oficial',
+                playerId: targetPlayer.id,
+                playerName: targetPlayer.name,
+                playerPhoto: targetPlayer.photo
+            };
+
+            const renewLedger = normBonus > 0
+                ? appendLedgerEntry(state.finances.ledger, {
+                    id: `led_renew_${Date.now()}_${playerId}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'contract',
+                    label: `Prima renovación: ${targetPlayer.name}`,
+                    amount: -normBonus,
+                    balanceAfter: newBalance
+                })
+                : state.finances.ledger;
+
+            const renewFinancesBase = {
+                ...state.finances,
+                balance: newBalance,
+                weeklyWages: updatedSquad.reduce((sum, p) => sum + (p.wage || 0), 0),
+                ...(normBonus > 0 ? { balanceHistory: [...(state.finances.balanceHistory || []), newBalance] } : {}),
+                ledger: renewLedger
+            };
+            const refreshedRenewFfp = evaluateClubFfpSnapshot({
+                team: updatedTeam,
+                stadium: state.stadium,
+                sponsors: state.sponsors,
+                leagueTables: state.leagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: state.membership,
+                gameMode: state.gameMode,
+                finances: renewFinancesBase
+            }, false).ffp;
 
             return {
                 ...state,
@@ -269,9 +329,10 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 allTeams: updatedAllTeams,
                 youthAcademy: updatedReserve,
                 finances: {
-                    ...state.finances,
-                    weeklyWages: state.finances.weeklyWages + wageDelta
-                }
+                    ...renewFinancesBase,
+                    ffp: refreshedRenewFfp
+                },
+                newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
             };
         }
 

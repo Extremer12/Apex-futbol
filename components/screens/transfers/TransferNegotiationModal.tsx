@@ -35,6 +35,8 @@ interface TransferNegotiationModalProps {
     gameMode?: GameMode;
     transferBudget: number;
     clubBalance: number;
+    wageBudget?: number;
+    committedWages?: number;
     onFinalizeSigning: (payload: {
         player: Player;
         fee: number;
@@ -60,33 +62,39 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     gameMode = 'REALISTIC' as GameMode,
     transferBudget,
     clubBalance,
+    wageBudget,
+    committedWages = 0,
     onFinalizeSigning,
     onClose
 }) => {
     // Normalization
     const normPlayerValue = useMemo(() => normalizeMonetaryValue(negotiatingPlayer.value, 1_000_000), [negotiatingPlayer.value]);
-    const normBudget = useMemo(() => normalizeMonetaryValue(transferBudget, 5_000_000), [transferBudget]);
-    const normBalance = useMemo(() => normalizeMonetaryValue(clubBalance, 5_000_000), [clubBalance]);
-    const maxAvailableCash = Math.max(normBudget, normBalance);
+    const normBudget = useMemo(() => normalizeMonetaryValue(transferBudget, 0), [transferBudget]);
+    const normBalance = useMemo(() => normalizeMonetaryValue(clubBalance, 0), [clubBalance]);
+    const isFreeMode = gameMode === 'FREE';
+    const maxAvailableCash = isFreeMode ? normBalance : Math.min(normBudget, normBalance);
+
+    const isFreeAgent = !sellingTeam;
 
     // Target estimated fee from selling club
     const estimatedDemand = useMemo(() => {
+        if (isFreeAgent) return 0;
         return getEstimatedClubDemand(negotiatingPlayer, myTeam);
-    }, [negotiatingPlayer, myTeam]);
+    }, [negotiatingPlayer, myTeam, isFreeAgent]);
 
     // Stage: 1 = Club Fee, 2 = Player Contract, 3 = Final Confirmation
-    const [step, setStep] = useState<1 | 2 | 3>(1);
+    const [step, setStep] = useState<1 | 2 | 3>(() => (isFreeAgent ? 2 : 1));
 
     // Step 1: Club Fee State
-    const [offerFee, setOfferFee] = useState<number>(() => Math.min(maxAvailableCash, estimatedDemand));
+    const [offerFee, setOfferFee] = useState<number>(() => (isFreeAgent ? 0 : Math.min(maxAvailableCash, estimatedDemand)));
     const [clubAttempts, setClubAttempts] = useState(0);
     const [isClubEvaluating, setIsClubEvaluating] = useState(false);
     const [clubFeedback, setClubFeedback] = useState<{
         status: 'idle' | 'accepted' | 'counter' | 'rejected';
         message: string;
         counterFee?: number;
-    }>({ status: 'idle', message: '' });
-    const [agreedFee, setAgreedFee] = useState<number | null>(null);
+    }>({ status: isFreeAgent ? 'accepted' : 'idle', message: isFreeAgent ? 'Agente libre sin club: negociación directa por €0 de traspaso.' : '' });
+    const [agreedFee, setAgreedFee] = useState<number | null>(() => (isFreeAgent ? 0 : null));
 
     // Step 2: Contract State
     const expectedWage = useMemo(() => {
@@ -203,7 +211,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
 
     // Finalize
     const handleExecuteSigning = () => {
-        if (!agreedFee) return;
+        if (agreedFee === null) return;
         onFinalizeSigning({
             player: negotiatingPlayer,
             fee: agreedFee,
@@ -217,8 +225,11 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     // Probability & Gauge indicators
     const clubFeeRatio = offerFee / Math.max(1, estimatedDemand);
     const wageRatio = offeredWage / Math.max(1, expectedWage);
-    const totalOutlay = (agreedFee || offerFee) + offeredBonus;
-    const canAffordTotal = totalOutlay <= normBalance;
+    const totalOutlay = (agreedFee ?? offerFee) + offeredBonus;
+    const withinTransferCap = isFreeMode || totalOutlay <= normBudget;
+    const withinWageCap = isFreeMode || wageBudget === undefined || (committedWages + offeredWage <= wageBudget);
+    const canAffordFee = offerFee <= normBalance && (isFreeMode || offerFee <= normBudget);
+    const canAffordTotal = totalOutlay <= normBalance && withinTransferCap && withinWageCap;
 
     return (
         <Modal
@@ -261,26 +272,27 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                 {/* 2. PROGRESS STEPPER */}
                 <div className="px-4 py-2.5 bg-black/40 border-b border-white/5 flex items-center justify-between text-xs font-bold">
                     <button
-                        onClick={() => setStep(1)}
-                        className={`flex items-center gap-1.5 transition-colors cursor-pointer ${
-                            step === 1 ? 'text-[var(--apex-gold)] font-black' : agreedFee ? 'text-emerald-400' : 'text-slate-500'
+                        onClick={() => { if (!isFreeAgent) setStep(1); }}
+                        disabled={isFreeAgent}
+                        className={`flex items-center gap-1.5 transition-colors ${
+                            isFreeAgent ? 'text-emerald-400 cursor-default' : step === 1 ? 'text-[var(--apex-gold)] font-black cursor-pointer' : agreedFee !== null ? 'text-emerald-400 cursor-pointer' : 'text-slate-500 cursor-pointer'
                         }`}
                     >
                         <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                            agreedFee ? 'bg-emerald-500/20 text-emerald-400' : step === 1 ? 'bg-[var(--apex-gold)] text-black' : 'bg-white/10'
+                            agreedFee !== null ? 'bg-emerald-500/20 text-emerald-400' : step === 1 ? 'bg-[var(--apex-gold)] text-black' : 'bg-white/10'
                         }`}>
-                            {agreedFee ? <Check className="w-3 h-3 stroke-[3]" /> : '1'}
+                            {agreedFee !== null ? <Check className="w-3 h-3 stroke-[3]" /> : '1'}
                         </span>
-                        <span>1. Traspaso Club</span>
+                        <span>{isFreeAgent ? '1. Libre (€0)' : '1. Traspaso Club'}</span>
                     </button>
 
                     <div className={`w-8 h-px ${agreedFee ? 'bg-emerald-500/50' : 'bg-white/10'}`} />
 
                     <button
-                        onClick={() => { if (agreedFee) setStep(2); }}
-                        disabled={!agreedFee}
+                        onClick={() => { if (agreedFee !== null) setStep(2); }}
+                        disabled={agreedFee === null}
                         className={`flex items-center gap-1.5 transition-colors ${
-                            !agreedFee ? 'opacity-40 cursor-not-allowed' : step === 2 ? 'text-[var(--apex-gold)] font-black cursor-pointer' : isContractAgreed ? 'text-emerald-400 cursor-pointer' : 'text-slate-400 cursor-pointer'
+                            agreedFee === null ? 'opacity-40 cursor-not-allowed' : step === 2 ? 'text-[var(--apex-gold)] font-black cursor-pointer' : isContractAgreed ? 'text-emerald-400 cursor-pointer' : 'text-slate-400 cursor-pointer'
                         }`}
                     >
                         <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
@@ -294,7 +306,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                     <div className={`w-8 h-px ${isContractAgreed ? 'bg-emerald-500/50' : 'bg-white/10'}`} />
 
                     <button
-                        onClick={() => { if (agreedFee && isContractAgreed) setStep(3); }}
+                        onClick={() => { if (agreedFee !== null && isContractAgreed) setStep(3); }}
                         disabled={!isContractAgreed}
                         className={`flex items-center gap-1.5 transition-colors ${
                             !isContractAgreed ? 'opacity-40 cursor-not-allowed' : step === 3 ? 'text-emerald-400 font-black cursor-pointer' : 'text-slate-400 cursor-pointer'
@@ -325,8 +337,8 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                                     <span className="text-xs font-bold text-[var(--apex-gold)]">{formatTransferFee(estimatedDemand)}</span>
                                 </div>
                                 <div className="col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l border-white/5 pt-1.5 sm:pt-0">
-                                    <span className="text-[10px] text-slate-500 font-semibold uppercase block">Tesorería Disponible</span>
-                                    <span className="text-xs font-bold text-emerald-400">{formatTransferFee(normBalance)}</span>
+                                    <span className="text-[10px] text-slate-500 font-semibold uppercase block">Disponible Fichajes</span>
+                                    <span className="text-xs font-bold text-emerald-400">{formatTransferFee(maxAvailableCash)}</span>
                                 </div>
                             </div>
 
@@ -352,9 +364,9 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
 
                                 <input
                                     type="range"
-                                    min={Math.max(500_000, Math.round(normPlayerValue * 0.4))}
-                                    max={Math.max(normBalance, estimatedDemand * 1.5)}
-                                    step={500_000}
+                                    min={Math.max(100_000, Math.round(normPlayerValue * 0.4))}
+                                    max={Math.max(maxAvailableCash, estimatedDemand * 1.5)}
+                                    step={normPlayerValue < 2_000_000 ? 100_000 : 500_000}
                                     value={offerFee}
                                     onChange={e => setOfferFee(Number(e.target.value))}
                                     className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
@@ -385,7 +397,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => setOfferFee(prev => Math.min(normBalance, prev + 1_000_000))}
+                                        onClick={() => setOfferFee(prev => Math.min(maxAvailableCash, prev + 1_000_000))}
                                         className="py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer"
                                     >
                                         +1M
@@ -437,16 +449,18 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                             {clubFeedback.status !== 'accepted' && (
                                 <button
                                     onClick={handleSendClubOffer}
-                                    disabled={isClubEvaluating || offerFee > normBalance || clubFeedback.status === 'rejected'}
+                                    disabled={isClubEvaluating || !canAffordFee || clubFeedback.status === 'rejected'}
                                     className="w-full py-3 bg-[var(--apex-gold)] hover:bg-yellow-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[var(--apex-gold)]/20 disabled:opacity-40 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                                 >
                                     <Building2 className="w-4 h-4" />
                                     <span>
-                                        {isClubEvaluating 
-                                            ? 'Consultando con la Directiva...' 
-                                            : offerFee > normBalance 
-                                                ? 'Fondos Insuficientes' 
-                                                : `Presentar Oferta de ${formatCurrency(offerFee)}`}
+                                        {isClubEvaluating
+                                            ? 'Consultando con la Directiva...'
+                                            : offerFee > normBalance
+                                                ? 'Fondos Insuficientes en Caja'
+                                                : !isFreeMode && offerFee > normBudget
+                                                    ? 'Supera Presupuesto de Fichajes'
+                                                    : `Presentar Oferta de ${formatCurrency(offerFee)}`}
                                     </span>
                                 </button>
                             )}
@@ -658,7 +672,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                             <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-3">
                                 <div className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
                                     <span className="text-slate-400">Coste de Traspaso (al club):</span>
-                                    <span className="font-bold text-white">{formatCurrency(agreedFee || offerFee)}</span>
+                                    <span className="font-bold text-white">{isFreeAgent ? '€0 (Agente Libre)' : formatCurrency(agreedFee ?? offerFee)}</span>
                                 </div>
                                 <div className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
                                     <span className="text-slate-400">Prima de Fichaje:</span>
@@ -686,7 +700,13 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                             >
                                 <PenTool className="w-4 h-4" />
                                 <span>
-                                    {canAffordTotal ? '👑 Estampar Firma Presidencial y Fichar' : 'Fondos Insuficientes en Tesorería'}
+                                    {canAffordTotal
+                                        ? '👑 Estampar Firma Presidencial y Fichar'
+                                        : !withinTransferCap
+                                            ? 'Supera Presupuesto de Fichajes'
+                                            : !withinWageCap
+                                                ? 'Supera Tope Salarial Semanal'
+                                                : 'Fondos Insuficientes en Tesorería'}
                                 </span>
                             </button>
                         </div>

@@ -269,6 +269,18 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
             {/* TAB 1: PRIMER EQUIPO */}
             {activeTab === 'FIRST_TEAM' && (
                 <div className="space-y-3">
+                    {(() => {
+                        const expiringCount = squad.filter(p => (p.contractYears || 0) <= 1).length;
+                        if (expiringCount === 0) return null;
+                        return (
+                            <div className="px-3.5 py-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 flex items-center gap-2.5 text-xs text-amber-200">
+                                <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                                <span>
+                                    <strong className="text-amber-300">{expiringCount} futbolista{expiringCount > 1 ? 's' : ''}</strong> en su último año de contrato. Toca su ficha para negociar renovación o venderlos antes que queden libres.
+                                </span>
+                            </div>
+                        );
+                    })()}
                     {/* Search + Filter Button */}
                     <div className="flex items-center gap-2">
                         <div className="relative flex-1">
@@ -368,6 +380,10 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                                     ) : player.isSuspended ? (
                                                         <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
                                                             Sanción {player.suspensionWeeksRemaining}p
+                                                        </span>
+                                                    ) : (player.contractYears || 0) <= 1 ? (
+                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 shrink-0">
+                                                            Último año
                                                         </span>
                                                     ) : player.isTransferListed ? (
                                                         <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/15 text-amber-400 shrink-0">

@@ -8,6 +8,7 @@ import { EmptyState } from '../transfers/TransferUI';
 interface FinancesSponsorsTabProps {
     sponsors: Sponsor[];
     availableSponsors: Sponsor[];
+    refreshCooldownWeeks?: number;
     onStartNegotiation: (sponsor: Sponsor) => void;
     onRequestTermination: (sponsor: Sponsor) => void;
     onRefreshMarket: () => void;
@@ -24,10 +25,12 @@ const SLOT_FILTERS: { key: Sponsor['type'] | 'all'; label: string }[] = [
 export const FinancesSponsorsTab: React.FC<FinancesSponsorsTabProps> = React.memo(({
     sponsors,
     availableSponsors,
+    refreshCooldownWeeks = 0,
     onStartNegotiation,
     onRequestTermination,
     onRefreshMarket
 }) => {
+    const canRefresh = refreshCooldownWeeks <= 0;
     const [selectedSlotFilter, setSelectedSlotFilter] = useState<Sponsor['type'] | 'all'>('all');
 
     const filteredOffers = useMemo(() => {
@@ -106,10 +109,15 @@ export const FinancesSponsorsTab: React.FC<FinancesSponsorsTabProps> = React.mem
                     </h3>
                     <button
                         onClick={onRefreshMarket}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border border-white/10 text-[11px] font-bold cursor-pointer"
+                        disabled={!canRefresh}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold ${
+                            canRefresh
+                                ? 'bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white border-white/10 cursor-pointer'
+                                : 'bg-white/[0.02] text-slate-500 border-white/5 cursor-not-allowed'
+                        }`}
                     >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Renovar mercado</span>
+                        <span>{canRefresh ? 'Renovar mercado' : `Renovar en ${refreshCooldownWeeks} sem`}</span>
                     </button>
                 </div>
 
@@ -190,9 +198,14 @@ export const FinancesSponsorsTab: React.FC<FinancesSponsorsTabProps> = React.mem
                             action={
                                 <button
                                     onClick={onRefreshMarket}
-                                    className="px-4 py-2 rounded-xl bg-[var(--apex-gold)] text-slate-950 text-xs font-black uppercase tracking-wider cursor-pointer"
+                                    disabled={!canRefresh}
+                                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider ${
+                                        canRefresh
+                                            ? 'bg-[var(--apex-gold)] text-slate-950 cursor-pointer'
+                                            : 'bg-white/5 text-slate-500 cursor-not-allowed'
+                                    }`}
                                 >
-                                    Renovar mercado
+                                    {canRefresh ? 'Renovar mercado' : `Disponible en ${refreshCooldownWeeks} sem`}
                                 </button>
                             }
                         />

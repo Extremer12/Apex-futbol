@@ -8,7 +8,15 @@ import { BottomSheet, StatCell } from '../transfers/TransferUI';
 interface SponsorNegotiationModalProps {
     sponsor: Sponsor | null;
     onClose: () => void;
-    onAccept: (sponsorId: string, negotiatedIncome: number, customSigningBonus: number, fanImpact: number) => void;
+    onAccept: (
+        sponsorId: string,
+        negotiatedIncome: number,
+        customSigningBonus: number,
+        fanImpact: number,
+        bonus?: Sponsor['bonus'],
+        clauses?: string[],
+        performanceCommitment?: boolean
+    ) => void;
     onRejectOffer: (sponsorId: string) => void;
 }
 
@@ -30,54 +38,72 @@ export const SponsorNegotiationModal: React.FC<SponsorNegotiationModalProps> = R
         if (!sponsor) return;
 
         let finalIncome = sponsor.weeklyIncome;
-        let finalSigningBonus = sponsor.signingBonus ?? Math.floor(sponsor.weeklyIncome * 4);
+        const baseSigning = sponsor.signingBonus ?? Math.floor(sponsor.weeklyIncome * 4);
+        let finalSigningBonus = baseSigning;
+        let finalBonus = sponsor.bonus;
+        let finalClauses = sponsor.clauses ? [...sponsor.clauses] : [];
+        let isPerformanceDeal = false;
         const fanImpact = sponsor.fanApprovalImpact || 0;
         let message = '';
 
         if (strategy === 'standard') {
             message = `${sponsor.name} ratificó la propuesta estándar con un bono inicial de ${formatCurrency(finalSigningBonus)}.`;
-        } else if (strategy === 'high_wage') {
-            if (Math.random() <= 0.75) {
-                finalIncome = Math.round(sponsor.weeklyIncome * 1.15);
-                message = `Acuerdo cerrado. ${sponsor.name} aceptó mejorar el fijo semanal a ${formatCurrency(finalIncome)}/sem (+15%).`;
+        } else if (strategy === 'signing_bonus') {
+            if (Math.random() <= 0.80) {
+                finalSigningBonus = Math.round(baseSigning * 1.55);
+                finalIncome = Math.round(sponsor.weeklyIncome * 0.90);
+                message = `Liquidez priorizada. ${sponsor.name} adelantará ${formatCurrency(finalSigningBonus)} al firmar a cambio de un fijo de ${formatCurrency(finalIncome)}/sem (-10%).`;
             } else {
                 onRejectOffer(sponsor.id);
                 setResult({
                     success: false,
-                    message: `${sponsor.name} consideró excesivas tus pretensiones y retiró la oferta.`
+                    message: `La junta de ${sponsor.name} denegó el anticipo de caja y descartó el acuerdo.`
                 });
                 setPhase('result');
                 return;
             }
-        } else if (strategy === 'signing_bonus') {
-            if (Math.random() <= 0.70) {
-                finalSigningBonus = Math.round((sponsor.signingBonus ?? (sponsor.weeklyIncome * 4)) * 1.50);
-                message = `Liquidez aprobada. ${sponsor.name} adelantará un bono de firma de ${formatCurrency(finalSigningBonus)}.`;
+        } else if (strategy === 'high_wage') {
+            if (Math.random() <= 0.68) {
+                finalIncome = Math.round(sponsor.weeklyIncome * 1.15);
+                finalSigningBonus = Math.round(baseSigning * 0.75);
+                message = `Acuerdo cerrado. El fijo semanal sube a ${formatCurrency(finalIncome)}/sem (+15%) con un bono de firma reducido a ${formatCurrency(finalSigningBonus)}.`;
             } else {
                 onRejectOffer(sponsor.id);
                 setResult({
                     success: false,
-                    message: `La junta de ${sponsor.name} denegó el anticipo extraordinario y descartó el acuerdo.`
+                    message: `${sponsor.name} consideró excesivas tus pretensiones salariales y retiró la oferta.`
                 });
                 setPhase('result');
                 return;
             }
         } else if (strategy === 'performance_gamble') {
-            if (Math.random() <= 0.85) {
-                finalIncome = Math.round(sponsor.weeklyIncome * 1.30);
-                message = `Pacto sellado. El ingreso semanal sube a ${formatCurrency(finalIncome)}/sem (+30%) sujeto al proyecto deportivo.`;
+            if (Math.random() <= 0.78) {
+                finalIncome = Math.round(sponsor.weeklyIncome * 0.88);
+                isPerformanceDeal = true;
+                const objectiveTarget = sponsor.bonus || {
+                    condition: 'top6' as const,
+                    amount: Math.floor(sponsor.weeklyIncome * 6)
+                };
+                finalBonus = {
+                    ...objectiveTarget,
+                    amount: Math.round(objectiveTarget.amount * 2)
+                };
+                if (!finalClauses.some(c => c.toLowerCase().includes('objetivos'))) {
+                    finalClauses.push('Contrato por objetivos: penalización de 4 semanas si no cumples la meta');
+                }
+                message = `Pacto por objetivos firmado. El fijo base queda en ${formatCurrency(finalIncome)}/sem (-12%), pero duplicas el premio por metas (${formatCurrency(finalBonus.amount)}) con cláusula de penalización.`;
             } else {
                 onRejectOffer(sponsor.id);
                 setResult({
                     success: false,
-                    message: `${sponsor.name} no compartió las exigencias deportivas y canceló la negociación.`
+                    message: `${sponsor.name} rechazó el esquema variable y canceló la negociación.`
                 });
                 setPhase('result');
                 return;
             }
         }
 
-        onAccept(sponsor.id, finalIncome, finalSigningBonus, fanImpact);
+        onAccept(sponsor.id, finalIncome, finalSigningBonus, fanImpact, finalBonus, finalClauses, isPerformanceDeal);
         setResult({ success: true, message });
         setPhase('result');
     };
@@ -111,29 +137,29 @@ export const SponsorNegotiationModal: React.FC<SponsorNegotiationModalProps> = R
                             {
                                 id: 'standard' as const,
                                 title: 'Aceptar oferta base',
-                                desc: 'Firma inmediata con el fijo y bono pactados.',
+                                desc: 'Equilibrio sin concesiones ni penalizaciones extra.',
                                 rate: '100% éxito',
                                 tone: 'bg-emerald-500/15 text-emerald-400'
                             },
                             {
-                                id: 'high_wage' as const,
-                                title: 'Exigir +15% fijo semanal',
-                                desc: 'Mayor ingreso recurrente por visibilidad del club.',
-                                rate: '75% éxito',
-                                tone: 'bg-sky-500/15 text-sky-400'
-                            },
-                            {
                                 id: 'signing_bonus' as const,
-                                title: 'Exigir +50% bono de firma',
-                                desc: 'Inyección inmediata de caja para el mercado.',
-                                rate: '70% éxito',
+                                title: 'Priorizar liquidez (+55% bono hoy / -10% sem)',
+                                desc: 'Inyección inmediata para fichajes u obras sacrificando renta semanal.',
+                                rate: '80% éxito',
                                 tone: 'bg-amber-500/15 text-amber-400'
                             },
                             {
+                                id: 'high_wage' as const,
+                                title: 'Exigir +15% fijo semanal (-25% bono hoy)',
+                                desc: 'Maximiza el flujo semanal a cambio de menor adelanto y riesgo de ruptura.',
+                                rate: '68% éxito',
+                                tone: 'bg-sky-500/15 text-sky-400'
+                            },
+                            {
                                 id: 'performance_gamble' as const,
-                                title: 'Pacto de rendimiento (+30%)',
-                                desc: 'Máximo fijo semanal ligado a metas deportivas.',
-                                rate: '85% éxito',
+                                title: 'Pacto por objetivos (2x premio / -12% fijo)',
+                                desc: 'Dobla el bono deportivo si cumples la meta, pero penaliza -4 sem si fallas.',
+                                rate: '78% éxito',
                                 tone: 'bg-purple-500/15 text-purple-400'
                             },
                         ].map(opt => (

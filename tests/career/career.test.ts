@@ -1411,12 +1411,19 @@ test('Bloque 4 — seasonManager finishes unplayed league matches and re-sorts t
         return t;
     });
 
-    // Clear user's last 4 league matches so they remain unplayed at season transition
+    // Mark league schedule already played except user's 4 remaining matches vs weak teams
     let cleared = 0;
+    const ligaTeamIds = new Set(table.map(r => r.teamId));
     state.schedule = state.schedule.map(m => {
-        if (!m.isCupMatch && (m.homeTeamId === club.id || m.awayTeamId === club.id) && cleared < 4) {
+        if (m.isCupMatch) return m;
+        const involvesUser = m.homeTeamId === club.id || m.awayTeamId === club.id;
+        const involvesRival = m.homeTeamId === rivalId || m.awayTeamId === rivalId;
+        if (involvesUser && !involvesRival && cleared < 4) {
             cleared++;
             return { ...m, result: undefined };
+        }
+        if (ligaTeamIds.has(m.homeTeamId) || ligaTeamIds.has(m.awayTeamId)) {
+            return { ...m, result: { homeScore: 0, awayScore: 0 } };
         }
         return m;
     });

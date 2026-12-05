@@ -4,6 +4,7 @@ import { GameAction } from '../../state/reducer';
 import { useGameStore } from '../../state/gameStore';
 import { getAvailableMarketPlayers, getGlobalPlayerIndex } from '../../services/playerIndex';
 import { generateCounterOfferDecision } from '../../services/gameLogic';
+import { computeInitialWageBudget } from '../../services/economy';
 import {
     formatCurrency,
     formatWeeklyWage,
@@ -14,6 +15,7 @@ import {
 } from '../../utils';
 import {
     Clock,
+    ShieldAlert,
     Sliders,
     X
 } from 'lucide-react';
@@ -68,33 +70,47 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
     const [counterValue, setCounterValue] = useState<number>(0);
     const [isEvaluatingCounter, setIsEvaluatingCounter] = useState(false);
 
-    // Financial normalization
+    // Financial normalization & honest pool limits
     const normBudget = useMemo(() => normalizeMonetaryValue(finances.transferBudget, 0), [finances.transferBudget]);
     const normBalance = useMemo(() => normalizeMonetaryValue(finances.balance, 0), [finances.balance]);
+    const committedWages = useMemo(() => myTeam.squad.reduce((sum, p) => sum + (p.wage || 0), 0), [myTeam.squad]);
+    const normWageBudget = useMemo(
+        () => finances.wageBudget ?? computeInitialWageBudget(myTeam, myTeam.leagueId),
+        [finances.wageBudget, myTeam]
+    );
+    const totalBudgetPool = Math.max(committedWages * 52, normBudget + (normWageBudget * 52));
+    const minWageCap = committedWages;
+    const maxWageCap = Math.max(minWageCap, Math.floor(totalBudgetPool / 52));
 
-    // Presidential Budget Reallocation Modal
+    // Presidential Budget Reallocation Modal (Fichajes ↔ Masa Salarial)
     const [showBudgetModal, setShowBudgetModal] = useState(false);
-    const [newBudgetDraft, setNewBudgetDraft] = useState(normBudget);
+    const [wageCapDraft, setWageCapDraft] = useState(normWageBudget);
 
     useEffect(() => {
         if (!showBudgetModal) {
-            setNewBudgetDraft(normBudget);
+            setWageCapDraft(normWageBudget);
         }
-    }, [normBudget, showBudgetModal]);
+    }, [normWageBudget, showBudgetModal]);
 
     // O(1) teams index map (reused from global player index)
     const teamsById = useMemo(() => getGlobalPlayerIndex(allTeams).teamsById, [allTeams]);
 
-    // Memoized available market players derived from cached global player index
+    // Memoized available market players derived from cached global player index (+ Free Agents pool)
     const { availablePlayers, playerTeamMap, playerSearchById, teamSearchById } = useMemo(
-        () => getAvailableMarketPlayers(allTeams, myTeam.id, myTeam.squad, gameState.youthAcademy || []),
-        [allTeams, myTeam.id, myTeam.squad, gameState.youthAcademy]
+        () => getAvailableMarketPlayers(allTeams, myTeam.id, myTeam.squad, gameState.youthAcademy || [], gameState.freeAgents || []),
+        [allTeams, myTeam.id, myTeam.squad, gameState.youthAcademy, gameState.freeAgents]
     );
 
     const reservePlayers = gameState.youthAcademy || [];
+    const ffpEmbargoActive = gameState.gameMode !== 'FREE' && Boolean(finances.ffp?.embargoActive);
 
     // Start Negotiation
     const startNegotiation = (player: Player) => {
+        const isClubTransfer = playerTeamMap.has(player.id);
+        if (ffpEmbargoActive && isClubTransfer) {
+            showToast('Embargo FFP activo: solo puedes incorporar Agentes Libres (€0 sin prima) hasta sanear las finanzas.', 'warning');
+            return;
+        }
         const regCheck = canRegisterInFirstTeam(
             myTeam.squad,
             reservePlayers,
@@ -123,9 +139,18 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
         signingBonus: number;
     }) => {
         const totalCashNeeded = payload.fee + payload.signingBonus;
+        const isFreeMode = gameState.gameMode === 'FREE';
 
+        if (!isFreeMode && ffpEmbargoActive && totalCashNeeded > 0) {
+            showToast("Embargo FFP activo: las operaciones con pago de traspaso o prima están suspendidas.", 'error');
+            return;
+        }
         if (totalCashNeeded > normBalance) {
             showToast("El saldo total en tesorería del club no cubre el desembolso inicial de la operación.", 'error');
+            return;
+        }
+        if (!isFreeMode && totalCashNeeded > normBudget) {
+            showToast("Supera el presupuesto autorizado de fichajes. Reasigna margen desde Salarios o vende jugadores.", 'error');
             return;
         }
 
@@ -138,6 +163,10 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
         );
         if (!regCheck.allowed) {
             showToast(regCheck.reason || 'Sin cupos disponibles en Primer Equipo ni Reserva.', 'error');
+            return;
+        }
+        if (!isFreeMode && regCheck.target !== 'RESERVE' && committedWages + payload.wage > normWageBudget) {
+            showToast("El salario supera el tope salarial semanal autorizado. Ajusta el reparto Fichajes ↔ Salarios.", 'error');
             return;
         }
 
@@ -255,9 +284,9 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     )}
                 </div>
                 <button
-                    onClick={() => { setNewBudgetDraft(normBudget); setShowBudgetModal(true); }}
-                    className="flex items-center gap-2.5 pl-3 pr-2.5 py-2 rounded-2xl bg-[#0D1220] border border-white/10 hover:border-[var(--apex-gold)]/40 text-left"
-                    title="Ajustar presupuesto"
+                    onClick={() => { setWageCapDraft(normWageBudget); setShowBudgetModal(true); }}
+                    className="flex items-center gap-2.5 pl-3 pr-2.5 py-2 rounded-2xl bg-[#0D1220] border border-white/10 hover:border-[var(--apex-gold)]/40 text-left cursor-pointer"
+                    title="Ajustar reparto Fichajes ↔ Masa Salarial"
                 >
                     <div>
                         <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Presupuesto</span>
@@ -266,6 +295,20 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     <Sliders className="w-4 h-4 text-slate-500" />
                 </button>
             </header>
+
+            {ffpEmbargoActive && (
+                <div className="apex-card p-3.5 rounded-2xl border-rose-500/45 bg-rose-950/25 flex items-start gap-3">
+                    <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                        <span className="font-black text-rose-300 uppercase tracking-wider block">
+                            Embargo de Fichajes FFP Activo
+                        </span>
+                        <span className="text-slate-300">
+                            Traspasos con coste y primas bloqueados ({finances.ffp?.reason || 'desequilibrio financiero'}). Solo puedes negociar Agentes Libres (€0 sin prima) o vender jugadores para levantar la sanción.
+                        </span>
+                    </div>
+                </div>
+            )}
 
             {/* 2. TABS (sticky) */}
             <nav className="sticky top-0 z-20 -mx-3 sm:mx-0 px-3 sm:px-0 py-1.5 bg-[var(--apex-darker,#070A13)]/95 backdrop-blur">
@@ -348,6 +391,8 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     gameMode={gameState.gameMode}
                     transferBudget={normBudget}
                     clubBalance={normBalance}
+                    wageBudget={normWageBudget}
+                    committedWages={committedWages}
                     onFinalizeSigning={handleFinalizeSigning}
                     onClose={() => setNegotiatingPlayer(null)}
                 />
@@ -365,62 +410,70 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                 />
             )}
 
-            {/* 6. PRESIDENTIAL BUDGET ALLOCATION MODAL */}
+            {/* 6. PRESIDENTIAL BUDGET ALLOCATION MODAL (ZERO-SUM: FICHAJES ↔ SALARIOS) */}
             <Modal
                 isOpen={showBudgetModal}
                 onClose={() => setShowBudgetModal(false)}
-                title="Asignación Presidencial de Fondos"
+                title="Reparto Presupuestario del Club"
                 maxWidth="max-w-lg"
             >
+                {(() => {
+                    const clampedWage = Math.max(minWageCap, Math.min(maxWageCap, Math.round(wageCapDraft)));
+                    const draftTransfer = Math.max(0, Math.round(totalBudgetPool - (clampedWage * 52)));
+                    return (
                 <div className="space-y-5">
                     <div className="flex items-center gap-2.5 text-xs text-slate-400">
                         <div className="w-9 h-9 rounded-xl bg-[var(--apex-gold)]/10 border border-[var(--apex-gold)]/30 flex items-center justify-center text-[var(--apex-gold)] shrink-0">
                             <Sliders className="w-4 h-4" />
                         </div>
-                        <p>Ajusta el presupuesto destinado a traspasos con cargo a tesorería</p>
+                        <p>Reequilibra tu margen autorizado entre Fichajes y Tope Salarial sin alterar la caja real.</p>
                     </div>
 
-                    {/* Balance status */}
-                    <div className="grid grid-cols-2 gap-3 text-center">
+                    {/* Allocation Preview */}
+                    <div className="grid grid-cols-3 gap-2.5 text-center">
                         <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Saldo en Tesorería</span>
-                            <span className="text-sm font-black text-emerald-400">{formatCurrency(normBalance)}</span>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Tesorería Real</span>
+                            <span className="text-sm font-black text-white">{formatCurrency(normBalance)}</span>
                         </div>
                         <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Presupuesto Actual</span>
-                            <span className="text-sm font-black text-[var(--apex-gold)]">{formatCurrency(normBudget)}</span>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Fichajes</span>
+                            <span className="text-sm font-black text-[var(--apex-gold)]">{formatCurrency(draftTransfer)}</span>
+                        </div>
+                        <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Tope Salarial</span>
+                            <span className="text-sm font-black text-emerald-400">{formatWeeklyWage(clampedWage)}</span>
                         </div>
                     </div>
 
                     {/* Slider & Presets */}
                     <div className="space-y-3 p-4 rounded-2xl bg-black/40 border border-white/10">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-300">Nuevo Presupuesto Asignado:</span>
-                            <span className="text-base font-black text-[var(--apex-gold)]">{formatCurrency(newBudgetDraft)}</span>
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-slate-300">Margen Salarial Libre:</span>
+                            <span className="font-black text-emerald-400">{formatWeeklyWage(Math.max(0, clampedWage - committedWages))}</span>
                         </div>
 
                         <input
                             type="range"
-                            min={0}
-                            max={Math.max(normBalance, 10_000_000)}
-                            step={1_000_000}
-                            value={newBudgetDraft}
-                            onChange={(e) => setNewBudgetDraft(Number(e.target.value))}
-                            className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
+                            min={minWageCap}
+                            max={maxWageCap}
+                            step={Math.max(500, Math.round((maxWageCap - minWageCap) / 40) || 500)}
+                            value={clampedWage}
+                            onChange={(e) => setWageCapDraft(Number(e.target.value))}
+                            disabled={maxWageCap <= minWageCap}
+                            className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none disabled:opacity-40"
                         />
 
-                        <div className="grid grid-cols-4 gap-2">
+                        <div className="grid grid-cols-3 gap-2">
                             {[
-                                { label: '25%', factor: 0.25 },
-                                { label: '50%', factor: 0.50 },
-                                { label: '75%', factor: 0.75 },
-                                { label: '100% (Todo)', factor: 1.0 },
+                                { label: 'Priorizar Fichajes', val: minWageCap },
+                                { label: 'Equilibrio 50/50', val: Math.round(minWageCap + (maxWageCap - minWageCap) * 0.5) },
+                                { label: 'Priorizar Salarios', val: maxWageCap },
                             ].map(p => (
                                 <button
                                     key={p.label}
                                     type="button"
-                                    onClick={() => setNewBudgetDraft(Math.round(normBalance * p.factor))}
-                                    className="py-1.5 px-2 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer active:scale-95 transition-all"
+                                    onClick={() => setWageCapDraft(p.val)}
+                                    className="py-1.5 px-2 bg-white/5 hover:bg-white/10 rounded-lg text-[11px] font-bold text-slate-300 border border-white/5 cursor-pointer active:scale-95 transition-all"
                                 >
                                     {p.label}
                                 </button>
@@ -440,21 +493,23 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                             type="button"
                             onClick={() => {
                                 dispatch({
-                                    type: 'UPDATE_FINANCES',
+                                    type: 'SET_BUDGET_ALLOCATION',
                                     payload: {
-                                        ...finances,
-                                        transferBudget: newBudgetDraft
+                                        transferBudget: draftTransfer,
+                                        wageBudget: clampedWage
                                     }
                                 });
-                                showToast(`Presupuesto de traspasos establecido en ${formatCurrency(newBudgetDraft)}`, 'success');
+                                showToast(`Reparto confirmado: ${formatCurrency(draftTransfer)} fichajes · ${formatWeeklyWage(clampedWage)} salarios`, 'success');
                                 setShowBudgetModal(false);
                             }}
                             className="flex-1 py-3 rounded-xl bg-[var(--apex-gold)] hover:bg-yellow-400 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer shadow-lg shadow-[var(--apex-gold)]/20 active:scale-98 transition-all"
                         >
-                            Confirmar Presupuesto
+                            Confirmar Reparto
                         </button>
                     </div>
                 </div>
+                    );
+                })()}
             </Modal>
         </div>
     );

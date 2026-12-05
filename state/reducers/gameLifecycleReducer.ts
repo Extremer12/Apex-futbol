@@ -2,7 +2,8 @@
 import React from 'react';
 import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition } from '../../types';
 import { generateRandomCoach, generateCoachMarket } from '../../services/coaching';
-import { generateStadium, generateSponsorMarket, calculateFinancialBreakdown, getNetWeeklyIncome, generateSponsor, getBaseWeeklyIncome } from '../../services/economy';
+import { generateStadium, generateSponsorMarket, calculateFinancialBreakdown, getNetWeeklyIncome, generateSponsor, getBaseWeeklyIncome, computeInitialWageBudget, computeStadiumMaintenance, evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
+import { generateInitialFreeAgents } from '../../services/freeAgentsService';
 import { generateClubMembership, calculateMembershipRevenue, processWeeklyMembershipUpdate } from '../../services/membership';
 import { checkDerbyMatch } from '../../services/simulation/derbyRegistry';
 import { initializeGame } from '../../services/gameFactory';
@@ -17,7 +18,7 @@ import {
     calculateBaselinePresidentXp,
     getPresidentialStyleModifiers
 } from '../../services/presidentialProgression';
-import { formatDate, isTransferWindowOpen } from '../../utils';
+import { formatCurrency, formatDate, isTransferWindowOpen } from '../../utils';
 import { ensureSquadNationalities, getLeagueCountryCode } from '../../services/nationalityService';
 import { sanitizeIncomingOffers } from '../../services/squadRules';
 import { getRegisteredTeams } from '../../services/teamCatalogRegistry';
@@ -117,11 +118,13 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const sponsors = loadedState.sponsors || [];
             const availableSponsors = loadedState.availableSponsors || generateSponsorMarket(playerTeamWithCoach.tier);
 
-            // Ensure finances has breakdown if missing (will be calculated next week)
+            // Ensure finances has breakdown, wageBudget & ledger if missing (legacy save migration)
             const finances = {
                 ...loadedState.finances,
+                wageBudget: loadedState.finances.wageBudget ?? computeInitialWageBudget(playerTeamWithCoach, playerTeamWithCoach.leagueId),
                 membershipPolicy: loadedState.finances.membershipPolicy || 'standard',
-                breakdown: loadedState.finances.breakdown || undefined
+                breakdown: loadedState.finances.breakdown || undefined,
+                ledger: loadedState.finances.ledger || [],
             };
 
             // 4. League Tables Migration
@@ -189,6 +192,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 leagueTables,
                 cups: fullCups,
                 cinematicQueue,
+                freeAgents: loadedState.freeAgents || generateInitialFreeAgents(playerTeamWithCoach.leagueId, playerTeamWithCoach.tier, 20),
                 preferredCurrency: loadedState.preferredCurrency || 'EUR',
                 preferredLanguage,
                 gameMode: loadedState.gameMode || loadedState.playerProfile?.gameMode || 'REALISTIC',
@@ -245,8 +249,49 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 (m.homeTeamId === state.team.id || m.awayTeamId === state.team.id)
             );
             const wasHomeMatch = currentMatch?.homeTeamId === state.team.id;
-
             const styleMods = getPresidentialStyleModifiers(state.playerProfile?.style);
+
+            // Award match XP and apply presidential style confidence modifiers BEFORE breakdown
+            // so match outcome (win bonuses) and cup status feed directly into weekly finances
+            const playedMatch = newSchedule.find(m =>
+                m.week === state.currentWeek &&
+                Boolean(m.isMidweek) === isMidweekTurn &&
+                (m.homeTeamId === state.team.id || m.awayTeamId === state.team.id)
+            );
+            let matchXpDelta = 0;
+            let adjustedConfidence = newConfidence;
+            let matchOutcome: 'win' | 'draw' | 'loss' | null = null;
+            let wasDerbyMatch = false;
+            let beatTopRival = false;
+            if (playedMatch?.result) {
+                const isHome = playedMatch.homeTeamId === state.team.id;
+                const myScore = isHome ? playedMatch.result.homeScore : playedMatch.result.awayScore;
+                const oppScore = isHome ? playedMatch.result.awayScore : playedMatch.result.homeScore;
+                const penWon = playedMatch.penalties
+                    ? (isHome ? playedMatch.penalties.home > playedMatch.penalties.away : playedMatch.penalties.away > playedMatch.penalties.home)
+                    : false;
+                const oppId = isHome ? playedMatch.awayTeamId : playedMatch.homeTeamId;
+                const oppTeam = newAllTeams.find(t => t.id === oppId);
+                const homeT = isHome ? updatedPlayerTeam : oppTeam;
+                const awayT = isHome ? oppTeam : updatedPlayerTeam;
+                if (homeT && awayT) {
+                    wasDerbyMatch = checkDerbyMatch(homeT, awayT).isDerby;
+                }
+                if (myScore > oppScore || (myScore === oppScore && penWon)) {
+                    matchOutcome = 'win';
+                    beatTopRival = oppTeam?.tier === 'Top';
+                    matchXpDelta = Math.round(15 * styleMods.xpWinMultiplier);
+                    adjustedConfidence = Math.min(100, adjustedConfidence + styleMods.winConfidenceBonus);
+                } else if (myScore === oppScore) {
+                    matchOutcome = 'draw';
+                    matchXpDelta = 5;
+                } else {
+                    matchOutcome = 'loss';
+                    matchXpDelta = 2;
+                    adjustedConfidence = Math.max(0, Math.min(100, adjustedConfidence + styleMods.lossConfidenceBuffer));
+                }
+            }
+
             const activeMembership = state.membership || generateClubMembership(updatedPlayerTeam, state.stadium);
             const membershipPolicy = state.finances.membershipPolicy || 'standard';
             const breakdown = calculateFinancialBreakdown(
@@ -263,61 +308,97 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 state.scouts,
                 state.playerProfile?.style,
                 activeMembership,
-                membershipPolicy
-            );
-
-            // Award match XP and apply presidential style confidence modifiers
-            const playedMatch = newSchedule.find(m =>
-                m.week === state.currentWeek &&
-                Boolean(m.isMidweek) === isMidweekTurn &&
-                (m.homeTeamId === state.team.id || m.awayTeamId === state.team.id)
-            );
-            let matchXpDelta = 0;
-            let adjustedConfidence = newConfidence;
-            let matchOutcome: 'win' | 'draw' | 'loss' | null = null;
-            let wasDerbyMatch = false;
-            let beatTopRival = false;
-            if (playedMatch?.result) {
-                const isHome = playedMatch.homeTeamId === state.team.id;
-                const myScore = isHome ? playedMatch.result.homeScore : playedMatch.result.awayScore;
-                const oppScore = isHome ? playedMatch.result.awayScore : playedMatch.result.homeScore;
-                const oppId = isHome ? playedMatch.awayTeamId : playedMatch.homeTeamId;
-                const oppTeam = newAllTeams.find(t => t.id === oppId);
-                const homeT = isHome ? updatedPlayerTeam : oppTeam;
-                const awayT = isHome ? oppTeam : updatedPlayerTeam;
-                if (homeT && awayT) {
-                    wasDerbyMatch = checkDerbyMatch(homeT, awayT).isDerby;
+                membershipPolicy,
+                {
+                    didWinMatch: matchOutcome === 'win',
+                    isCupMatch: Boolean(playedMatch?.isCupMatch || currentMatch?.isCupMatch),
+                    attendanceOverride: action.payload.playerMatchAttendance,
+                    cupPrizeMoney: action.payload.cupPrizeMoney || 0,
+                    activeMembers: activeMembership.activeMembers,
+                    activeEventEffects: state.finances.activeEventEffects
                 }
-                if (myScore > oppScore) {
-                    matchOutcome = 'win';
-                    beatTopRival = oppTeam?.tier === 'Top';
-                    matchXpDelta = Math.round(15 * styleMods.xpWinMultiplier);
-                    adjustedConfidence = Math.min(100, adjustedConfidence + styleMods.winConfidenceBonus);
-                } else if (myScore === oppScore) {
-                    matchOutcome = 'draw';
-                    matchXpDelta = 5;
-                } else {
-                    matchOutcome = 'loss';
-                    matchXpDelta = 2;
-                    adjustedConfidence = Math.max(0, Math.min(100, adjustedConfidence + styleMods.lossConfidenceBuffer));
-                }
-            }
+            );
 
             // Update balance based on breakdown
             const netIncome = getNetWeeklyIncome(breakdown);
             // Salarios, mantenimiento, derechos de TV y patrocinios se liquidan en el fin de semana (semanalmente).
-            // En el turno midweek solo se computa la recaudación de taquilla si hubo partido de local entre semana.
-            const midweekMatchdayRevenue = wasHomeMatch ? breakdown.matchdayRevenue : 0;
-            const incomeToApply = state.currentTurn === 'weekend' ? netIncome : midweekMatchdayRevenue;
+            // En el turno midweek se liquida taquilla local + premios de ronda de copa ganados - primas de victoria.
+            const midweekMatchdayCash = (wasHomeMatch ? breakdown.matchdayRevenue : 0) + (breakdown.prizeMoneyRevenue || 0) - (breakdown.winBonusExpenses || 0);
+            const incomeToApply = state.currentTurn === 'weekend' ? netIncome : midweekMatchdayCash;
             const newBalance = state.finances.balance + incomeToApply;
 
-            // Process Loans & Sponsors on weekend turn
+            // Process Loans, Sponsors & Stadium Construction on weekend turn
             let updatedLoans = state.finances.activeLoans || [];
             let updatedSponsors = state.sponsors;
             let updatedAvailableSponsors = state.availableSponsors;
+            let updatedStadium = state.stadium;
             const financialNews: NewsItem[] = [];
 
+            if ((action.payload.cupPrizeMoney || 0) > 0) {
+                const notes = action.payload.cupPrizeNotes?.length
+                    ? `\n${action.payload.cupPrizeNotes.join('\n')}`
+                    : '';
+                financialNews.push({
+                    id: `cup_prize_${Date.now()}_${state.currentWeek}`,
+                    headline: `Premio Económico de Copa (+${formatCurrency(action.payload.cupPrizeMoney || 0)})`,
+                    body: `La confederación acreditó ${formatCurrency(action.payload.cupPrizeMoney || 0)} en tesorería por mérito deportivo.${notes}`,
+                    date: formatDate(state.currentDate),
+                    type: 'achievement',
+                    sourceName: 'Tesorería del Club'
+                });
+            }
+
             if (state.currentTurn === 'weekend') {
+                // 0. Advance stadium & VIP construction timers
+                if ((updatedStadium.constructionWeeksRemaining || 0) > 0) {
+                    const rem = (updatedStadium.constructionWeeksRemaining || 1) - 1;
+                    if (rem <= 0 && updatedStadium.pendingExpansionCapacity) {
+                        const completedCap = updatedStadium.pendingExpansionCapacity;
+                        updatedStadium = {
+                            ...updatedStadium,
+                            capacity: completedCap,
+                            maintenanceCost: computeStadiumMaintenance(completedCap, playerLeagueId, updatedStadium.facilityLevel),
+                            constructionWeeksRemaining: undefined,
+                            pendingExpansionCapacity: undefined,
+                            expansionCost: undefined,
+                            expansionCapacity: undefined
+                        };
+                        financialNews.push({
+                            id: `stadium_done_${Date.now()}`,
+                            headline: '¡Ampliación del Estadio Inaugurada!',
+                            body: `Las nuevas tribunas de ${updatedStadium.name} están operativas: aforo elevado a ${completedCap.toLocaleString()} espectadores.`,
+                            date: formatDate(state.currentDate),
+                            type: 'achievement',
+                            sourceName: 'Infraestructura'
+                        });
+                    } else {
+                        updatedStadium = { ...updatedStadium, constructionWeeksRemaining: rem };
+                    }
+                }
+
+                if ((updatedStadium.facilityConstructionWeeks || 0) > 0) {
+                    const rem = (updatedStadium.facilityConstructionWeeks || 1) - 1;
+                    if (rem <= 0 && updatedStadium.pendingFacilityLevel) {
+                        const completedLvl = updatedStadium.pendingFacilityLevel;
+                        updatedStadium = {
+                            ...updatedStadium,
+                            facilityLevel: completedLvl,
+                            maintenanceCost: computeStadiumMaintenance(updatedStadium.capacity, playerLeagueId, completedLvl),
+                            facilityConstructionWeeks: undefined,
+                            pendingFacilityLevel: undefined
+                        };
+                        financialNews.push({
+                            id: `vip_done_${Date.now()}`,
+                            headline: `¡Palcos VIP Nivel ${completedLvl} Inaugurados!`,
+                            body: `La remodelación VIP de ${updatedStadium.name} ha concluido (+12.5% recaudación por nivel).`,
+                            date: formatDate(state.currentDate),
+                            type: 'achievement',
+                            sourceName: 'Infraestructura'
+                        });
+                    } else {
+                        updatedStadium = { ...updatedStadium, facilityConstructionWeeks: rem };
+                    }
+                }
                 // 1. Process active loans
                 if (updatedLoans.length > 0) {
                     const remainingLoans: typeof updatedLoans = [];
@@ -375,9 +456,10 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const daysToAdd = state.currentTurn === 'weekend' ? 3 : 4; // Sat -> Wed (3), Wed -> Sat (4)
 
             const totalWeeklyInc = breakdown.matchdayRevenue + breakdown.sponsorshipRevenue + breakdown.tvRevenue + (breakdown.membershipRevenue || 0) + breakdown.prizeMoneyRevenue + breakdown.transferRevenue + (breakdown.merchandisingRevenue || 0);
-            const totalWeeklyExp = breakdown.wageExpenses + breakdown.coachExpenses + breakdown.stadiumExpenses + breakdown.operationalExpenses + breakdown.transferExpenses + (breakdown.loanExpenses || 0) + (breakdown.youthAcademyExpenses || 0) + (breakdown.merchandisingExpenses || 0);
+            const totalWeeklyExp = breakdown.wageExpenses + breakdown.coachExpenses + breakdown.stadiumExpenses + breakdown.operationalExpenses + breakdown.transferExpenses + (breakdown.loanExpenses || 0) + (breakdown.youthAcademyExpenses || 0) + (breakdown.merchandisingExpenses || 0) + (breakdown.winBonusExpenses || 0);
 
-            const updatedFinances = {
+            // Evaluate Active Financial Fair Play rules (progresses once per full week on weekend turns)
+            const baseFinancesAfterTurn = {
                 ...state.finances,
                 balance: newBalance,
                 weeklyIncome: totalWeeklyInc,
@@ -385,6 +467,88 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 balanceHistory: [...state.finances.balanceHistory, newBalance].slice(-52),
                 breakdown,
                 activeLoans: updatedLoans
+            };
+            const ffpResult = evaluateClubFfpSnapshot({
+                team: updatedPlayerTeam,
+                stadium: updatedStadium,
+                sponsors: updatedSponsors,
+                leagueTables: newLeagueTables,
+                scouts: state.scouts,
+                playerProfile: state.playerProfile,
+                membership: activeMembership,
+                gameMode: state.gameMode,
+                finances: baseFinancesAfterTurn
+            }, state.currentTurn === 'weekend');
+
+            const finalBoardConfidence = Math.max(0, Math.min(100, adjustedConfidence + ffpResult.boardConfidenceDelta));
+
+            if (ffpResult.stageChanged) {
+                if (ffpResult.ffp.status === 'warning') {
+                    financialNews.push({
+                        id: `ffp_warn_${Date.now()}_${state.currentWeek}`,
+                        headline: 'Advertencia Oficial de Fair Play Financiero',
+                        body: `El comité financiero advirtió al ${updatedPlayerTeam.name}: ${ffpResult.ffp.reason || 'ratio salarial por encima del límite'}. Corrige salarios o ingresos antes de sufrir un embargo.`,
+                        date: formatDate(state.currentDate),
+                        type: 'warning',
+                        sourceName: 'Comité Fair Play Financiero'
+                    });
+                } else if (ffpResult.ffp.status === 'embargo') {
+                    financialNews.push({
+                        id: `ffp_embargo_${Date.now()}_${state.currentWeek}`,
+                        headline: 'SANCIÓN: Embargo de Fichajes Activo',
+                        body: `Tras reincidir en el incumplimiento del Fair Play Financiero (${ffpResult.ffp.reason}), el club queda bajo embargo: bloqueados fichajes pagos, primas y aumentos salariales hasta sanear las cuentas.`,
+                        date: formatDate(state.currentDate),
+                        type: 'warning',
+                        sourceName: 'Comité Fair Play Financiero'
+                    });
+                } else if (ffpResult.ffp.status === 'ultimatum') {
+                    financialNews.push({
+                        id: `ffp_ultimatum_${Date.now()}_${state.currentWeek}`,
+                        headline: 'CRISIS: Ultimátum de Solvencia de la Junta',
+                        body: `La Junta Directiva dio un ultimátum final (${ffpResult.ffp.ultimatumWeeksLeft ?? 3} sem.) ante la crisis financiera prolongada. De no revertirse el rojo/exceso salarial, tu cargo corre serio peligro.`,
+                        date: formatDate(state.currentDate),
+                        type: 'warning',
+                        sourceName: 'Junta Directiva'
+                    });
+                } else if (ffpResult.ffp.status === 'compliant') {
+                    financialNews.push({
+                        id: `ffp_ok_${Date.now()}_${state.currentWeek}`,
+                        headline: 'Fair Play Financiero Regularizado',
+                        body: `Las cuentas de ${updatedPlayerTeam.name} volvieron a parámetros saludables. Se levanta cualquier restricción o embargo en el mercado.`,
+                        date: formatDate(state.currentDate),
+                        type: 'achievement',
+                        sourceName: 'Comité Fair Play Financiero'
+                    });
+                }
+            }
+
+            let updatedLedger = state.finances.ledger || [];
+            if ((action.payload.cupPrizeMoney || 0) > 0) {
+                updatedLedger = appendLedgerEntry(updatedLedger, {
+                    id: `led_cup_${Date.now()}_${state.currentWeek}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'prize',
+                    label: action.payload.cupPrizeNotes?.[0] || 'Premio Económico de Copa',
+                    amount: action.payload.cupPrizeMoney || 0,
+                    balanceAfter: newBalance
+                });
+            } else if (state.currentTurn === 'weekend') {
+                updatedLedger = appendLedgerEntry(updatedLedger, {
+                    id: `led_wk_${Date.now()}_${state.currentWeek}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'weekly_close',
+                    label: `Cierre Sem. ${state.currentWeek} (${wasHomeMatch ? 'Taquilla + TV/Socios' : 'Operación semanal'})`,
+                    amount: incomeToApply,
+                    balanceAfter: newBalance
+                });
+            }
+
+            const updatedFinances = {
+                ...baseFinancesAfterTurn,
+                ffp: ffpResult.ffp,
+                ledger: updatedLedger
             };
 
             const interimState: GameState = {
@@ -403,7 +567,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                         satisfactionLevel: action.payload.coachReport.satisfaction
                     } : updatedPlayerTeam.coach
                 },
-                boardConfidence: adjustedConfidence,
+                boardConfidence: finalBoardConfidence,
                 playerProfile: matchXpDelta > 0
                     ? awardPresidentXp(state.playerProfile, matchXpDelta)
                     : state.playerProfile,
@@ -414,6 +578,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     isTransferWindowOpen(nextWeek)
                 ),
                 cups: newCups || state.cups,
+                stadium: updatedStadium,
                 finances: updatedFinances,
                 sponsors: updatedSponsors,
                 availableSponsors: updatedAvailableSponsors,
@@ -551,18 +716,21 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 availableSponsors: generateSponsorMarket(targetClub.tier, targetClub.leagueId),
                 youthAcademy: Array.from(
                     { length: 4 },
-                    () => generateYouthPlayer(targetClub.tier, 0, getLeagueCountryCode(targetClub.leagueId))
+                    () => generateYouthPlayer(targetClub.tier, 0, getLeagueCountryCode(targetClub.leagueId), targetClub.leagueId)
                 ),
+                freeAgents: generateInitialFreeAgents(targetClub.leagueId, targetClub.tier, 24),
                 finances: {
                     balance: targetClub.budget,
-                    transferBudget: targetClub.transferBudget,
+                    transferBudget: Math.min(targetClub.budget, targetClub.transferBudget),
+                    wageBudget: computeInitialWageBudget(targetClub, targetClub.leagueId),
                     weeklyIncome: newWeeklyIncome,
                     weeklyWages: totalWages,
                     balanceHistory: [targetClub.budget],
                     ticketPolicy: 'standard',
                     membershipPolicy: 'standard',
                     activeLoans: [],
-                    clubDirectives: state.finances.clubDirectives
+                    clubDirectives: state.finances.clubDirectives,
+                    activeEventEffects: undefined
                 },
                 boardConfidence: targetClub.tier === 'Top' ? 65 : targetClub.tier === 'Mid' ? 75 : 80,
                 mandate: {
@@ -576,6 +744,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 incomingOffers: [],
                 coachReport: undefined,
                 lastStaffMarketRefreshWeek: undefined,
+                lastSponsorMarketRefreshWeek: undefined,
                 playerProfile: updatedProfile,
                 newsFeed: [{
                     id: `switch_club_${Date.now()}`,

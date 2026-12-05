@@ -1247,3 +1247,182 @@ dialog.apex-gate[open]:where(:not([data-closing]))::backdrop {
     animation: none !important;
   }
 }
+
+/* ---- Executive Finance Slider (modern-web-guidance: slider) ---- */
+input[type="range"].apex-budget-slider {
+  --slider-track-size: 0.5rem;
+  --slider-thumb-size: 1.25rem;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: rgba(255, 255, 255, 0.14);
+  --slider-fill-color: var(--apex-gold);
+  --slider-thumb-color: #FFFFFF;
+  --slider-direction: to right;
+  --slider-progress: 50%;
+
+  appearance: none;
+  inline-size: 100%;
+  block-size: 2.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].apex-budget-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input[type="range"].apex-budget-slider:focus-visible {
+  outline: 2px solid var(--apex-gold);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+input[type="range"].apex-budget-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].apex-budget-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 2px solid var(--apex-gold);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+input[type="range"].apex-budget-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].apex-budget-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].apex-budget-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid var(--apex-gold);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* ---- Executive Financial Ledger Table (modern-web-guidance: responsive-table) ---- */
+.apex-ledger-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(380px, 65vh);
+  container-type: inline-size;
+  border-radius: 12px;
+}
+
+.apex-ledger-wrapper:focus-visible {
+  outline: 2px solid var(--apex-gold);
+  outline-offset: 2px;
+}
+
+.apex-ledger-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  --label-1: "Concepto";
+  --label-2: "Fecha";
+  --label-3: "Categoría";
+  --label-4: "Importe";
+  --label-5: "Saldo";
+}
+
+.apex-ledger-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: #0D1426;
+}
+
+@container (width < 560px) {
+  .apex-ledger-table,
+  .apex-ledger-table thead,
+  .apex-ledger-table tbody,
+  .apex-ledger-table tr,
+  .apex-ledger-table th,
+  .apex-ledger-table td {
+    display: block;
+  }
+
+  .apex-ledger-table thead {
+    display: none;
+  }
+
+  .apex-ledger-table tbody tr {
+    margin-block-end: 0.65rem;
+    padding: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .apex-ledger-table tbody th {
+    padding: 0 0 0.4rem 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    margin-bottom: 0.35rem;
+  }
+
+  .apex-ledger-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.2rem 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .apex-ledger-table tbody td:nth-child(2)::before {
+    content: var(--label-2) ": ";
+    color: #94a3b8;
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  .apex-ledger-table tbody td:nth-child(3)::before {
+    content: var(--label-3) ": ";
+    color: #94a3b8;
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  .apex-ledger-table tbody td:nth-child(4)::before {
+    content: var(--label-4) ": ";
+    color: #94a3b8;
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+  .apex-ledger-table tbody td:nth-child(5)::before {
+    content: var(--label-5) ": ";
+    color: #94a3b8;
+    font-weight: 700;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+}

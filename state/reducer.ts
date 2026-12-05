@@ -15,7 +15,7 @@ export type GameAction =
     | { type: 'INITIALIZE_GAME'; payload: { team: Team; playerProfile: PlayerProfile; initialPromises?: ElectoralPromise[]; electionOutcome?: ElectionResponse } }
     | { type: 'LOAD_GAME'; payload: GameState }
     | { type: 'RESET_GAME' }
-    | { type: 'ADVANCE_WEEK_SUCCESS'; payload: { newsItems: NewsItem[]; newSchedule: Match[]; newLeagueTables: Record<LeagueId, LeagueTableRow[]>; newAllTeams: Team[]; newConfidence: number; newOffers: Offer[]; newCups?: GameState['cups']; coachReport?: CoachReport; newScoutedPlayerIds?: Record<number, number>; cinematicEvents?: CinematicEvent[] } }
+    | { type: 'ADVANCE_WEEK_SUCCESS'; payload: { newsItems: NewsItem[]; newSchedule: Match[]; newLeagueTables: Record<LeagueId, LeagueTableRow[]>; newAllTeams: Team[]; newConfidence: number; newOffers: Offer[]; newCups?: GameState['cups']; coachReport?: CoachReport; newScoutedPlayerIds?: Record<number, number>; cinematicEvents?: CinematicEvent[]; playerMatchAttendance?: number; cupPrizeMoney?: number; cupPrizeNotes?: string[] } }
     | { type: 'PROMOTE_YOUTH'; payload: number }
     | { type: 'ADD_YOUTH_PLAYER'; payload: Player }
     | { type: 'START_NEW_SEASON' }
@@ -43,7 +43,7 @@ export type GameAction =
     | { type: 'REJECT_SPONTANEOUS_OFFERS' }
     | { type: 'SET_VIEWING_PLAYER'; payload: Player | null }
     | { type: 'SET_CUSTOM_LINEUP'; payload: { formation: string; starterIds: number[]; benchIds?: number[]; autoRotateTired?: boolean } }
-    | { type: 'RENEW_PLAYER_CONTRACT'; payload: { playerId: number; contractYearsBonus: number; wageMultiplier: number } }
+    | { type: 'RENEW_PLAYER_CONTRACT'; payload: { playerId: number; contractYearsBonus: number; wageMultiplier?: number; newWage?: number; role?: import('../types').SquadRole; renewalBonus?: number } }
     | { type: 'TALK_TO_PLAYER'; payload: { playerId: number } }
     | { type: 'RESPOND_COACH_REQUEST'; payload: { requestId: string; decision: 'PROMISE' | 'DELEGATE' } }
     | { type: 'AWARD_TEAM_BONUS'; payload: { bonusPerPlayer: number } }
@@ -55,13 +55,14 @@ export type GameAction =
     | { type: 'FIRE_SCOUT'; payload: { scoutId: string } }
     | { type: 'REFRESH_STAFF_MARKET' }
     | { type: 'SCOUT_PLAYER'; payload: { playerId: number } }
-    | { type: 'ACCEPT_SPONSOR'; payload: { sponsorId: string; negotiatedIncome?: number; customSigningBonus?: number; fanImpact?: number } }
+    | { type: 'ACCEPT_SPONSOR'; payload: { sponsorId: string; negotiatedIncome?: number; customSigningBonus?: number; fanImpact?: number; bonus?: import('../types').Sponsor['bonus']; clauses?: string[]; performanceCommitment?: boolean } }
     | { type: 'TERMINATE_SPONSOR'; payload: { sponsorId: string; indemnityCost: number } }
     | { type: 'TAKE_LOAN'; payload: { loan: import('../types').BankLoan } }
     | { type: 'REPAY_LOAN'; payload: { loanId: string } }
     | { type: 'SET_TICKET_POLICY'; payload: { policy: import('../types').TicketPolicy } }
     | { type: 'SET_MEMBERSHIP_POLICY'; payload: { policy: import('../types').MembershipPolicy } }
     | { type: 'REALLOCATE_BUDGET'; payload: { amount: number; direction: 'to_transfers' | 'to_balance' } }
+    | { type: 'SET_BUDGET_ALLOCATION'; payload: { transferBudget: number; wageBudget: number } }
     | { type: 'UPDATE_CLUB_DIRECTIVES'; payload: Partial<import('../types').ClubDirectives> }
     | { type: 'UPGRADE_FACILITY'; payload: { cost: number } }
     | { type: 'REMOVE_SPONSOR_OFFER'; payload: { sponsorId: string } }
@@ -149,6 +150,7 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 case 'SET_TICKET_POLICY':
                 case 'SET_MEMBERSHIP_POLICY':
                 case 'REALLOCATE_BUDGET':
+                case 'SET_BUDGET_ALLOCATION':
                 case 'UPDATE_CLUB_DIRECTIVES':
                 case 'UPGRADE_FACILITY':
                 case 'REMOVE_SPONSOR_OFFER':

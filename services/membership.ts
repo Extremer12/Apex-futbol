@@ -208,41 +208,41 @@ export const getBaseWeeklyFeePerMember = (leagueId: string, tier: Team['tier']):
         case LeagueId.PREMIER_LEAGUE:
             return tier === 'Top' ? 3.85 : tier === 'Mid' ? 3.15 : 2.50;
         case LeagueId.CHAMPIONSHIP:
-            return tier === 'Top' ? 2.15 : tier === 'Mid' ? 1.85 : 1.55;
+            return tier === 'Top' ? 2.00 : tier === 'Mid' ? 1.75 : 1.45;
         case LeagueId.LA_LIGA:
             return tier === 'Top' ? 4.05 : tier === 'Mid' ? 3.05 : 2.25;
         case LeagueId.SEGUNDA_DIVISION_ESP:
-            return tier === 'Top' ? 1.90 : tier === 'Mid' ? 1.65 : 1.35;
+            return tier === 'Top' ? 1.75 : tier === 'Mid' ? 1.50 : 1.25;
         case LeagueId.BUNDESLIGA:
             return tier === 'Top' ? 2.35 : tier === 'Mid' ? 2.05 : 1.75;
         case LeagueId.ZWEITE_BUNDESLIGA:
-            return tier === 'Top' ? 1.70 : tier === 'Mid' ? 1.50 : 1.30;
+            return tier === 'Top' ? 1.60 : tier === 'Mid' ? 1.40 : 1.20;
         case LeagueId.SERIE_A:
             return tier === 'Top' ? 3.35 : tier === 'Mid' ? 2.60 : 1.95;
         case LeagueId.SERIE_B_ITA:
-            return tier === 'Top' ? 1.65 : tier === 'Mid' ? 1.45 : 1.25;
+            return tier === 'Top' ? 1.55 : tier === 'Mid' ? 1.35 : 1.15;
         case LeagueId.LIGUE_1:
             return tier === 'Top' ? 3.05 : tier === 'Mid' ? 2.35 : 1.75;
         case LeagueId.LIGUE_2:
-            return tier === 'Top' ? 1.55 : tier === 'Mid' ? 1.35 : 1.15;
-        case LeagueId.BRASILEIRAO:
-            return tier === 'Top' ? 2.20 : tier === 'Mid' ? 1.85 : 1.50;
-        case LeagueId.SERIE_B_BR:
             return tier === 'Top' ? 1.45 : tier === 'Mid' ? 1.25 : 1.05;
+        case LeagueId.BRASILEIRAO:
+            return tier === 'Top' ? 1.80 : tier === 'Mid' ? 1.50 : 1.25;
+        case LeagueId.SERIE_B_BR:
+            return tier === 'Top' ? 1.20 : tier === 'Mid' ? 1.05 : 0.90;
         case LeagueId.LIGA_MX:
-            return tier === 'Top' ? 3.15 : tier === 'Mid' ? 2.45 : 1.85;
+            return tier === 'Top' ? 2.85 : tier === 'Mid' ? 2.20 : 1.70;
         case LeagueId.LIGA_EXPANSION_MX:
-            return 1.30;
+            return 1.15;
         case LeagueId.LIGA_ARGENTINA:
-            return tier === 'Top' ? 1.85 : tier === 'Mid' ? 1.55 : 1.30;
+            return tier === 'Top' ? 1.30 : tier === 'Mid' ? 1.10 : 0.90;
         case LeagueId.PRIMERA_NACIONAL:
-            return tier === 'Top' ? 1.35 : tier === 'Mid' ? 1.20 : 1.00;
+            return tier === 'Top' ? 0.95 : tier === 'Mid' ? 0.85 : 0.75;
         case LeagueId.PRIMERA_DIVISION_CHILE:
         case LeagueId.PRIMERA_A_COLOMBIA:
         case LeagueId.COPA_DE_PRIMERA:
         case LeagueId.LIGA_URUGUAYA:
         case LeagueId.LIGA_ECUADOR:
-            return tier === 'Top' ? 1.75 : tier === 'Mid' ? 1.45 : 1.20;
+            return tier === 'Top' ? 1.45 : tier === 'Mid' ? 1.20 : 1.00;
         case LeagueId.PRIMEIRA_LIGA:
         case LeagueId.EREDIVISIE:
             return tier === 'Top' ? 2.40 : tier === 'Mid' ? 1.90 : 1.45;
@@ -250,7 +250,7 @@ export const getBaseWeeklyFeePerMember = (leagueId: string, tier: Team['tier']):
             return tier === 'Top' ? 3.25 : tier === 'Mid' ? 2.50 : 1.95;
         case LeagueId.PRIMERA_B_CHILE:
         case LeagueId.PRIMERA_B_COLOMBIA:
-            return 1.05;
+            return 0.85;
         default:
             return 1.80;
     }
