@@ -34,6 +34,18 @@ export default defineConfig({
             if (normalizedId.includes('jszip')) {
               return 'vendor-jszip';
             }
+            if (
+              normalizedId.includes('jspdf') ||
+              normalizedId.includes('html2canvas') ||
+              normalizedId.includes('canvg') ||
+              normalizedId.includes('dompurify') ||
+              normalizedId.includes('fflate') ||
+              normalizedId.includes('fast-png') ||
+              normalizedId.includes('pako') ||
+              normalizedId.includes('svg-pathdata')
+            ) {
+              return 'vendor-pdf';
+            }
             return 'vendor-other';
           }
           if (normalizedId.endsWith('/services/customPacks/playerPhotos.ts')) {

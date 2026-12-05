@@ -1,7 +1,7 @@
 import React from 'react';
 import { Team } from '../../../types';
 import { TeamLogo } from '../../../data/teams/helpers';
-import { Briefcase, ChevronRight, Pencil } from 'lucide-react';
+import { Briefcase, ChevronRight, FileDown, Pencil } from 'lucide-react';
 import { StatCell } from '../transfers/TransferUI';
 
 interface ProfileHeroCardProps {
@@ -32,6 +32,7 @@ interface ProfileHeroCardProps {
     };
     onOpenStyleModal: () => void;
     onOpenEditModal: () => void;
+    onOpenDossierModal?: () => void;
 }
 
 export const ProfileHeroCard: React.FC<ProfileHeroCardProps> = React.memo(({
@@ -47,7 +48,8 @@ export const ProfileHeroCard: React.FC<ProfileHeroCardProps> = React.memo(({
     mandateYear,
     careerStats,
     onOpenStyleModal,
-    onOpenEditModal
+    onOpenEditModal,
+    onOpenDossierModal
 }) => {
     const isMaxLevel = currentLevelInfo.nextLevelXp <= currentLevelInfo.currentXp && currentLevelInfo.progress === 100;
 
@@ -165,6 +167,19 @@ export const ProfileHeroCard: React.FC<ProfileHeroCardProps> = React.memo(({
                 <StatCell label="Títulos" value={careerStats.trophiesCount} accent="text-[var(--apex-gold)]" />
                 <StatCell label="Mandatos" value={`#${mandateTotal}`} />
             </div>
+
+            {onOpenDossierModal && (
+                <div className="pt-1 flex justify-end">
+                    <button
+                        type="button"
+                        onClick={onOpenDossierModal}
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                        <FileDown className="w-4 h-4" />
+                        <span>Exportar Dossier PDF / Memoria IA</span>
+                    </button>
+                </div>
+            )}
         </div>
     );
 });

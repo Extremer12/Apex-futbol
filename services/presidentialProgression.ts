@@ -1,4 +1,4 @@
-import { GameState, PlayerProfile, PresidentialStint, Team } from '../types';
+import { ClubBaselineSnapshot, ClubMembership, GameState, PlayerProfile, PresidentialStint, Stadium, Team } from '../types';
 
 export interface PresidentLevelDef {
     level: number;
@@ -156,6 +156,50 @@ export const awardPresidentXp = (profile: PlayerProfile | undefined, delta: numb
     };
 };
 
+export const createClubBaselineSnapshot = (params: {
+    team: Team;
+    stadium: Stadium;
+    balance: number;
+    debt?: number;
+    weeklyWages?: number;
+    membership?: ClubMembership;
+    startSeason: number;
+    historicalTitlesBefore?: number;
+}): ClubBaselineSnapshot => {
+    const {
+        team,
+        stadium,
+        balance,
+        debt = 0,
+        weeklyWages,
+        membership,
+        startSeason,
+        historicalTitlesBefore = 0
+    } = params;
+    const avgOvr = team.squadPower?.overall || (
+        team.squad.length > 0
+            ? Math.round(team.squad.reduce((sum, p) => sum + p.rating, 0) / team.squad.length)
+            : 70
+    );
+    const computedWages = weeklyWages ?? team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+
+    return {
+        clubId: team.id,
+        clubName: team.name,
+        leagueId: team.leagueId,
+        startSeason,
+        initialBalance: Math.round(balance),
+        initialDebt: Math.round(debt),
+        initialWeeklyWages: Math.round(computedWages),
+        initialActiveMembers: membership?.activeMembers ?? team.stadiumCapacity ?? 10000,
+        initialStadiumCapacity: stadium.capacity,
+        initialFacilityLevel: stadium.facilityLevel || 1,
+        initialSquadOvr: avgOvr,
+        historicalTitlesBefore,
+        initialRosterSize: team.squad.length,
+    };
+};
+
 export const buildCurrentStintArchive = (
     state: GameState,
     status: PresidentialStint['status']
@@ -188,6 +232,13 @@ export const buildCurrentStintArchive = (
     const totalMandates = state.mandate?.totalMandates || 1;
     const startSeason = state.mandate?.startYear || Math.max(2026, state.season - Math.max(0, seasonsForClub));
 
+    const finalDebt = (state.finances?.activeLoans || []).reduce((sum, l) => sum + (l.remainingAmount || 0), 0);
+    const finalOvr = state.team.squadPower?.overall || (
+        state.team.squad.length > 0
+            ? Math.round(state.team.squad.reduce((sum, p) => sum + p.rating, 0) / state.team.squad.length)
+            : 70
+    );
+
     return {
         clubId: state.team.id,
         clubName: state.team.name,
@@ -202,6 +253,13 @@ export const buildCurrentStintArchive = (
         draws,
         losses,
         electionsWon: Math.max(0, totalMandates - 1),
-        status
+        status,
+        baseline: state.currentStintBaseline,
+        finalBalance: state.finances?.balance ?? 0,
+        finalDebt,
+        finalActiveMembers: state.membership?.activeMembers ?? state.stadium?.capacity ?? 0,
+        finalStadiumCapacity: state.stadium?.capacity ?? state.team.stadiumCapacity ?? 0,
+        finalFacilityLevel: state.stadium?.facilityLevel ?? 1,
+        finalSquadOvr: finalOvr,
     };
 };

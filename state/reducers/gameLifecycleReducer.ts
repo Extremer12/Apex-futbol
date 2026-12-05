@@ -16,6 +16,7 @@ import {
     awardPresidentXp,
     buildCurrentStintArchive,
     calculateBaselinePresidentXp,
+    createClubBaselineSnapshot,
     getPresidentialStyleModifiers
 } from '../../services/presidentialProgression';
 import { formatCurrency, formatDate, isTransferWindowOpen } from '../../utils';
@@ -127,6 +128,16 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 ledger: loadedState.finances.ledger || [],
             };
 
+            const currentStintBaseline = loadedState.currentStintBaseline || createClubBaselineSnapshot({
+                team: playerTeamWithCoach,
+                stadium,
+                balance: finances.balance,
+                debt: (finances.activeLoans || []).reduce((sum, l) => sum + (l.remainingAmount || 0), 0),
+                weeklyWages: finances.weeklyWages,
+                membership,
+                startSeason: loadedState.mandate?.startYear || loadedState.season || 2026,
+            });
+
             // 4. League Tables Migration
             // @ts-ignore - Handling legacy migration where these properties might exist on loadedState but not on GameState type
             // Ensure all leagues are present in leagueTables for state stability
@@ -182,6 +193,8 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 boardConfidence,
                 availableCoaches,
                 clubStaff,
+                currentStintBaseline,
+                worldTransferRecords: loadedState.worldTransferRecords || [],
                 availableStaff,
                 availableScouts,
                 stadium,
@@ -746,6 +759,15 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 lastStaffMarketRefreshWeek: undefined,
                 lastSponsorMarketRefreshWeek: undefined,
                 playerProfile: updatedProfile,
+                currentStintBaseline: createClubBaselineSnapshot({
+                    team: targetClub,
+                    stadium: newStadium,
+                    balance: targetClub.budget,
+                    debt: 0,
+                    weeklyWages: totalWages,
+                    membership: newMembership,
+                    startSeason: state.season,
+                }),
                 newsFeed: [{
                     id: `switch_club_${Date.now()}`,
                     headline: `Nuevo Ciclo Presidencial en ${targetClub.name}`,

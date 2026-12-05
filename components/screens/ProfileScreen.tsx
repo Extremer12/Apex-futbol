@@ -25,6 +25,7 @@ import { CareerStintsTab } from './profile/CareerStintsTab';
 import { ElectionsFutureTab } from './profile/ElectionsFutureTab';
 import { StyleSelectionModal, PresidentialStyleItem } from './profile/StyleSelectionModal';
 import { EditProfileModal } from './profile/EditProfileModal';
+import { DossierExportModal } from '../ui/DossierExportModal';
 
 interface ProfileScreenProps {
     gameState: GameState;
@@ -100,6 +101,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
 
     const [showStyleModal, setShowStyleModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
+    const [showDossierModal, setShowDossierModal] = useState(false);
 
     const selectedStyle = playerProfile?.style || 'Equilibrado';
     const styleMods = useMemo(() => getPresidentialStyleModifiers(selectedStyle), [selectedStyle]);
@@ -235,6 +237,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
                 careerStats={careerStats}
                 onOpenStyleModal={() => setShowStyleModal(true)}
                 onOpenEditModal={() => setShowEditModal(true)}
+                onOpenDossierModal={() => setShowDossierModal(true)}
             />
 
             {/* STICKY TAB NAVIGATION */}
@@ -356,6 +359,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
                 initialPhoto={profilePhoto}
                 onSave={handleSaveProfileDetails}
                 onClose={() => setShowEditModal(false)}
+            />
+
+            {/* PRESIDENTIAL DOSSIER PDF & AI EXPORT */}
+            <DossierExportModal
+                isOpen={showDossierModal}
+                gameState={gameState}
+                onClose={() => setShowDossierModal(false)}
             />
         </div>
     );

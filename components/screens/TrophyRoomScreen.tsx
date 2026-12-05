@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GameState, Screen } from '../../types';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, FileDown } from 'lucide-react';
 import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import { useGameStore } from '../../state/gameStore';
 import { TrophyTabType } from './trophies/trophiesUiTypes';
@@ -8,6 +8,7 @@ import { TrophyCabinetTab } from './trophies/TrophyCabinetTab';
 import { SeasonHistoryTab } from './trophies/SeasonHistoryTab';
 import { CompetitionPalmaresTab } from './trophies/CompetitionPalmaresTab';
 import { AchievementsTab } from './trophies/AchievementsTab';
+import { DossierExportModal } from '../ui/DossierExportModal';
 
 interface TrophyRoomScreenProps {
     gameState: GameState;
@@ -20,6 +21,7 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
     const nav = onNavigate || setActiveScreen;
 
     const [activeTab, setActiveTab] = useState<TrophyTabType>('TROPHIES');
+    const [showDossierModal, setShowDossierModal] = useState(false);
 
     const trophies = team.trophyCabinet || [];
     const clubHonours = useMemo(() => getClubHistoricalHonours(team.name), [team.name]);
@@ -46,11 +48,24 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
                     </div>
                 </div>
 
-                <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
-                    <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Títulos</span>
-                    <span className="text-sm font-black text-[var(--apex-gold)] leading-none tabular-nums">
-                        {totalHonoursCount}
-                    </span>
+                <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setShowDossierModal(true)}
+                        className="h-10 px-3 rounded-xl bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                        title="Exportar Memoria y Balance en PDF o para IA"
+                    >
+                        <FileDown className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Dossier IA / PDF</span>
+                        <span className="sm:hidden">PDF</span>
+                    </button>
+
+                    <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
+                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Títulos</span>
+                        <span className="text-sm font-black text-[var(--apex-gold)] leading-none tabular-nums">
+                            {totalHonoursCount}
+                        </span>
+                    </div>
                 </div>
             </header>
 
@@ -88,6 +103,12 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
             {activeTab === 'HISTORY' && <SeasonHistoryTab gameState={gameState} />}
             {activeTab === 'COMPETITIONS' && <CompetitionPalmaresTab gameState={gameState} />}
             {activeTab === 'ACHIEVEMENTS' && <AchievementsTab gameState={gameState} />}
+
+            <DossierExportModal
+                isOpen={showDossierModal}
+                gameState={gameState}
+                onClose={() => setShowDossierModal(false)}
+            />
         </div>
     );
 };

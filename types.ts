@@ -246,6 +246,33 @@ export interface ClubStaff {
   youthCoach?: StaffMember;
 }
 
+export interface ClubBaselineSnapshot {
+  clubId: number;
+  clubName: string;
+  leagueId: string;
+  startSeason: number;
+  initialBalance: number;
+  initialDebt: number;
+  initialWeeklyWages: number;
+  initialActiveMembers: number;
+  initialStadiumCapacity: number;
+  initialFacilityLevel: number;
+  initialSquadOvr: number;
+  historicalTitlesBefore: number;
+  initialRosterSize: number;
+}
+
+export interface WorldTransferRecord {
+  season: number;
+  playerName: string;
+  position?: string;
+  rating: number;
+  fromTeam: string;
+  toTeam: string;
+  fee: number;
+  isUserClub?: boolean;
+}
+
 export interface PresidentialStint {
   clubId: number;
   clubName: string;
@@ -262,6 +289,13 @@ export interface PresidentialStint {
   losses: number;
   electionsWon: number;
   status: 'ACTIVE' | 'REELECTED' | 'RESIGNED' | 'DEFEATED' | 'SACKED';
+  baseline?: ClubBaselineSnapshot;
+  finalBalance?: number;
+  finalDebt?: number;
+  finalActiveMembers?: number;
+  finalStadiumCapacity?: number;
+  finalFacilityLevel?: number;
+  finalSquadOvr?: number;
 }
 
 export interface PlayerProfile {
@@ -761,6 +795,8 @@ export interface GameState {
   gameMode?: GameMode;
   achievements?: Achievement[];
   seasonHistory?: SeasonHistoryRecord[];
+  currentStintBaseline?: ClubBaselineSnapshot;
+  worldTransferRecords?: WorldTransferRecord[];
   triggeredEventIds?: string[];
 }
 
@@ -796,6 +832,38 @@ export interface SeasonHistoryRecord {
   promotedTeams: string[];
   relegatedTeams: string[];
   endBalance: number;
+  leagueChampions?: Array<{
+    leagueId: string;
+    leagueName: string;
+    champion: string;
+    runnerUp?: string;
+    points?: number;
+  }>;
+  promotionRelegationMap?: Array<{
+    leagueName: string;
+    promoted: string[];
+    relegated: string[];
+  }>;
+  worldTransfers?: WorldTransferRecord[];
+  retiredLegends?: Array<{
+    name: string;
+    teamName: string;
+    age: number;
+    rating: number;
+  }>;
+  userClubAwards?: {
+    topScorer?: { name: string; goals: number };
+    bestPlayer?: { name: string; rating: number };
+    endBalance: number;
+    endDebt: number;
+    endMembers: number;
+    endStadiumCapacity: number;
+    endFacilityLevel: number;
+    endSquadOvr: number;
+    ffpStatus?: FfpStage;
+    promisesFulfilled: number;
+    promisesTotal: number;
+  };
 }
 
 export enum Screen {

@@ -1,4 +1,4 @@
-import { GameState, Player, Offer, NewsItem } from '../../types';
+import { GameState, Player, Offer, NewsItem, WorldTransferRecord } from '../../types';
 import { formatDate, formatCurrency, isTransferWindowOpen, normalizeMonetaryValue } from '../../utils';
 import {
     MAX_OFFERS_PER_PLAYER,
@@ -184,11 +184,26 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 finances: nextFinancesBase
             }, false).ffp;
 
+            const saleRecord: WorldTransferRecord | null = finalFee > 0 ? {
+                season: state.season,
+                playerName: player.name,
+                position: player.position,
+                rating: player.rating,
+                fromTeam: state.team.name,
+                toTeam: offeringTeam?.name || 'Club Exterior',
+                fee: finalFee,
+                isUserClub: true
+            } : null;
+            const nextWorldRecords = saleRecord
+                ? [...(state.worldTransferRecords || []), saleRecord].sort((a, b) => b.fee - a.fee).slice(0, 30)
+                : state.worldTransferRecords;
+
             return {
                 ...state,
                 team: newTeam,
                 allTeams: newAllTeams,
                 youthAcademy: newReserve,
+                worldTransferRecords: nextWorldRecords,
                 finances: {
                     ...nextFinancesBase,
                     ffp: refreshedFfp
@@ -375,12 +390,27 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 finances: signFinancesBase
             }, false).ffp;
 
+            const buyRecord: WorldTransferRecord | null = effectiveFee > 0 ? {
+                season: state.season,
+                playerName: player.name,
+                position: player.position,
+                rating: player.rating,
+                fromTeam: sellingClub?.name || 'Mercado Internacional',
+                toTeam: state.team.name,
+                fee: effectiveFee,
+                isUserClub: true
+            } : null;
+            const nextWorldRecordsBuy = buyRecord
+                ? [...(state.worldTransferRecords || []), buyRecord].sort((a, b) => b.fee - a.fee).slice(0, 30)
+                : state.worldTransferRecords;
+
             const baseState: GameState = {
                 ...state,
                 team: updatedPlayerTeam,
                 allTeams: updatedAllTeams,
                 youthAcademy: updatedReserve,
                 freeAgents: updatedFreeAgents,
+                worldTransferRecords: nextWorldRecordsBuy,
                 finances: {
                     ...signFinancesBase,
                     ffp: refreshedSignFfp

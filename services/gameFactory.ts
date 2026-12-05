@@ -19,6 +19,8 @@ import { generateInitialFreeAgents } from './freeAgentsService';
 import { getRegionalMediaSource } from './newsEngine';
 import { ensureSquadNationalities, getLeagueCountryCode } from './nationalityService';
 import type { ElectionResponse } from './gameLogic';
+import { createClubBaselineSnapshot } from './presidentialProgression';
+import { getClubHistoricalHonours } from '../data/historicalHonours';
 
 interface InitializeGameParams {
     selectedTeam: Team;
@@ -276,6 +278,17 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
         gameMode: playerProfile?.gameMode || 'REALISTIC',
         achievements: getInitialAchievements(),
         seasonHistory: [],
+        worldTransferRecords: [],
+        currentStintBaseline: createClubBaselineSnapshot({
+            team: playerTeamCopy,
+            stadium: initialStadium,
+            balance: selectedTeam.budget,
+            debt: 0,
+            weeklyWages: totalWages,
+            membership: initialMembership,
+            startSeason: 2026,
+            historicalTitlesBefore: getClubHistoricalHonours(playerTeamCopy.name)?.totalOfficialTitles || 0,
+        }),
         playerProfile: playerProfile
             ? {
                 ...playerProfile,

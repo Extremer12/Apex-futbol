@@ -11,9 +11,11 @@ import {
     RotateCcw, 
     Users, 
     TrendingDown,
-    Building2
+    Building2,
+    FileDown
 } from 'lucide-react';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../services/leaderboard';
+import { DossierExportModal } from '../ui/DossierExportModal';
 
 interface GameOverScreenProps {
     gameState?: GameState | null;
@@ -31,6 +33,7 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [showDossierModal, setShowDossierModal] = useState(false);
 
     const team = gameState?.team;
     const season = gameState?.season || 1;
@@ -213,6 +216,17 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
 
                 {/* Navigation actions */}
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                    {gameState && (
+                        <button
+                            type="button"
+                            onClick={() => setShowDossierModal(true)}
+                            className="py-3 px-4 rounded-xl border border-[var(--apex-gold)]/45 bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 text-[var(--apex-gold)] font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                            <FileDown className="w-4 h-4" />
+                            <span>Dossier PDF / IA</span>
+                        </button>
+                    )}
+
                     {onBackToMenu && (
                         <button
                             onClick={onBackToMenu}
@@ -231,6 +245,15 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
                     </button>
                 </div>
             </div>
+
+            {gameState && (
+                <DossierExportModal
+                    isOpen={showDossierModal}
+                    gameState={gameState}
+                    defaultScope="FULL_CAREER"
+                    onClose={() => setShowDossierModal(false)}
+                />
+            )}
         </div>
     );
 };

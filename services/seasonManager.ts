@@ -3,7 +3,7 @@
  * Handles season transitions, aging, retirements, and promotion/relegation
  */
 
-import { GameState, Team, Player, NewsItem, Match, CupCompetition, LeagueId, SeasonHistoryRecord, LeagueTableRow } from '../types';
+import { GameState, Team, Player, NewsItem, Match, CupCompetition, LeagueId, SeasonHistoryRecord, LeagueTableRow, WorldTransferRecord } from '../types';
 import { generateYouthPlayer, generateSeasonSchedule, createInitialLeagueTable, handlePromotionRelegation, sortArgentineZones, simulateMacroMatch, PROMOTION_RELEGATION_PAIRS, getPromotionRelegationSlots, finalizeSeasonCompetitions } from './simulation';
 import { computeArgentineRelegation } from './argentinaRegulations';
 import { calculatePrizeMoney, evaluateSponsorshipClauses, generateSponsorMarket, isCalendarYearSeasonLeague, isSouthAmericanClubLeague, isNorthAmericanClubLeague, computeInitialWageBudget } from './economy';
@@ -321,6 +321,21 @@ export function startNewSeason(currentState: GameState): GameState {
     let maxGoals = 0;
     let bestScore = 0;
 
+    // Capture user club's season top scorer & highest rated player BEFORE stats reset
+    const preResetUserTeam = processedTeams.find(t => t.id === currentState.team.id);
+    let userTopScorer: { name: string; goals: number } | undefined;
+    let userBestPlayer: { name: string; rating: number } | undefined;
+    if (preResetUserTeam?.squad?.length) {
+        const sortedScorers = [...preResetUserTeam.squad].sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0));
+        if ((sortedScorers[0]?.stats?.goals || 0) > 0) {
+            userTopScorer = { name: sortedScorers[0].name, goals: sortedScorers[0].stats!.goals };
+        }
+        const sortedRatings = [...preResetUserTeam.squad].sort((a, b) => b.rating - a.rating);
+        if (sortedRatings[0]) {
+            userBestPlayer = { name: sortedRatings[0].name, rating: sortedRatings[0].rating };
+        }
+    }
+
     const allPlayers = processedTeams.flatMap(t => t.squad);
 
     allPlayers.forEach(p => {
@@ -356,6 +371,7 @@ export function startNewSeason(currentState: GameState): GameState {
     );
 
     const allMovementNews: string[] = [];
+    const promotionRelegationMap: Array<{ leagueName: string; promoted: string[]; relegated: string[] }> = [];
     PROMOTION_RELEGATION_PAIRS.forEach(([div1, div2]) => {
         const div1Table = workingLeagueTables[div1] || [];
         const div2Table = workingLeagueTables[div2] || [];
@@ -396,8 +412,13 @@ export function startNewSeason(currentState: GameState): GameState {
             }
 
             if (relegatedNames.length > 0 || promotedNames.length > 0) {
-                const leagueName = div1.replace(/_/g, ' ');
+                const leagueName = LEAGUE_TROPHY_NAMES[div1] || div1.replace(/_/g, ' ');
                 allMovementNews.push(`${leagueName}: ⬆️ ${promotedNames.join(', ')} | ⬇️ ${relegatedNames.join(', ')}`);
+                promotionRelegationMap.push({
+                    leagueName,
+                    promoted: promotedNames,
+                    relegated: relegatedNames
+                });
             }
         }
     });
@@ -870,6 +891,40 @@ export function startNewSeason(currentState: GameState): GameState {
         }
     });
 
+    const allLeagueChampions: NonNullable<SeasonHistoryRecord['leagueChampions']> = [];
+    Object.entries(workingLeagueTables).forEach(([lid, rows]) => {
+        if (!rows || rows.length === 0) return;
+        const champTeam = processedTeams.find(t => t.id === rows[0].teamId);
+        if (!champTeam) return;
+        const runnerUpTeam = rows[1] ? processedTeams.find(t => t.id === rows[1].teamId) : undefined;
+        allLeagueChampions.push({
+            leagueId: lid,
+            leagueName: LEAGUE_TROPHY_NAMES[lid] || lid.replace(/_/g, ' '),
+            champion: champTeam.name,
+            runnerUp: runnerUpTeam?.name,
+            points: rows[0].points
+        });
+    });
+
+    const userSeasonDeals = (currentState.worldTransferRecords || []).filter(
+        w => w.season === currentSeason && w.isUserClub
+    );
+    const seasonWorldTransfers: WorldTransferRecord[] = [
+        ...userSeasonDeals,
+        ...notableTransfers.map(t => ({
+            season: currentSeason,
+            playerName: t.playerName,
+            rating: t.rating,
+            fromTeam: t.fromTeam,
+            toTeam: t.toTeam,
+            fee: t.fee,
+            isUserClub: t.fromTeam === currentState.team.name || t.toTeam === currentState.team.name
+        }))
+    ].sort((a, b) => b.fee - a.fee);
+
+    const endDebt = (currentState.finances?.activeLoans || []).reduce((sum, l) => sum + (l.remainingAmount || 0), 0);
+    const promisesFulfilledCount = updatedPromises.filter(p => p.fulfilled).length;
+
     const seasonRecord: SeasonHistoryRecord = {
         season: currentSeason,
         leagueId: userLeagueId,
@@ -895,8 +950,40 @@ export function startNewSeason(currentState: GameState): GameState {
         } : undefined,
         promotedTeams: promotedTeamNames,
         relegatedTeams: relegatedTeamNames,
-        endBalance: newBalance
+        endBalance: newBalance,
+        leagueChampions: allLeagueChampions,
+        promotionRelegationMap,
+        worldTransfers: seasonWorldTransfers,
+        retiredLegends: retiredLegends.slice(0, 12).map(r => ({
+            name: r.name,
+            teamName: r.teamName,
+            age: r.age,
+            rating: r.rating
+        })),
+        userClubAwards: {
+            topScorer: userTopScorer,
+            bestPlayer: userBestPlayer,
+            endBalance: newBalance,
+            endDebt,
+            endMembers: updatedMembership.activeMembers,
+            endStadiumCapacity: currentState.stadium.capacity,
+            endFacilityLevel: currentState.stadium.facilityLevel,
+            endSquadOvr: updatedPlayerTeamWithTrophies.squadPower?.overall || 70,
+            ffpStatus: currentState.finances?.ffp?.status,
+            promisesFulfilled: promisesFulfilledCount,
+            promisesTotal: updatedPromises.length
+        }
     };
+
+    const updatedWorldTransferRecords: WorldTransferRecord[] = [
+        ...(currentState.worldTransferRecords || []),
+        ...seasonWorldTransfers
+    ]
+        .filter((item, idx, arr) =>
+            arr.findIndex(x => x.season === item.season && x.playerName === item.playerName && x.toTeam === item.toTeam) === idx
+        )
+        .sort((a, b) => b.fee - a.fee)
+        .slice(0, 30);
 
     const updatedSeasonHistory = [...(currentState.seasonHistory || []), seasonRecord];
 
@@ -1022,6 +1109,7 @@ export function startNewSeason(currentState: GameState): GameState {
         lastStaffMarketRefreshWeek: undefined,
         cinematicQueue: newCinematicQueue,
         achievements: updatedAchievements,
-        seasonHistory: updatedSeasonHistory
+        seasonHistory: updatedSeasonHistory,
+        worldTransferRecords: updatedWorldTransferRecords
     };
 }

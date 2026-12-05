@@ -13,6 +13,7 @@ import {
     ChevronLeft,
     ChevronRight,
     Crown,
+    FileDown,
     Globe,
     Medal,
     Shield,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../../services/leaderboard';
 import { supabase } from '../../../services/supabase';
+import { DossierExportModal } from '../../ui/DossierExportModal';
 
 interface SeasonEndModalProps {
     gameState: GameState;
@@ -180,6 +182,63 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
     const [categoryFilter, setCategoryFilter] = useState<CompCategoryFilter>('ALL');
     const [isSubmittingScore, setIsSubmittingScore] = useState(false);
     const [scoreSubmitted, setScoreSubmitted] = useState(false);
+    const [showDossierModal, setShowDossierModal] = useState(false);
+
+    const dossierGameState = useMemo((): GameState => {
+        const existing = gameState.seasonHistory || [];
+        if (existing.some(r => r.season === summary.season)) return gameState;
+
+        const liveRow = (gameState.leagueTables?.[gameState.team.leagueId] || []).find(r => r.teamId === gameState.team.id);
+        const leagueChamps = summary.allChampions
+            .filter(c => c.category === 'Liga' && c.team)
+            .map(c => ({
+                leagueId: c.competitionId || c.name,
+                leagueName: c.name,
+                champion: c.team!.name,
+                runnerUp: c.runnerUp?.name,
+            }));
+        const cupChamps = summary.allChampions
+            .filter(c => (c.category === 'Copa' || c.category === 'Ascenso') && c.team)
+            .map(c => ({
+                cupName: c.name,
+                winnerName: c.team!.name,
+            }));
+
+        return {
+            ...gameState,
+            seasonHistory: [
+                ...existing,
+                {
+                    season: summary.season,
+                    leagueId: gameState.team.leagueId,
+                    leagueName: gameState.team.leagueId.replace(/_/g, ' '),
+                    userTeamId: summary.userTeam.id,
+                    userTeamName: summary.userTeam.name,
+                    userPosition: summary.userPosition,
+                    userPoints: summary.userPoints,
+                    userWon: liveRow?.won || 0,
+                    userDrawn: liveRow?.drawn || 0,
+                    userLost: liveRow?.lost || 0,
+                    leagueChampion: summary.leagueChampion?.name || 'Desconocido',
+                    cupWinners: cupChamps.length > 0 ? cupChamps : summary.cupWinners.filter(cw => cw.winnerTeam).map(cw => ({ cupName: cw.cupName, winnerName: cw.winnerTeam!.name })),
+                    ballonDorWinner: summary.seasonAwards.ballonDor ? {
+                        name: summary.seasonAwards.ballonDor.player.name,
+                        teamName: summary.seasonAwards.ballonDor.team.name,
+                        rating: summary.seasonAwards.ballonDor.player.rating,
+                    } : undefined,
+                    goldenBootWinner: summary.seasonAwards.goldenBoot ? {
+                        name: summary.seasonAwards.goldenBoot.player.name,
+                        teamName: summary.seasonAwards.goldenBoot.team.name,
+                        goals: summary.seasonAwards.goldenBoot.value,
+                    } : undefined,
+                    promotedTeams: summary.promotedTeams.map(t => t.name),
+                    relegatedTeams: summary.relegatedTeams.map(t => t.name),
+                    endBalance: gameState.finances.balance,
+                    leagueChampions: leagueChamps,
+                }
+            ]
+        };
+    }, [gameState, summary]);
 
     useEffect(() => {
         closedRef.current = false;
@@ -351,6 +410,20 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                playUiClick();
+                                setShowDossierModal(true);
+                            }}
+                            className="h-9 px-3 rounded-xl border border-[var(--apex-gold)]/40 bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 text-[var(--apex-gold)] font-black text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="Descargar Dossier PDF o Copiar para IA"
+                        >
+                            <FileDown className="w-3.5 h-3.5" />
+                            <span className="hidden md:inline">Dossier PDF / IA</span>
+                            <span className="md:hidden">PDF</span>
+                        </button>
+
                         <button
                             type="button"
                             onClick={() => {
@@ -977,6 +1050,14 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
                     </div>
                 )}
             </main>
+            {showDossierModal && (
+                <DossierExportModal
+                    isOpen={showDossierModal}
+                    gameState={dossierGameState}
+                    defaultScope="FULL_CAREER"
+                    onClose={() => setShowDossierModal(false)}
+                />
+            )}
         </dialog>
     );
 };
