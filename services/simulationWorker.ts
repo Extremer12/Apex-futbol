@@ -6,7 +6,7 @@
  * and triggers lightweight `SIMULATE_TURN` calls (< 3 KB payload) per week.
  */
 
-import { GameState, LeagueTableRow, Match, Team, LeagueId, NewsItem, Offer, CoachReport, CinematicEvent } from '../types';
+import { GameState, LeagueTableRow, Match, Team, LeagueId, NewsItem, Offer, CoachReport, CinematicEvent, WorldTransferRecord } from '../types';
 import type { CompactTeamDelta } from '../workers/simulation.worker';
 
 export interface SimulationResult {
@@ -36,6 +36,7 @@ export interface SimulationResult {
     cinematicEvents?: CinematicEvent[];
     cupPrizeMoney?: number;
     cupPrizeNotes?: string[];
+    aiTransfers?: WorldTransferRecord[];
 }
 
 interface PendingRequest {
@@ -216,7 +217,8 @@ class SimulationWorkerManager {
                         coachReport: payload.coachReport,
                         cinematicEvents: payload.cinematicEvents || [],
                         cupPrizeMoney: payload.cupPrizeMoney || 0,
-                        cupPrizeNotes: payload.cupPrizeNotes || []
+                        cupPrizeNotes: payload.cupPrizeNotes || [],
+                        aiTransfers: payload.aiTransfers || []
                     });
                 }
             };
@@ -271,7 +273,15 @@ class SimulationWorkerManager {
                 leagueTables: gameState.leagueTables,
                 cups: gameState.cups,
                 scoutedPlayerIds: gameState.scoutedPlayerIds,
-                playerTeamId: gameState.team.id
+                playerTeamId: gameState.team.id,
+                seasonHistory: (gameState.seasonHistory || []).map(h => ({
+                    season: h.season,
+                    leagueId: h.leagueId,
+                    leagueName: h.leagueName,
+                    leagueChampion: h.leagueChampion,
+                    cupWinners: h.cupWinners,
+                    leagueChampions: h.leagueChampions,
+                }))
             }
         });
 
@@ -375,7 +385,12 @@ class SimulationWorkerManager {
                 scouts: gameState.scouts,
                 cinematicQueue: gameState.cinematicQueue,
                 youthAcademy: gameState.youthAcademy,
-                recentNewsHeadlines: (gameState.newsFeed || []).slice(0, 25).map(n => n.headline)
+                recentNewsHeadlines: (gameState.newsFeed || []).slice(0, 40).map(n => n.headline),
+                playerProfileName: gameState.playerProfile?.name,
+                fanApprovalRating: gameState.fanApproval?.rating,
+                mandateIsElectionYear: gameState.mandate?.isElectionYear,
+                stadiumName: gameState.stadium?.name,
+                balance: gameState.finances?.balance
             }
         });
     }

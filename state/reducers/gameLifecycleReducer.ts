@@ -24,6 +24,7 @@ import { ensureSquadNationalities, getLeagueCountryCode } from '../../services/n
 import { sanitizeIncomingOffers } from '../../services/squadRules';
 import { getRegisteredTeams } from '../../services/teamCatalogRegistry';
 import { dedupeNewsFeed } from '../../services/newsEngine';
+import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -136,6 +137,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 weeklyWages: finances.weeklyWages,
                 membership,
                 startSeason: loadedState.mandate?.startYear || loadedState.season || 2026,
+                historicalTitlesBefore: getClubHistoricalHonours(playerTeamWithCoach.name)?.totalOfficialTitles || 0,
             });
 
             // 4. League Tables Migration
@@ -569,7 +571,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 currentDate: new Date(state.currentDate.getTime() + daysToAdd * 24 * 60 * 60 * 1000),
                 currentWeek: nextWeek,
                 currentTurn: nextTurn,
-                newsFeed: dedupeNewsFeed([...financialNews, ...newsItems, ...state.newsFeed], 30),
+                newsFeed: dedupeNewsFeed([...financialNews, ...newsItems, ...state.newsFeed], 45),
                 schedule: newSchedule,
                 leagueTables: newLeagueTables,
                 allTeams: newAllTeams,
@@ -636,11 +638,22 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 }
             }
 
+            const incomingAiTransfers = action.payload.aiTransfers || [];
+            const updatedWorldTransferRecords = incomingAiTransfers.length > 0
+                ? [...(state.worldTransferRecords || []), ...incomingAiTransfers]
+                    .filter((item, idx, arr) =>
+                        arr.findIndex(x => x.season === item.season && x.playerName === item.playerName && x.toTeam === item.toTeam) === idx
+                    )
+                    .sort((a, b) => b.fee - a.fee)
+                    .slice(0, 30)
+                : state.worldTransferRecords;
+
             const stateWithFanApproval: GameState = {
                 ...interimState,
                 fanApproval: liveFanApproval,
                 membership: updatedMembership,
-                newsFeed: membershipNewsFeed
+                newsFeed: membershipNewsFeed,
+                worldTransferRecords: updatedWorldTransferRecords
             };
 
             const { updatedAchievements } = evaluateAchievements(stateWithFanApproval);
@@ -767,6 +780,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     weeklyWages: totalWages,
                     membership: newMembership,
                     startSeason: state.season,
+                    historicalTitlesBefore: getClubHistoricalHonours(targetClub.name)?.totalOfficialTitles || 0,
                 }),
                 newsFeed: [{
                     id: `switch_club_${Date.now()}`,

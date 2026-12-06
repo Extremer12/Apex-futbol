@@ -158,7 +158,10 @@ export function buildCareerDossierData(
     );
     const currentMembers = state.membership?.activeMembers ?? state.stadium.capacity;
     const baseline = state.currentStintBaseline;
-    const historicalTitlesCount = baseline?.historicalTitlesBefore ?? (inheritedHonours?.totalOfficialTitles || 0);
+    const historicalTitlesCount =
+        baseline?.historicalTitlesBefore && baseline.historicalTitlesBefore > 0
+            ? baseline.historicalTitlesBefore
+            : (inheritedHonours?.totalOfficialTitles || 0);
     const wonTitlesCount = (state.team.trophyCabinet || []).length;
 
     const beforeAfterRows: BeforeAfterMetricRow[] = baseline

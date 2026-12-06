@@ -332,6 +332,19 @@ export interface NewsMatchMeta {
   isUserWin?: boolean;
   isUserDraw?: boolean;
   isUserLoss?: boolean;
+  stageName?: string;
+  leg?: 1 | 2;
+  aggregateScore?: { home: number; away: number };
+  penalties?: { home: number; away: number };
+  isDerby?: boolean;
+  derbyName?: string;
+  isCupMatch?: boolean;
+}
+
+export interface NewsStatCallout {
+  label: string;
+  value: string;
+  detail?: string;
 }
 
 export interface NewsItem {
@@ -345,6 +358,8 @@ export interface NewsItem {
   type?: NewsCategory;
   sourceName?: string;
   tags?: string[];
+  badgeLabel?: string;
+  statCallout?: NewsStatCallout;
   isBreaking?: boolean;
   playerId?: number;
   playerName?: string;
@@ -942,4 +957,5 @@ export interface PendingSimulationResults {
   cinematicEvents?: CinematicEvent[];
   cupPrizeMoney?: number;
   cupPrizeNotes?: string[];
+  aiTransfers?: WorldTransferRecord[];
 }

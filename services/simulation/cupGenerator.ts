@@ -712,7 +712,12 @@ export const resolveUnplayedCupMatch = (match: Match, allTeams: Team[]): void =>
     const homeTeam = allTeams.find(t => t.id === match.homeTeamId);
     const awayTeam = allTeams.find(t => t.id === match.awayTeamId);
     if (homeTeam && awayTeam) {
-        const sim = simulateMacroMatch(homeTeam, awayTeam, undefined, undefined, true);
+        const compLower = match.competition?.toLowerCase() || '';
+        const isNeutralFinal =
+            compLower === 'copa_intercontinental' ||
+            compLower === 'club_world_cup' ||
+            (!match.leg && Boolean(match.stageName?.toLowerCase().includes('final')) && !match.stageName?.toLowerCase().includes('semi'));
+        const sim = simulateMacroMatch(homeTeam, awayTeam, undefined, undefined, true, undefined, { isNeutralVenue: isNeutralFinal });
         match.result = {
             homeScore: sim.homeScore,
             awayScore: sim.awayScore,

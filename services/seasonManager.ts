@@ -317,7 +317,11 @@ export function startNewSeason(currentState: GameState): GameState {
 
     // 2.4 Process Player Awards & Stats Reset
     let ballonDorWinner: Player | null = null;
+    let ballonDorTeamName = '';
+    let ballonDorGoals = 0;
+    let ballonDorAssists = 0;
     let goldenBootWinner: Player | null = null;
+    let goldenBootTeamName = '';
     let maxGoals = 0;
     let bestScore = 0;
 
@@ -336,21 +340,31 @@ export function startNewSeason(currentState: GameState): GameState {
         }
     }
 
+    processedTeams.forEach(t => {
+        t.squad.forEach(p => {
+            if (!p.stats) return;
+
+            if (p.stats.goals > maxGoals) {
+                maxGoals = p.stats.goals;
+                goldenBootWinner = p;
+                goldenBootTeamName = t.name;
+            }
+
+            const score = (p.stats.goals * 2) + p.stats.assists + (p.rating / 10) + (p.stats.appearances / 2);
+            if (score > bestScore) {
+                bestScore = score;
+                ballonDorWinner = p;
+                ballonDorTeamName = t.name;
+                ballonDorGoals = p.stats.goals;
+                ballonDorAssists = p.stats.assists;
+            }
+        });
+    });
+
     const allPlayers = processedTeams.flatMap(t => t.squad);
 
     allPlayers.forEach(p => {
         if (!p.stats) return;
-
-        if (p.stats.goals > maxGoals) {
-            maxGoals = p.stats.goals;
-            goldenBootWinner = p;
-        }
-
-        const score = (p.stats.goals * 2) + p.stats.assists + (p.rating / 10) + (p.stats.appearances / 2);
-        if (score > bestScore) {
-            bestScore = score;
-            ballonDorWinner = p;
-        }
 
         const performanceBonus = (p.stats.goals * 0.4) + (p.stats.assists * 0.2);
         if (performanceBonus > 0) {
@@ -473,40 +487,82 @@ export function startNewSeason(currentState: GameState): GameState {
         ...competitionFixtures
     ];
 
-    // 6. Create news items
+    // 6. Create enriched end-of-season & new-season news items
+    const shockRelegations = promotionRelegationMap
+        .flatMap(m => m.relegated.map(name => ({ leagueName: m.leagueName, name })))
+        .filter(item => processedTeams.find(t => t.name === item.name)?.tier === 'Top');
+
     const proRelNews: NewsItem = {
         id: `pro_rel_${newSeasonYear}`,
-        headline: `🔄 Ascensos y Descensos Globales - Temporada ${newSeasonYear}`,
-        body: `Resumen de movimientos en las ligas:\n${allMovementNews.join('\n')}`,
+        headline: shockRelegations.length > 0
+            ? `Sacudón mundial en los descensos ${currentSeason}: cae ${shockRelegations[0].name}`
+            : `Ascensos y Descensos Globales · Temporada ${newSeasonYear}`,
+        subheadline: shockRelegations.length > 0
+            ? `${shockRelegations.map(s => `${s.name} (${s.leagueName})`).slice(0, 3).join(', ')} pierden la categoría tras un año crítico.`
+            : `Movimiento oficial de plazas entre las principales divisiones de cara al ciclo ${newSeasonYear}.`,
+        body: `Resumen oficial de movimientos en las ligas al cierre de ${currentSeason}:\n${allMovementNews.join('\n')}`,
         date: formatDate(newDate),
-        type: 'standard'
+        type: shockRelegations.length > 0 ? 'warning' : 'institutional',
+        badgeLabel: shockRelegations.length > 0 ? 'BOMBA DE DESCENSO' : 'ASCENSOS Y DESCENSOS',
+        statCallout: shockRelegations.length > 0
+            ? { label: 'Descenso Histórico', value: shockRelegations[0].name, detail: shockRelegations[0].leagueName }
+            : undefined,
+        sourceName: 'World Football Desk',
+        isBreaking: shockRelegations.length > 0,
+        tags: ['Temporada ' + newSeasonYear, 'Ascensos', 'Descensos'],
     };
+
+    const uclWinnerName = trophiesToAward.find(t => t.name === 'UEFA Champions League')?.teamId;
+    const libWinnerName = trophiesToAward.find(t => t.name === 'Copa Libertadores')?.teamId;
+    const uclClub = uclWinnerName ? processedTeams.find(t => t.id === uclWinnerName)?.name : undefined;
+    const libClub = libWinnerName ? processedTeams.find(t => t.id === libWinnerName)?.name : undefined;
 
     const seasonNews: NewsItem = {
         id: `season_start_${newSeasonYear}`,
-        headline: `Temporada ${newSeasonYear}-${newSeasonYear + 1}`,
-        body: `La pretemporada ha terminado. Los veteranos se han retirado y nuevas caras llegan desde la cantera. ¡Objetivo: Ganar!`,
+        headline: `Comienza la Temporada ${newSeasonYear}-${newSeasonYear + 1} en ${updatedPlayerTeam.name}`,
+        subheadline: `Arranca un nuevo año oficial tras el cierre de ${currentSeason}${uclClub || libClub ? ` (${[uclClub ? `UCL: ${uclClub}` : '', libClub ? `Libertadores: ${libClub}` : ''].filter(Boolean).join(' · ')})` : ''}.`,
+        body: `La pretemporada ha terminado y el balón vuelve a rodar en ${newSeasonYear}. Nuevos juveniles asoman desde las divisiones formativas y los objetivos presidenciales entran en juego.${uclClub || libClub ? `\n\nVigentes monarcas continentales: ${[uclClub ? `Champions League: ${uclClub}` : '', libClub ? `Copa Libertadores: ${libClub}` : ''].filter(Boolean).join(' | ')}.` : ''}`,
         date: formatDate(newDate),
-        type: 'standard'
+        type: 'institutional',
+        badgeLabel: `TEMPORADA ${newSeasonYear}`,
+        sourceName: 'Apex Global Wire',
+        tags: [`Temporada ${newSeasonYear}`, updatedPlayerTeam.shortName || updatedPlayerTeam.name],
     };
 
     const awardNewsItems: NewsItem[] = [];
     if (ballonDorWinner) {
         awardNewsItems.push({
             id: `ballondor_${newSeasonYear}`,
-            headline: `🏆 Balón de Oro ${newSeasonYear}`,
-            body: `¡${ballonDorWinner.name} ha sido galardonado con el Balón de Oro tras una temporada estelar!`,
+            headline: `Balón de Oro ${currentSeason}: ${ballonDorWinner.name} reina en el mundo`,
+            subheadline: `La figura de ${ballonDorTeamName || 'la élite'} (${ballonDorWinner.rating} OVR) se consagra con el máximo galardón individual.`,
+            body: `Tras una temporada descomunal con ${ballonDorTeamName || 'su club'} (${ballonDorGoals} goles y ${ballonDorAssists} asistencias oficiales), ${ballonDorWinner.name} fue elegido ganador del Balón de Oro ${currentSeason}.\n\nSu jerarquía determinante en las citas clave inclinó la votación de la prensa internacional.`,
             date: formatDate(newDate),
-            type: 'standard'
+            type: 'achievement',
+            badgeLabel: 'BALÓN DE ORO',
+            statCallout: { label: `Temporada ${currentSeason}`, value: `${ballonDorWinner.rating} OVR · ${ballonDorGoals}G / ${ballonDorAssists}A`, detail: ballonDorTeamName || undefined },
+            sourceName: 'Apex Global Wire',
+            isBreaking: true,
+            tags: ['Balón de Oro', ballonDorTeamName || 'Premios'],
+            playerId: ballonDorWinner.id,
+            playerName: ballonDorWinner.name,
+            playerPhoto: ballonDorWinner.photo,
         });
     }
     if (goldenBootWinner) {
         awardNewsItems.push({
             id: `goldenboot_${newSeasonYear}`,
-            headline: `👟 Bota de Oro ${newSeasonYear}`,
-            body: `¡${goldenBootWinner.name} gana la Bota de Oro con ${maxGoals} goles en la liga!`,
+            headline: `Bota de Oro ${currentSeason}: ${goldenBootWinner.name} firma ${maxGoals} goles`,
+            subheadline: `El artillero de ${goldenBootTeamName || 'la temporada'} lidera la tabla goleadora del planeta.`,
+            body: `${goldenBootWinner.name} (${goldenBootWinner.rating} OVR) cerró el curso ${currentSeason} con ${maxGoals} anotaciones oficiales defendiendo la camiseta de ${goldenBootTeamName || 'su equipo'}, alzándose con la Bota de Oro.`,
             date: formatDate(newDate),
-            type: 'standard'
+            type: 'achievement',
+            badgeLabel: 'BOTA DE ORO',
+            statCallout: { label: 'Goleador Mundial', value: `${maxGoals} goles`, detail: `${goldenBootWinner.name} (${goldenBootTeamName})` },
+            sourceName: 'Apex Global Wire',
+            tags: ['Bota de Oro', goldenBootTeamName || 'Goleadores'],
+            playerId: goldenBootWinner.id,
+            playerName: goldenBootWinner.name,
+            playerPhoto: goldenBootWinner.photo,
         });
     }
 
@@ -1051,7 +1107,7 @@ export function startNewSeason(currentState: GameState): GameState {
         currentTurn: 'weekend',
         schedule: fullSchedule,
         leagueTables: newLeagueTables,
-        newsFeed: finalNewsFeed.slice(0, 20),
+        newsFeed: finalNewsFeed.slice(0, 45),
         electoralPromises: updatedPromises,
         mandate: {
             ...currentState.mandate,

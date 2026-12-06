@@ -1,7 +1,7 @@
 // Web Worker for match simulation
 // This runs in a separate thread to prevent UI freezing
 
-import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult, GameState } from '../types';
+import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult, GameState, WorldTransferRecord } from '../types';
 import { simulateMatch, simulateMacroMatch } from '../services/simulation';
 import { updateTeamMorale } from '../services/morale';
 import { applyTurnSquadRecovery, decrementServedSuspensions, advanceScoutTargets } from './workerSquadRecovery';
@@ -41,6 +41,7 @@ interface WorkerSessionState {
     cups: any;
     scoutedPlayerIds: Record<number, number>;
     playerTeamId: number;
+    seasonHistory?: any[];
 }
 
 interface TurnSimulationContext {
@@ -59,6 +60,7 @@ interface TurnSimulationContext {
     finances: {
         weeklyIncome: number;
         weeklyWages: number;
+        balance?: number;
         clubDirectives?: any;
     };
     scouts: any[];
@@ -66,6 +68,12 @@ interface TurnSimulationContext {
     cinematicQueue?: any[];
     youthAcademy?: any[];
     recentNewsHeadlines?: string[];
+    seasonHistory?: any[];
+    playerProfileName?: string;
+    fanApprovalRating?: number;
+    mandateIsElectionYear?: boolean;
+    stadiumName?: string;
+    balance?: number;
 }
 
 type SimulationInput =
@@ -79,6 +87,7 @@ type SimulationInput =
             cups: any;
             scoutedPlayerIds: Record<number, number>;
             playerTeamId: number;
+            seasonHistory?: any[];
         };
     }
     | {
@@ -113,6 +122,11 @@ type SimulationInput =
             cinematicQueue?: any[];
             youthAcademy?: any[];
             recentNewsHeadlines?: string[];
+            playerProfileName?: string;
+            fanApprovalRating?: number;
+            mandateIsElectionYear?: boolean;
+            stadiumName?: string;
+            balance?: number;
         };
     }
     | {
@@ -148,6 +162,7 @@ interface SimulationOutput {
         cinematicEvents?: any[];
         cupPrizeMoney?: number;
         cupPrizeNotes?: string[];
+        aiTransfers?: WorldTransferRecord[];
     };
 }
 
@@ -179,7 +194,13 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         scoutedPlayerIds,
         cinematicQueue,
         youthAcademy,
-        recentNewsHeadlines
+        recentNewsHeadlines,
+        seasonHistory,
+        playerProfileName,
+        fanApprovalRating,
+        mandateIsElectionYear,
+        stadiumName,
+        balance
     } = payload;
 
     const effectivePlayerTeam = inputPlayerTeam || allTeams.find(t => t.id === playerTeamId) || allTeams[0];
@@ -420,6 +441,24 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
 
                 const isKnockoutMatch = !isKnownFirstLeg && isCupComp && (!isKnownSecondLeg || !!aggregateContext);
 
+                // Single-leg cup finals & Club World Cup / Intercontinental are played on neutral venues
+                let isNeutralFinal = false;
+                if (isKnockoutMatch && !isKnownSecondLeg) {
+                    const cupKeyRef = match.competition ? COMPETITION_TO_CUP_KEY[match.competition] : undefined;
+                    const cupObj = cupKeyRef ? updatedCups[cupKeyRef] : undefined;
+                    const activeRoundName = (cupObj?.rounds?.[cupObj.currentRoundIndex]?.name || match.stageName || '').toLowerCase();
+                    const isSingleFinal =
+                        compKey === 'copa_intercontinental' ||
+                        compKey === 'club_world_cup' ||
+                        (activeRoundName.includes('final') &&
+                            !activeRoundName.includes('semi') &&
+                            !activeRoundName.includes('quarter') &&
+                            !activeRoundName.includes('cuarto') &&
+                            !activeRoundName.includes('octavo') &&
+                            !activeRoundName.includes('16'));
+                    isNeutralFinal = Boolean(isSingleFinal);
+                }
+
                 const isUserLeagueMatch = !!(playerLeagueId && (homeTeam.leagueId === playerLeagueId || awayTeam.leagueId === playerLeagueId));
 
                 // Use micro-simulation for matches involving the user or within the user's active league
@@ -427,8 +466,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 const useMacroSimulation = !isUserMatch && !isUserLeagueMatch;
 
                 const result = useMacroSimulation
-                    ? simulateMacroMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, aggregateContext)
-                    : simulateMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, isUserMatch, aggregateContext);
+                    ? simulateMacroMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, aggregateContext, { isNeutralVenue: isNeutralFinal })
+                    : simulateMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, isUserMatch, aggregateContext, { isNeutralVenue: isNeutralFinal });
 
                 if (aggregateContext) {
                     match.aggregateScore = {
@@ -838,11 +877,13 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         const newsDate = currentDate ? new Date(currentDate) : new Date();
 
         // 0. Live Weekly AI Transfer Market (Runs on weekends during open windows)
+        const weeklyAiTransfers: WorldTransferRecord[] = [];
         if (!isMidweek && isTransferWindowOpen(simulatedWeek)) {
             const transferResult = simulateWeeklyAITransfers(
                 updatedAllTeams,
                 effectivePlayerTeam.id,
-                3 + Math.floor(Math.random() * 3)
+                4 + Math.floor(Math.random() * 4),
+                season || 2026
             );
 
             for (const team of transferResult.updatedTeams) {
@@ -855,12 +896,33 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             updatedAllTeams = transferResult.updatedTeams;
 
             for (const transfer of transferResult.notableTransfers) {
+                weeklyAiTransfers.push({
+                    season: transfer.season || season || 2026,
+                    playerName: transfer.playerName,
+                    position: transfer.position,
+                    rating: transfer.rating,
+                    fromTeam: transfer.fromTeam,
+                    toTeam: transfer.toTeam,
+                    fee: transfer.fee,
+                    isUserClub: false
+                });
+                const isBlockbuster = transfer.fee >= 25_000_000 || transfer.rating >= 85;
                 newsToAdd.push({
                     id: `ai_transfer_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-                    headline: `Fichaje: ${transfer.playerName} al ${transfer.toTeam}`,
-                    body: `${transfer.toTeam} acordó el traspaso de ${transfer.playerName} procedente de ${transfer.fromTeam} por ${formatCurrency(transfer.fee)}.`,
+                    headline: isBlockbuster
+                        ? `Bombazo en el Mercado: ${transfer.toTeam} ficha a ${transfer.playerName} por ${formatCurrency(transfer.fee)}`
+                        : `Mercado: ${transfer.playerName} refuerza a ${transfer.toTeam}`,
+                    subheadline: `${transfer.position} de ${transfer.rating} OVR deja ${transfer.fromTeam} en una operación de ${formatCurrency(transfer.fee)}.`,
+                    body: `${transfer.toTeam} cerró oficialmente la incorporación de ${transfer.playerName} (${transfer.position}, ${transfer.rating} OVR) procedente de ${transfer.fromTeam} a cambio de ${formatCurrency(transfer.fee)}.`,
                     date: formatDate(newsDate),
                     type: 'transfer',
+                    badgeLabel: isBlockbuster ? 'BOMBAZO DE MERCADO' : 'FICHAJE OFICIAL',
+                    statCallout: isBlockbuster
+                        ? { label: 'Operación Internacional', value: formatCurrency(transfer.fee), detail: `${transfer.fromTeam} ➔ ${transfer.toTeam} (${transfer.rating} OVR)` }
+                        : undefined,
+                    sourceName: isBlockbuster ? 'Apex Global Wire' : 'Mercado Internacional',
+                    isBreaking: transfer.fee >= 45_000_000,
+                    tags: ['Mercado', transfer.toTeam],
                     playerName: transfer.playerName
                 });
             }
@@ -898,7 +960,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
         const contextualGameState: any = {
             team: effectivePlayerTeam,
             cups, // Original cups state before progression to compare championship triggers
-            leagueTables,
+            leagueTables: updatedLeagueTables,
             season: season || (currentDate ? new Date(currentDate).getFullYear() : 2026),
             cinematicQueue: cinematicQueue || [],
             allTeams: updatedAllTeams,
@@ -906,6 +968,13 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             currentTurn,
             currentDate: newsDate,
             schedule: finalSchedule,
+            youthAcademy: youthAcademy || [],
+            seasonHistory: seasonHistory || [],
+            playerProfile: playerProfileName ? { name: playerProfileName } : undefined,
+            fanApproval: fanApprovalRating !== undefined ? { rating: fanApprovalRating } : undefined,
+            mandate: mandateIsElectionYear !== undefined ? { isElectionYear: mandateIsElectionYear } : undefined,
+            stadium: stadiumName ? { name: stadiumName } : undefined,
+            finances: { ...finances, balance: balance ?? 0 },
             newsFeed: (recentNewsHeadlines || []).map(headline => ({ headline }))
         };
 
@@ -929,7 +998,11 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             simulatedWeek,
             newsDate,
             celebrationCinematics,
-            isMidweek
+            isMidweek,
+            {
+                updatedCups,
+                updatedLeagueTables
+            }
         );
 
         // 4. Generate Coach Report (Off-Main-Thread)
@@ -1012,7 +1085,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 coachReport,
                 cinematicEvents: allWeeklyCinematics,
                 cupPrizeMoney: cupPrizeAward.totalPrizeMoney,
-                cupPrizeNotes
+                cupPrizeNotes,
+                aiTransfers: weeklyAiTransfers
             }
         };
 
@@ -1040,7 +1114,8 @@ self.onmessage = async (e: MessageEvent<SimulationInput>) => {
             leagueTables: p.leagueTables,
             cups: p.cups,
             scoutedPlayerIds: p.scoutedPlayerIds || {},
-            playerTeamId: p.playerTeamId
+            playerTeamId: p.playerTeamId,
+            seasonHistory: p.seasonHistory || []
         };
         return;
     }
@@ -1104,7 +1179,13 @@ self.onmessage = async (e: MessageEvent<SimulationInput>) => {
             scoutedPlayerIds: workerSession.scoutedPlayerIds,
             cinematicQueue: p.cinematicQueue,
             youthAcademy: p.youthAcademy,
-            recentNewsHeadlines: p.recentNewsHeadlines
+            recentNewsHeadlines: p.recentNewsHeadlines,
+            seasonHistory: workerSession.seasonHistory,
+            playerProfileName: p.playerProfileName,
+            fanApprovalRating: p.fanApprovalRating,
+            mandateIsElectionYear: p.mandateIsElectionYear,
+            stadiumName: p.stadiumName,
+            balance: p.balance
         });
 
         workerSession.allTeams = result.nextAllTeams;

@@ -1,4 +1,4 @@
-import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition, FanApproval, Stadium, Scout, CinematicEvent, CoachReport, ElectoralPromise } from '../types';
+import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition, FanApproval, Stadium, Scout, CinematicEvent, CoachReport, ElectoralPromise, WorldTransferRecord } from '../types';
 import type { ElectionResponse } from '../services/gameLogic';
 
 // Sub-reducers
@@ -15,7 +15,7 @@ export type GameAction =
     | { type: 'INITIALIZE_GAME'; payload: { team: Team; playerProfile: PlayerProfile; initialPromises?: ElectoralPromise[]; electionOutcome?: ElectionResponse } }
     | { type: 'LOAD_GAME'; payload: GameState }
     | { type: 'RESET_GAME' }
-    | { type: 'ADVANCE_WEEK_SUCCESS'; payload: { newsItems: NewsItem[]; newSchedule: Match[]; newLeagueTables: Record<LeagueId, LeagueTableRow[]>; newAllTeams: Team[]; newConfidence: number; newOffers: Offer[]; newCups?: GameState['cups']; coachReport?: CoachReport; newScoutedPlayerIds?: Record<number, number>; cinematicEvents?: CinematicEvent[]; playerMatchAttendance?: number; cupPrizeMoney?: number; cupPrizeNotes?: string[] } }
+    | { type: 'ADVANCE_WEEK_SUCCESS'; payload: { newsItems: NewsItem[]; newSchedule: Match[]; newLeagueTables: Record<LeagueId, LeagueTableRow[]>; newAllTeams: Team[]; newConfidence: number; newOffers: Offer[]; newCups?: GameState['cups']; coachReport?: CoachReport; newScoutedPlayerIds?: Record<number, number>; cinematicEvents?: CinematicEvent[]; playerMatchAttendance?: number; cupPrizeMoney?: number; cupPrizeNotes?: string[]; aiTransfers?: WorldTransferRecord[] } }
     | { type: 'PROMOTE_YOUTH'; payload: number }
     | { type: 'ADD_YOUTH_PLAYER'; payload: Player }
     | { type: 'START_NEW_SEASON' }

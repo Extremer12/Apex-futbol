@@ -14,7 +14,8 @@ export const simulateMacroMatch = (
     homeTableRow?: LeagueTableRow,
     awayTableRow?: LeagueTableRow,
     isCupMatch: boolean = false,
-    aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number }
+    aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number },
+    options?: { isNeutralVenue?: boolean }
 ): {
     homeScore: number;
     awayScore: number;
@@ -86,11 +87,21 @@ export const simulateMacroMatch = (
     };
 
     // Exponential Poisson model calibrated to reflect true club hierarchy
-    const homePowerDiff = (homeRatings.att - awayRatings.def) + (homeRatings.mid - awayRatings.mid) * 0.35 + 3.2;
-    const awayPowerDiff = (awayRatings.att - homeRatings.def) + (awayRatings.mid - homeRatings.mid) * 0.35 - 1.8;
+    // On neutral-venue finals, suppress artificial home boost (+3.2 / -1.8)
+    const isNeutral = Boolean(options?.isNeutralVenue);
+    const homeBias = isNeutral ? 0.5 : 3.2;
+    const awayBias = isNeutral ? 0.5 : -1.8;
+    const homePrestige = ((homeTeam.coach?.prestige ?? 75) - 75) * 0.05;
+    const awayPrestige = ((awayTeam.coach?.prestige ?? 75) - 75) * 0.05;
+    const cupSlope = isCupMatch ? 0.068 : 0.052;
+    const baseLambda = isNeutral ? 1.18 : 1.32;
+    const awayBaseLambda = isNeutral ? 1.18 : 1.04;
 
-    const homeLambda = Math.max(0.18, Math.min(4.3, 1.32 * Math.exp(homePowerDiff * 0.052) + getFormDelta(homeTableRow)));
-    const awayLambda = Math.max(0.14, Math.min(4.0, 1.04 * Math.exp(awayPowerDiff * 0.052) + getFormDelta(awayTableRow)));
+    const homePowerDiff = (homeRatings.att - awayRatings.def) + (homeRatings.mid - awayRatings.mid) * 0.35 + (homePrestige - awayPrestige) + homeBias;
+    const awayPowerDiff = (awayRatings.att - homeRatings.def) + (awayRatings.mid - homeRatings.mid) * 0.35 + (awayPrestige - homePrestige) + awayBias;
+
+    const homeLambda = Math.max(0.18, Math.min(4.3, baseLambda * Math.exp(homePowerDiff * cupSlope) + getFormDelta(homeTableRow)));
+    const awayLambda = Math.max(0.14, Math.min(4.0, awayBaseLambda * Math.exp(awayPowerDiff * cupSlope) + getFormDelta(awayTableRow)));
 
     // Knuth's algorithm for Poisson random variable
     const samplePoisson = (lambda: number): number => {
@@ -127,8 +138,9 @@ export const simulateMacroMatch = (
             p.stats.appearances += 1;
             p.stats.minutes += 90;
             const prevStreak = p.consecutiveMatches ?? 0;
-            const drain = (16 + Math.min(8, prevStreak * 2)) * (1 - fatigueMitigation);
-            p.condition = Math.round(Math.max(15, (p.condition ?? 100) - drain));
+            // Distant AI leagues auto-rotate moderately; cap macro fatigue so long 38-game leagues don't collapse vs short leagues
+            const drain = (12 + Math.min(5, prevStreak * 1.5)) * (1 - fatigueMitigation);
+            p.condition = Math.round(Math.max(35, (p.condition ?? 100) - drain));
             p.consecutiveMatches = prevStreak + 1;
         });
 
@@ -223,8 +235,9 @@ export const simulateMacroMatch = (
             : (homeScore === awayScore);
 
         if (isStillTied) {
-            const homePenProb = Math.max(0.62, Math.min(0.86, 0.74 + (homeRatings.avgOvr - awayRatings.gkRating) * 0.006));
-            const awayPenProb = Math.max(0.60, Math.min(0.85, 0.72 + (awayRatings.avgOvr - homeRatings.gkRating) * 0.006));
+            const penSkillWeight = isNeutral || isCupMatch ? 0.011 : 0.006;
+            const homePenProb = Math.max(0.58, Math.min(0.88, 0.73 + (homeRatings.avgOvr - awayRatings.gkRating) * penSkillWeight));
+            const awayPenProb = Math.max(0.58, Math.min(0.88, 0.73 + (awayRatings.avgOvr - homeRatings.gkRating) * penSkillWeight));
 
             let homePens = 0;
             let awayPens = 0;

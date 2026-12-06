@@ -20,6 +20,7 @@ export interface NotableTransferRecord {
     fee: number;
     rating: number;
     position?: string;
+    season?: number;
 }
 
 /**
@@ -233,7 +234,8 @@ export interface NotableTransferRecord {
 export function simulateAITransferWindow(
     allTeams: Team[],
     userTeamId: number,
-    transfersCount?: number
+    transfersCount?: number,
+    season?: number
 ): {
     updatedTeams: Team[];
     notableTransfers: NotableTransferRecord[];
@@ -248,24 +250,36 @@ export function simulateAITransferWindow(
 
     if (aiTeams.length < 2) return { updatedTeams: teamsCopy, notableTransfers };
 
-    // Conduct transfers across AI clubs (default 15-25 for full window, or custom count e.g. 3-5)
+    // Conduct transfers across AI clubs (default 18-28 for full window, or custom count e.g. 4-7 weekly)
     const targetTransfers = transfersCount !== undefined
         ? transfersCount
-        : (15 + Math.floor(Math.random() * 11));
+        : (18 + Math.floor(Math.random() * 11));
 
     for (let i = 0; i < targetTransfers; i++) {
-        // Pick an AI buyer that has sufficient budget (scaled regionally)
-        const potentialBuyers = aiTeams.filter(t => {
-            const minReq = Math.max(600_000, Math.round(3_000_000 * getRegionalFinancialScale(t.leagueId)));
+        // Dedicate ~35% of window operations to blockbuster / marquee deals between Top & selling clubs
+        const isMarqueeSlot = i % 3 === 0;
+
+        let potentialBuyers = aiTeams.filter(t => {
             const budget = normalizeMonetaryValue(t.budget, 0);
-            return budget >= minReq && t.squad.length < 26;
+            if (isMarqueeSlot) {
+                return t.tier === 'Top' && budget >= 25_000_000 && t.squad.length <= 29;
+            }
+            const minReq = Math.max(600_000, Math.round(2_500_000 * getRegionalFinancialScale(t.leagueId)));
+            return budget >= minReq && t.squad.length <= 28;
         });
+
+        if (potentialBuyers.length === 0 && isMarqueeSlot) {
+            potentialBuyers = aiTeams.filter(t => {
+                const minReq = Math.max(600_000, Math.round(2_500_000 * getRegionalFinancialScale(t.leagueId)));
+                return normalizeMonetaryValue(t.budget, 0) >= minReq && t.squad.length <= 28;
+            });
+        }
         if (potentialBuyers.length === 0) break;
 
         const buyer = potentialBuyers[Math.floor(Math.random() * potentialBuyers.length)];
         const buyerBudget = normalizeMonetaryValue(buyer.budget, 0);
 
-        // Find positions buyer might need (less than ideal count in squad)
+        // Find positions buyer might need
         const posCounts = {
             POR: buyer.squad.filter(p => p.position === 'POR').length,
             DEF: buyer.squad.filter(p => p.position === 'DEF').length,
@@ -273,40 +287,79 @@ export function simulateAITransferWindow(
             DEL: buyer.squad.filter(p => p.position === 'DEL').length,
         };
 
-        const targetPos: Player['position'] = posCounts.POR < 2 ? 'POR' :
-            posCounts.DEL < 4 ? 'DEL' :
-                posCounts.DEF < 6 ? 'DEF' :
-                    posCounts.CEN < 6 ? 'CEN' :
-                        (['DEF', 'CEN', 'DEL'] as Player['position'][])[Math.floor(Math.random() * 3)];
+        const targetPos: Player['position'] = isMarqueeSlot
+            ? (['DEL', 'CEN', 'DEF'] as Player['position'][])[Math.floor(Math.random() * 3)]
+            : (posCounts.POR < 2 ? 'POR' :
+                posCounts.DEL < 4 ? 'DEL' :
+                    posCounts.DEF < 6 ? 'DEF' :
+                        posCounts.CEN < 6 ? 'CEN' :
+                            (['DEF', 'CEN', 'DEL'] as Player['position'][])[Math.floor(Math.random() * 3)]);
 
-        // Pick a seller (excluding buyer and user) that has surplus or lower tier
-        const sellers = aiTeams.filter(t =>
+        const maxOfferCap = isMarqueeSlot ? buyerBudget * 0.92 : buyerBudget * 0.80;
+
+        // Safe floor >= 17 unlocks Benfica/Ajax/Feyenoord/Chelsea/PSG while protecting 16-player clubs
+        const isEligibleCandidate = (p: Player, seller: Team): boolean => {
+            if (p.position !== targetPos) return false;
+            if (p.position === 'POR' && seller.squad.filter(x => x.position === 'POR').length <= 2) return false;
+            const age = p.age || 25;
+            const val = normalizeMonetaryValue(p.value, 250_000);
+            if (val > maxOfferCap) return false;
+            if (isMarqueeSlot) {
+                const isEliteStar = p.rating >= 79 && age <= 28;
+                const isWonderkid = p.rating >= 75 && age <= 22;
+                return isEliteStar || isWonderkid;
+            }
+            return p.rating >= 69 && age <= 30;
+        };
+
+        let sellers = aiTeams.filter(t =>
             t.id !== buyer.id &&
-            t.squad.length >= 21 &&
-            t.squad.some(p => p.position === targetPos && p.rating >= 68 && normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85)
+            t.squad.length >= 17 &&
+            t.squad.some(p => isEligibleCandidate(p, t))
         );
+
+        if (sellers.length === 0 && isMarqueeSlot) {
+            sellers = aiTeams.filter(t =>
+                t.id !== buyer.id &&
+                t.squad.length >= 17 &&
+                t.squad.some(p =>
+                    p.position === targetPos &&
+                    p.rating >= 74 &&
+                    (p.age || 25) <= 29 &&
+                    normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85
+                )
+            );
+        }
 
         if (sellers.length === 0) continue;
 
         const seller = sellers[Math.floor(Math.random() * sellers.length)];
 
-        // Candidate players in seller's squad
-        const candidates = seller.squad.filter(p =>
-            p.position === targetPos &&
-            p.rating >= 68 &&
-            normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85 &&
-            (p.age || 25) <= 30 // AI prefers signing players under 30
-        );
+        let candidates = seller.squad.filter(p => isEligibleCandidate(p, seller));
+        if (candidates.length === 0 && isMarqueeSlot) {
+            candidates = seller.squad.filter(p =>
+                p.position === targetPos &&
+                p.rating >= 74 &&
+                (p.age || 25) <= 29 &&
+                normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85
+            );
+        }
 
         if (candidates.length === 0) continue;
 
-        // Choose player (best value/rating match)
-        candidates.sort((a, b) => b.rating - a.rating);
-        const playerToBuy = candidates[0];
+        // Choose marquee target by market value / rating; standard deals pick top position fits
+        candidates.sort((a, b) =>
+            isMarqueeSlot
+                ? (normalizeMonetaryValue(b.value, 250_000) - normalizeMonetaryValue(a.value, 250_000) || b.rating - a.rating)
+                : (b.rating - a.rating)
+        );
+        const playerToBuy = candidates[Math.floor(Math.random() * Math.min(2, candidates.length))];
 
-        // Transfer fee calculation in normalized EUR integers: player value + premium
+        // Transfer fee calculation in normalized EUR integers: market value + competitive premium
         const normalizedVal = normalizeMonetaryValue(playerToBuy.value, 250_000);
-        const fee = Math.round((normalizedVal * (1.1 + Math.random() * 0.3)) / 50_000) * 50_000;
+        const premium = isMarqueeSlot ? (1.15 + Math.random() * 0.35) : (1.05 + Math.random() * 0.25);
+        const rawFee = Math.round((normalizedVal * premium) / 50_000) * 50_000;
+        const fee = Math.min(buyerBudget, Math.max(normalizedVal, rawFee));
 
         if (buyerBudget < fee) continue;
 
@@ -333,15 +386,16 @@ export function simulateAITransferWindow(
         buyer.squadPower = calculateSquadPower(buyer);
         seller.squadPower = calculateSquadPower(seller);
 
-        // Record if significant transfer
-        if (playerToBuy.rating >= 76 || fee >= 8_000_000) {
+        // Record significant & blockbuster transfers for news and world records
+        if (playerToBuy.rating >= 76 || fee >= 4_000_000) {
             notableTransfers.push({
                 playerName: playerToBuy.name,
                 fromTeam: seller.name,
                 toTeam: buyer.name,
                 fee,
                 rating: playerToBuy.rating,
-                position: playerToBuy.position
+                position: playerToBuy.position,
+                season
             });
         }
     }
@@ -350,17 +404,18 @@ export function simulateAITransferWindow(
 }
 
 /**
- * Executes a weekly mini-round of 3-5 AI transfers during an open transfer window.
+ * Executes a weekly mini-round of AI transfers during an open transfer window.
  */
 export function simulateWeeklyAITransfers(
     allTeams: Team[],
     userTeamId: number,
-    count: number = 3 + Math.floor(Math.random() * 3)
+    count: number = 4 + Math.floor(Math.random() * 4),
+    season?: number
 ): {
     updatedTeams: Team[];
     notableTransfers: NotableTransferRecord[];
 } {
-    return simulateAITransferWindow(allTeams, userTeamId, count);
+    return simulateAITransferWindow(allTeams, userTeamId, count, season);
 }
 
 /**

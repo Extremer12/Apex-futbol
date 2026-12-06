@@ -20,22 +20,34 @@ export interface NewsThemeStyle {
     icon: React.ComponentType<{ className?: string }>;
 }
 
-export function getNewsCategoryTheme(category: NewsCategory, matchMeta?: NewsMatchMeta): NewsThemeStyle {
+export function getNewsCategoryTheme(category: NewsCategory, matchMeta?: NewsMatchMeta, badgeLabel?: string): NewsThemeStyle {
     if (category === 'match') {
+        const prefix = matchMeta?.isDerby && matchMeta?.isCupMatch
+            ? 'Clásico Copero'
+            : matchMeta?.isDerby
+                ? 'Clásico'
+                : matchMeta?.isCupMatch
+                    ? 'Copa'
+                    : 'Crónica';
+
         if (matchMeta?.isUserWin) {
             return {
-                label: 'Crónica · Victoria',
-                pillClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-                borderClass: 'border-emerald-500/35',
-                accentBarClass: 'bg-emerald-400',
-                heroGlow: 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(16, 185, 129, 0.24), transparent 72%)',
-                accentHex: '#10B981',
+                label: `${prefix} · Victoria`,
+                pillClass: matchMeta.isDerby
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/45'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+                borderClass: matchMeta.isDerby ? 'border-amber-400/40' : 'border-emerald-500/35',
+                accentBarClass: matchMeta.isDerby ? 'bg-amber-400' : 'bg-emerald-400',
+                heroGlow: matchMeta.isDerby
+                    ? 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(245, 158, 11, 0.28), transparent 72%)'
+                    : 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(16, 185, 129, 0.24), transparent 72%)',
+                accentHex: matchMeta.isDerby ? '#F59E0B' : '#10B981',
                 icon: Trophy,
             };
         }
         if (matchMeta?.isUserLoss) {
             return {
-                label: 'Crónica · Derrota',
+                label: `${prefix} · Derrota`,
                 pillClass: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
                 borderClass: 'border-rose-500/35',
                 accentBarClass: 'bg-rose-400',
@@ -45,13 +57,25 @@ export function getNewsCategoryTheme(category: NewsCategory, matchMeta?: NewsMat
             };
         }
         return {
-            label: 'Crónica del Partido',
+            label: matchMeta?.isDerby ? `${prefix}` : 'Crónica del Partido',
             pillClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
             borderClass: 'border-cyan-500/30',
             accentBarClass: 'bg-cyan-400',
             heroGlow: 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(6, 182, 212, 0.22), transparent 72%)',
             accentHex: '#06B6D4',
             icon: Trophy,
+        };
+    }
+
+    if (badgeLabel && badgeLabel.includes('PREVIA')) {
+        return {
+            label: badgeLabel.includes('CLÁSICO') ? 'Previa · Clásico' : 'Previa de Copa',
+            pillClass: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
+            borderClass: 'border-amber-500/35',
+            accentBarClass: 'bg-amber-400',
+            heroGlow: 'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(245, 158, 11, 0.22), transparent 72%)',
+            accentHex: '#F59E0B',
+            icon: Flame,
         };
     }
 

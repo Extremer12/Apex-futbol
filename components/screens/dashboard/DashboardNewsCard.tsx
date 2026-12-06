@@ -78,7 +78,7 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = React.memo(({
                     {/* Featured Hero Story */}
                     {(() => {
                         const { item, assocPlayer } = featured;
-                        const theme = getNewsCategoryTheme(item.type, item.matchMeta);
+                        const theme = getNewsCategoryTheme(item.type, item.matchMeta, item.badgeLabel);
                         const ThemeIcon = theme.icon;
                         const homeTeam = item.matchMeta ? teamsById.get(item.matchMeta.homeTeamId) : undefined;
                         const awayTeam = item.matchMeta ? teamsById.get(item.matchMeta.awayTeamId) : undefined;
@@ -93,12 +93,17 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = React.memo(({
                                 <div className={`absolute left-0 top-0 bottom-0 w-1 ${theme.accentBarClass}`} />
 
                                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                                    <div className="flex items-center gap-2 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border ${theme.pillClass}`}>
                                             <ThemeIcon className="w-2.5 h-2.5" />
                                             <span>{theme.label}</span>
                                         </span>
-                                        {item.isBreaking && (
+                                        {item.badgeLabel && (
+                                            <span className="px-2 py-0.5 rounded-md bg-[var(--apex-gold)]/15 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] text-[9px] font-black uppercase tracking-wider">
+                                                {item.badgeLabel}
+                                            </span>
+                                        )}
+                                        {item.isBreaking && !item.badgeLabel && (
                                             <span className="px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[9px] font-black uppercase tracking-wider">
                                                 Última Hora
                                             </span>
@@ -159,7 +164,7 @@ export const DashboardNewsCard: React.FC<DashboardNewsCardProps> = React.memo(({
 
                     {/* Secondary Headlines */}
                     {secondary.map(({ item, assocPlayer }) => {
-                        const theme = getNewsCategoryTheme(item.type, item.matchMeta);
+                        const theme = getNewsCategoryTheme(item.type, item.matchMeta, item.badgeLabel);
                         return (
                             <button
                                 type="button"

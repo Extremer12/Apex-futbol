@@ -884,7 +884,8 @@ export const calculateFinancialBreakdown = (
     const stadiumExpenses = stadium.maintenanceCost;
     const baseOps = team.tier === 'Top' ? 250000 : team.tier === 'Mid' ? 100000 : 40000;
     const opsScale = isSouthAm ? 0.28 : regionScale;
-    const operationalExpenses = Math.floor(baseOps * opsScale * styleMods.operationalCostMultiplier);
+    const memberServiceCost = Math.round((membership?.activeMembers || 0) * (isSouthAm ? 0.09 : 0.15));
+    const operationalExpenses = Math.floor((baseOps * opsScale + memberServiceCost) * styleMods.operationalCostMultiplier);
     const transferExpenses = transfersThisWeek.bought;
 
     return {

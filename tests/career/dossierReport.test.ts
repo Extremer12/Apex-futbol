@@ -8,6 +8,8 @@ import {
     buildCareerDossierData,
     formatDossierForAiMarkdown,
 } from '../../services/dossierReportService';
+import { simulateAITransferWindow } from '../../services/squadProgressionService';
+import { getClubHistoricalHonours } from '../../data/historicalHonours';
 
 test('Presidential Dossier & World Yearbook — Baseline Before/After, President Photo, World Records & AI Markdown', () => {
     const boca = TEAMS.find(t => t.id === 701) || TEAMS[0];
@@ -121,4 +123,60 @@ test('Presidential Dossier & World Yearbook — Baseline Before/After, President
     assert.ok(md.includes('Vinícius Jr.'), 'Markdown contains world record transfers');
     assert.ok(md.includes('Kylian Mbappé'), 'Markdown contains Ballon dOr winner');
     assert.ok(md.includes('Manchester City'), 'Markdown contains global league champions');
+});
+
+test('Audit Calibration — Inherited 0-baseline fallback, Active AI Marquee Transfers & Live Worker Transfer Records', () => {
+    const boca = TEAMS.find(t => t.id === 701) || TEAMS[0];
+    let state = initializeGame({
+        selectedTeam: boca,
+        playerProfile: { name: 'Auditor Calibración', gameMode: 'REALISTIC' },
+    });
+
+    // 1. Even if a loaded save had historicalTitlesBefore = 0 on baseline, dossier restores club's true historical titles
+    const expectedHonours = getClubHistoricalHonours(boca.name)?.totalOfficialTitles || 0;
+    const staleBaselineState = {
+        ...state,
+        currentStintBaseline: { ...state.currentStintBaseline!, historicalTitlesBefore: 0 },
+    };
+    const rebuiltDossier = buildCareerDossierData(staleBaselineState, { scope: 'CURRENT_STINT' });
+    const titlesRow = rebuiltDossier.currentClub.beforeAfterRows.find(r => r.label === 'Títulos del Club')!;
+    assert.ok(
+        expectedHonours === 0 || titlesRow.before.startsWith(`${expectedHonours} `),
+        'Baseline titles row faithfully reflects club historical honours even on legacy saves'
+    );
+
+    // 2. AI Transfer Window unblocks European/Top squads and produces multi-million transfers
+    const windowRes = simulateAITransferWindow(state.allTeams, state.team.id, 24, 2026);
+    assert.ok(windowRes.notableTransfers.length >= 2, 'AI clubs complete multiple notable transfers in a window');
+    const maxAiFee = Math.max(0, ...windowRes.notableTransfers.map(t => t.fee));
+    assert.ok(maxAiFee >= 8_000_000, `AI window completes substantial multi-million deals (max €${Math.round(maxAiFee / 1_000_000)}M)`);
+
+    // 3. ADVANCE_WEEK_SUCCESS persists live AI window deals into state.worldTransferRecords
+    state = gameReducer(state, {
+        type: 'ADVANCE_WEEK_SUCCESS',
+        payload: {
+            newsItems: [],
+            newSchedule: state.schedule,
+            newLeagueTables: state.leagueTables,
+            newAllTeams: windowRes.updatedTeams,
+            newConfidence: state.boardConfidence,
+            newOffers: state.incomingOffers,
+            aiTransfers: [
+                {
+                    season: 2026,
+                    playerName: 'Florian Wirtz',
+                    position: 'CEN',
+                    rating: 88,
+                    fromTeam: 'Bayer Leverkusen',
+                    toTeam: 'Bayern Munich',
+                    fee: 95_000_000,
+                    isUserClub: false,
+                },
+            ],
+        },
+    })!;
+    assert.ok(
+        (state.worldTransferRecords || []).some(w => w.playerName === 'Florian Wirtz' && w.fee === 95_000_000),
+        'Weekly AI blockbuster transfer archived immediately into worldTransferRecords'
+    );
 });

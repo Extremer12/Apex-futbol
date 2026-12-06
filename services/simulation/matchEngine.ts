@@ -296,7 +296,8 @@ export const simulateMatch = (
     awayTableRow: LeagueTableRow,
     isCupMatch: boolean = false,
     isUserMatch: boolean = false,
-    aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number }
+    aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number },
+    options?: { isNeutralVenue?: boolean }
 ): { 
     homeScore: number; 
     awayScore: number; 
@@ -434,13 +435,14 @@ export const simulateMatch = (
     const attendance = Math.round(stadiumCapacity * (stadiumOccupancyPct / 100));
 
     // Attendance & Derby Atmosphere Effects:
-    // High attendance (>85%) boosts home midfield control and creates pressure
-    const attendanceAtmosphereBonus = (stadiumOccupancyPct >= 85 ? 2.5 : 0) + (stadiumCapacity > 50000 ? 1.0 : 0);
+    // High attendance (>85%) boosts home midfield control and creates pressure (disabled on neutral-site finals)
+    const isNeutralVenue = Boolean(options?.isNeutralVenue);
+    const attendanceAtmosphereBonus = isNeutralVenue ? 0 : ((stadiumOccupancyPct >= 85 ? 2.5 : 0) + (stadiumCapacity > 50000 ? 1.0 : 0));
 
     // In derbies, raw quality gap narrows by 25% (underdogs step up with intense grit)
     const rawQualityDiff = (homeStats.midfield - awayStats.midfield);
     const effectiveQualityDiff = isDerby ? rawQualityDiff * 0.75 : rawQualityDiff;
-    const derbyHomeBonus = isDerby ? 1.5 : 0;
+    const derbyHomeBonus = (!isNeutralVenue && isDerby) ? 1.5 : 0;
 
     const homeFormShift = FORMATION_MODIFIERS[homeSquad.formation].possessionShift;
     const awayFormShift = FORMATION_MODIFIERS[awaySquad.formation].possessionShift;
@@ -459,8 +461,10 @@ export const simulateMatch = (
     const attVsDefHome = homeStats.attack - awayStats.defense;
     const attVsDefAway = awayStats.attack - homeStats.defense;
 
-    let homeChances = 3.8 + (homePossession * 5.8) + (attVsDefHome * 0.28) + (homeMomentum * 0.3);
-    let awayChances = 3.5 + ((1 - homePossession) * 5.5) + (attVsDefAway * 0.28) + (awayMomentum * 0.3);
+    const homeChanceBase = isNeutralVenue ? 3.65 : 3.8;
+    const awayChanceBase = isNeutralVenue ? 3.65 : 3.5;
+    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 5.65 : 5.8)) + (attVsDefHome * (isCupMatch ? 0.31 : 0.28)) + (homeMomentum * 0.3);
+    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 5.65 : 5.5)) + (attVsDefAway * (isCupMatch ? 0.31 : 0.28)) + (awayMomentum * 0.3);
 
     if (homeStyle === 'Attacking') { homeChances += 1.6; awayChances += 0.8; }
     if (homeStyle === 'Defensive') { homeChances -= 1.6; awayChances -= 1.6; }

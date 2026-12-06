@@ -9,6 +9,7 @@ import { StatCell } from '../transfers/TransferUI';
 import { formatCurrencyShort } from '../../../utils';
 import { playUiClick } from '../../../services/soundService';
 import {
+    BarChart3,
     ChevronLeft,
     ChevronRight,
     Clock,
@@ -92,7 +93,7 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
     }, [filteredFeed, activeId]);
 
     const activeArticle = filteredFeed[activeIndex] || normalizedFeed[0];
-    const theme = getNewsCategoryTheme(activeArticle.type, activeArticle.matchMeta);
+    const theme = getNewsCategoryTheme(activeArticle.type, activeArticle.matchMeta, activeArticle.badgeLabel);
     const ThemeIcon = theme.icon;
 
     const assocPlayer = useMemo(
@@ -310,7 +311,12 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
                                     <ThemeIcon className="w-3.5 h-3.5" />
                                     <span>{theme.label}</span>
                                 </span>
-                                {activeArticle.isBreaking && (
+                                {activeArticle.badgeLabel && (
+                                    <span className="px-2.5 py-1 rounded-full bg-[var(--apex-gold)]/15 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] text-[10px] font-black uppercase tracking-wider">
+                                        {activeArticle.badgeLabel}
+                                    </span>
+                                )}
+                                {activeArticle.isBreaking && !activeArticle.badgeLabel && (
                                     <span className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-black uppercase tracking-wider">
                                         Edición Especial
                                     </span>
@@ -332,10 +338,21 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
                         {/* Visual Centerpiece: Match Broadcast / Player Spotlight / Club Crest */}
                         {activeArticle.matchMeta ? (
                             <div className="mb-6 rounded-2xl bg-[#090E1A]/90 border border-white/10 p-4 sm:p-5 shadow-xl">
-                                <div className="text-center mb-3">
-                                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                                        {activeArticle.matchMeta.competition || 'Marcador Oficial'}
-                                    </span>
+                                <div className="text-center mb-3 space-y-1">
+                                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                                        <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                                            {activeArticle.matchMeta.competition || 'Marcador Oficial'}
+                                            {activeArticle.matchMeta.stageName ? ` · ${activeArticle.matchMeta.stageName}` : ''}
+                                            {activeArticle.matchMeta.leg ? ` (${activeArticle.matchMeta.leg === 1 ? 'Ida' : 'Vuelta'})` : ''}
+                                        </span>
+                                    </div>
+                                    {activeArticle.matchMeta.derbyName && (
+                                        <div>
+                                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[9px] font-black uppercase tracking-wider">
+                                                {activeArticle.matchMeta.derbyName}
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="grid grid-cols-3 items-center gap-3">
                                     {/* Home Team */}
@@ -363,9 +380,19 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
                                                 {activeArticle.matchMeta.awayScore}
                                             </span>
                                         </div>
-                                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-500 mt-1.5">
-                                            Final del Partido
-                                        </span>
+                                        {activeArticle.matchMeta.penalties ? (
+                                            <span className="mt-1.5 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-[10px] font-black uppercase tracking-wider text-amber-300 tabular-nums">
+                                                Penales: {activeArticle.matchMeta.penalties.home}-{activeArticle.matchMeta.penalties.away}
+                                            </span>
+                                        ) : activeArticle.matchMeta.aggregateScore ? (
+                                            <span className="mt-1.5 px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/15 text-[10px] font-black uppercase tracking-wider text-slate-200 tabular-nums">
+                                                Global: {activeArticle.matchMeta.aggregateScore.home}-{activeArticle.matchMeta.aggregateScore.away}
+                                            </span>
+                                        ) : (
+                                            <span className="text-[9px] font-black uppercase tracking-widest text-slate-500 mt-1.5">
+                                                Final del Partido
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* Away Team */}
@@ -492,6 +519,28 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
                             ))}
                         </div>
 
+                        {/* Archive / Stat Callout */}
+                        {activeArticle.statCallout && (
+                            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-start gap-3">
+                                <div className="w-9 h-9 rounded-xl bg-[var(--apex-gold)]/15 border border-[var(--apex-gold)]/35 flex items-center justify-center shrink-0">
+                                    <BarChart3 className="w-4 h-4 text-[var(--apex-gold)]" />
+                                </div>
+                                <div className="min-w-0">
+                                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                                        Dato de Archivo · {activeArticle.statCallout.label}
+                                    </span>
+                                    <span className="text-base font-black text-white block mt-0.5">
+                                        {activeArticle.statCallout.value}
+                                    </span>
+                                    {activeArticle.statCallout.detail && (
+                                        <span className="text-xs text-slate-300/85 block mt-0.5">
+                                            {activeArticle.statCallout.detail}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Tags */}
                         {activeArticle.tags && activeArticle.tags.length > 0 && (
                             <div className="pt-4 border-t border-white/10 flex flex-wrap gap-2">
@@ -554,7 +603,7 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
                         <div className="divide-y divide-white/5 max-h-[65dvh] overflow-y-auto">
                             {filteredFeed.map(item => {
                                 const isActive = item.id === activeArticle.id;
-                                const itemTheme = getNewsCategoryTheme(item.type, item.matchMeta);
+                                const itemTheme = getNewsCategoryTheme(item.type, item.matchMeta, item.badgeLabel);
                                 return (
                                     <button
                                         key={item.id}
