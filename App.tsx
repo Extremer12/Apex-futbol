@@ -18,7 +18,6 @@ import { Notification } from './components/ui/Notification';
 const MainLayout = React.lazy(() => import('./components/MainLayout').then(m => ({ default: m.MainLayout })));
 const PlayerDetailModal = React.lazy(() => import('./components/ui/PlayerDetailModal').then(m => ({ default: m.PlayerDetailModal })));
 const SaveGameModal = React.lazy(() => import('./components/ui/SaveGameModal').then(m => ({ default: m.SaveGameModal })));
-const EventModal = React.lazy(() => import('./components/ui/EventModal').then(m => ({ default: m.EventModal })));
 const CinematicOverlay = React.lazy(() => import('./components/cinematics/CinematicOverlay').then(m => ({ default: m.CinematicOverlay })));
 const SeasonEndModal = React.lazy(() => import('./components/screens/season/SeasonEndModal').then(m => ({ default: m.SeasonEndModal })));
 
@@ -80,8 +79,6 @@ function AppLogic() {
     const hasGameState = useGameStore(s => s.gameState !== null);
     const dispatch = useGameStore(s => s.dispatch);
     const storeViewingPlayer = useGameStore(s => s.viewingPlayer);
-    const currentEvent = useGameStore(s => s.currentEvent);
-    const setCurrentEvent = useGameStore(s => s.setCurrentEvent);
     const isSeasonEndModalOpen = useGameStore(s => s.isSeasonEndModalOpen);
     const setIsSeasonEndModalOpen = useGameStore(s => s.setIsSeasonEndModalOpen);
     const isStartingSeason = useGameStore(s => s.isStartingSeason);
@@ -232,24 +229,6 @@ function AppLogic() {
         }
     }, [resetGameData, resetSaveState, setAppState]);
 
-    const handleEventChoice = useCallback(async (_choiceIndex: number, effects: any) => {
-        const gs = useGameStore.getState().gameState;
-        if (!gs || !currentEvent) return;
-        const { eventEngine } = await import('./services/eventEngine');
-        const updates = eventEngine.applyEffects(effects, gs);
-
-        if (updates.finances) dispatch({ type: 'UPDATE_FINANCES', payload: updates.finances });
-        if (updates.team) dispatch({ type: 'UPDATE_TEAM', payload: updates.team });
-        if (updates.fanApproval) dispatch({ type: 'SET_FAN_APPROVAL', payload: updates.fanApproval });
-        if (updates.boardConfidence !== undefined) dispatch({ type: 'UPDATE_BOARD_CONFIDENCE', payload: updates.boardConfidence });
-        if (updates.stadium) dispatch({ type: 'UPDATE_STADIUM', payload: updates.stadium });
-        if (updates.newYouthPlayer) dispatch({ type: 'ADD_YOUTH_PLAYER', payload: updates.newYouthPlayer });
-
-        dispatch({ type: 'RECORD_TRIGGERED_EVENT', payload: currentEvent.event.id });
-        showNotification(`Evento: ${currentEvent.event.title} - Decisión tomada`);
-        setCurrentEvent(null);
-    }, [currentEvent, showNotification, dispatch, setCurrentEvent]);
-
     const onWeekComplete = useCallback(() => {
         const gs = useGameStore.getState().gameState;
         handleWeekComplete();
@@ -317,13 +296,6 @@ function AppLogic() {
                         onClose={closeSaveModal}
                         defaultName={currentSaveName || `${teamName || 'Club'} - Temp ${season}`}
                         mode={saveMode}
-                    />
-                )}
-                {currentEvent && (
-                    <EventModal
-                        event={currentEvent.event}
-                        onChoice={handleEventChoice}
-                        onClose={() => setCurrentEvent(null)}
                     />
                 )}
 

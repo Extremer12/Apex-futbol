@@ -126,7 +126,7 @@ export const PitchPlayerCard: React.FC<PitchPlayerCardProps> = React.memo(({
                         className="absolute -bottom-1 -left-1.5 px-1 py-0.5 bg-amber-600 border border-white/30 text-white rounded-full text-[8px] font-black leading-none"
                         title={`${streak} partidos seguidos como titular (riesgo de fatiga y lesión)`}
                     >
-                        🔥{streak}P
+                        {streak}P
                     </div>
                 )}
             </div>

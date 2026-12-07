@@ -60,7 +60,21 @@ export function buildSudamericanaParticipants(context: SudamericanaQualification
                     }
                 });
             }
-            // Fallback from league ONLY if fewer than 6 qualified teams exist (e.g. fresh game start)
+            // Fallback from live Tabla Anual first if fewer than 6 qualified teams exist, then static ranking
+            if (teams.length < 6) {
+                const argTable = leagueTables?.[LeagueId.LIGA_ARGENTINA];
+                if (argTable && argTable.some(r => (r.played || 0) > 0)) {
+                    const orderedArg = [...argTable]
+                        .sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor)
+                        .map(r => findTeam(r.teamId))
+                        .filter((t): t is Team => Boolean(t && !seen.has(t.id)));
+                    for (const t of orderedArg) {
+                        if (teams.length >= 6) break;
+                        teams.push(t);
+                        seen.add(t.id);
+                    }
+                }
+            }
             if (teams.length < 6) {
                 const fallbacks = allTeams
                     .filter(t => t.leagueId === LeagueId.LIGA_ARGENTINA && !seen.has(t.id))
@@ -260,22 +274,23 @@ export function simulateNationalPreliminaries(
  */
 export function drawSudamericanaGroups(
     directQualifiers: Team[], // 16 national winners + 6 ARG + 6 BRA = 28
-    phase3Transfers: Team[]    // 4 from Lib Phase 3
+    phase3Transfers: Team[],   // 4 from Lib Phase 3
+    excludedTeamIds: Set<number> = new Set()
 ): CupGroup[] {
     const globalPlacedIds = new Set<number>();
 
-    // Deduplicate directQualifiers
+    // Deduplicate directQualifiers (and exclude any club already in Libertadores group/prelims)
     const uniqueDirect: Team[] = [];
     directQualifiers.forEach(t => {
-        if (!globalPlacedIds.has(t.id)) {
+        if (!globalPlacedIds.has(t.id) && !excludedTeamIds.has(t.id)) {
             globalPlacedIds.add(t.id);
             uniqueDirect.push(t);
         }
     });
 
-    // Fill up to 28 direct teams if needed
+    // Fill up to 28 direct teams if needed, strictly respecting excludedTeamIds
     while (uniqueDirect.length < 28) {
-        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(t => !globalPlacedIds.has(t.id));
+        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(t => !globalPlacedIds.has(t.id) && !excludedTeamIds.has(t.id));
         if (remaining.length === 0) break;
         uniqueDirect.push(remaining[0]);
         globalPlacedIds.add(remaining[0].id);
@@ -289,10 +304,12 @@ export function drawSudamericanaGroups(
     const top28 = sortedDirect.slice(0, 28);
     const top28Ids = new Set(top28.map(t => t.id));
 
-    // Ensure phase 3 transfers never duplicate a direct qualifier
-    const uniquePhase3 = phase3Transfers.filter(t => !top28Ids.has(t.id));
+    // Ensure phase 3 transfers never duplicate a direct qualifier or a club playing Libertadores groups
+    const uniquePhase3 = phase3Transfers.filter(t => !top28Ids.has(t.id) && !excludedTeamIds.has(t.id));
     while (uniquePhase3.length < 4) {
-        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(t => !top28Ids.has(t.id) && !uniquePhase3.some(p => p.id === t.id));
+        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(
+            t => !top28Ids.has(t.id) && !excludedTeamIds.has(t.id) && !uniquePhase3.some(p => p.id === t.id)
+        );
         if (remaining.length === 0) break;
         uniquePhase3.push(remaining[0]);
     }
@@ -557,9 +574,13 @@ export function initializeSudamericanaSeason(
         ...participants.directToGroupsBra
     ];
 
+    const drawBlockedIds = new Set<number>(context.excludedTeamIds || []);
+    participants.phase3Transfers.forEach(t => drawBlockedIds.delete(t.id));
+
     const groups = drawSudamericanaGroups(
         directQualifiers,
-        participants.phase3Transfers
+        participants.phase3Transfers,
+        drawBlockedIds
     );
 
     const groupFixtures: Match[] = [];

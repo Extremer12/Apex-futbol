@@ -21,6 +21,7 @@ import { ensureSquadNationalities, getLeagueCountryCode } from './nationalitySer
 import type { ElectionResponse } from './gameLogic';
 import { createClubBaselineSnapshot } from './presidentialProgression';
 import { getClubHistoricalHonours } from '../data/historicalHonours';
+import { createInitialCwcCycleState } from './cwcCycleTracker';
 
 interface InitializeGameParams {
     selectedTeam: Team;
@@ -170,9 +171,12 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     const ecuadorTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.LIGA_ECUADOR);
     const mlsTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.MLS);
 
+    const initialCwcCycle = createInitialCwcCycleState(allTeamsCopy, 2026);
     const { cups: initialCups, competitionFixtures } = buildSeasonCompetitions({
         allTeams: allTeamsCopy,
-        playerTeamId: playerTeamCopy.id
+        playerTeamId: playerTeamCopy.id,
+        season: 2026,
+        cwcCycle: initialCwcCycle
     });
 
     // Full Season Schedule
@@ -279,6 +283,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
         achievements: getInitialAchievements(),
         seasonHistory: [],
         worldTransferRecords: [],
+        cwcCycle: initialCwcCycle,
         currentStintBaseline: createClubBaselineSnapshot({
             team: playerTeamCopy,
             stadium: initialStadium,

@@ -1,7 +1,8 @@
-import { Team, LeagueTableRow, MatchLiveStats } from '../../types';
+import { Team, LeagueTableRow, MatchLiveStats, CwcCardEvent } from '../../types';
 import { getFitnessEffect } from '../staffService';
 import { checkDerbyMatch } from './derbyRegistry';
 import { getConditionMultiplier } from '../tacticsService';
+import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
 
 /**
  * Fast Poisson-based macro-simulation for distant AI-only leagues.
@@ -19,9 +20,12 @@ export const simulateMacroMatch = (
 ): {
     homeScore: number;
     awayScore: number;
+    ninetyMinScore: { home: number; away: number };
     events: string[];
     scorers: { playerId: number; playerName: string; minute: number }[];
     penalties?: { home: number; away: number };
+    cardEvents: CwcCardEvent[];
+    fairPlayDelta: { home: number; away: number };
     stats: MatchLiveStats;
 } => {
     const derbyInfo = checkDerbyMatch(homeTeam, awayTeam);
@@ -120,8 +124,11 @@ export const simulateMacroMatch = (
 
     const scorers: { playerId: number; playerName: string; minute: number }[] = [];
 
-    // Award appearances, minutes and fatigue drain to top 11 active squad members (resets streak for rotated players)
-    const processMacroSquadParticipation = (team: Team, concededGoals: number) => {
+    const cardEvents: CwcCardEvent[] = [];
+    const fairPlayDelta = { home: 0, away: 0 };
+
+    // Award appearances, minutes, cards, and fatigue drain to top 11 active squad members (resets streak for rotated players)
+    const processMacroSquadParticipation = (team: Team, concededGoals: number, side: 'home' | 'away') => {
         if (!team.squad || team.squad.length === 0) return;
         const { fatigueResistancePct } = getFitnessEffect(team.clubStaff?.fitnessCoach);
         const fatigueMitigation = fatigueResistancePct / 100;
@@ -137,6 +144,18 @@ export const simulateMacroMatch = (
             p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
             p.stats.appearances += 1;
             p.stats.minutes += 90;
+            if (Math.random() < 0.005) {
+                const cardRoll = Math.random();
+                const cardType: CwcCardEvent['type'] = cardRoll < 0.45 ? 'SECOND_YELLOW' : cardRoll < 0.85 ? 'DIRECT_RED' : 'YELLOW_AND_DIRECT_RED';
+                p.stats.redCards += 1;
+                if (cardType !== 'DIRECT_RED') p.stats.yellowCards += 1;
+                cardEvents.push({ teamId: team.id, playerId: p.id, week: 0, type: cardType });
+                fairPlayDelta[side] += getCwcFairPlayPenalty(cardType);
+            } else if (Math.random() < 0.14) {
+                p.stats.yellowCards += 1;
+                cardEvents.push({ teamId: team.id, playerId: p.id, week: 0, type: 'YELLOW' });
+                fairPlayDelta[side] += getCwcFairPlayPenalty('YELLOW');
+            }
             const prevStreak = p.consecutiveMatches ?? 0;
             // Distant AI leagues auto-rotate moderately; cap macro fatigue so long 38-game leagues don't collapse vs short leagues
             const drain = (12 + Math.min(5, prevStreak * 1.5)) * (1 - fatigueMitigation);
@@ -159,8 +178,8 @@ export const simulateMacroMatch = (
         }
     };
 
-    processMacroSquadParticipation(homeTeam, awayScore);
-    processMacroSquadParticipation(awayTeam, homeScore);
+    processMacroSquadParticipation(homeTeam, awayScore, 'home');
+    processMacroSquadParticipation(awayTeam, homeScore, 'away');
 
     // Weighted goal and assist assignment based on player ratings
     const assignGoals = (team: Team, count: number) => {
@@ -213,6 +232,7 @@ export const simulateMacroMatch = (
     assignGoals(homeTeam, homeScore);
     assignGoals(awayTeam, awayScore);
 
+    const ninetyMinScore = { home: homeScore, away: awayScore };
     let penaltiesResult: { home: number; away: number } | undefined;
     const isTied = aggregateContext
         ? (aggregateContext.firstLegAwayScore + homeScore === aggregateContext.firstLegHomeScore + awayScore)
@@ -266,9 +286,12 @@ export const simulateMacroMatch = (
     return {
         homeScore,
         awayScore,
+        ninetyMinScore,
         events: [],
         scorers,
         penalties: penaltiesResult,
+        cardEvents,
+        fairPlayDelta,
         stats: {
             homePossession: macroPossession,
             awayPossession: 100 - macroPossession,

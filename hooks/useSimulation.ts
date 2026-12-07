@@ -100,7 +100,7 @@ export function useSimulation(
 
     const handleWeekComplete = useCallback(() => {
         const state = useGameStore.getState();
-        const { gameState, pendingResults: pending, dispatch, setAppState, setCurrentEvent } = state;
+        const { gameState, pendingResults: pending, dispatch, setAppState } = state;
         if (!gameState || !pending) return;
 
         const newConfidence = Math.max(0, Math.min(100, gameState.boardConfidence + pending.confidenceChange));
@@ -129,14 +129,6 @@ export function useSimulation(
             setAppState('GAME_OVER');
         } else {
             state.setMatchPhase('PRE');
-            const latestGameState = useGameStore.getState().gameState || gameState;
-            // Trigger balanced presidential dilemma event if conditions match
-            void import('../services/eventEngine').then(({ eventEngine }) => {
-                const triggeredEvt = eventEngine.triggerEvent(latestGameState);
-                if (triggeredEvt) {
-                    setCurrentEvent(triggeredEvt);
-                }
-            });
         }
         state.setPendingResults(null);
     }, []);

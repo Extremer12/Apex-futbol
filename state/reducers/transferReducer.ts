@@ -567,7 +567,12 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 [...newOffers, ...state.incomingOffers],
                 [...newSquad, ...newReserve],
                 state.currentWeek,
-                isTransferWindowOpen(state.currentWeek) || newOffers.length > 0
+                isTransferWindowOpen(state.currentWeek, {
+                    season: state.season,
+                    currentDate: state.currentDate,
+                    teamId: state.team.id,
+                    clubWorldCup: state.cups?.clubWorldCup,
+                }) || newOffers.length > 0
             );
 
             return {

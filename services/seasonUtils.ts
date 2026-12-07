@@ -1,6 +1,7 @@
 import { CupCompetition, GameState, LeagueId, Team, Match, Player } from '../types';
 import { computeArgentineRelegation, computeArgentineInternationalQualification } from './argentinaRegulations';
 import { finalizeSeasonCompetitions, determineTwoLeggedTieWinner, determineCupWinner } from './simulation';
+import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
 
 export interface CompetitionChampionItem {
     name: string;
@@ -293,7 +294,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
 
     const isArgentina = gameState.team.leagueId === LeagueId.LIGA_ARGENTINA;
     const userLeagueId = gameState.team.leagueId;
-    const table = (userLeagueId !== 'CONMEBOL' ? gameState.leagueTables[userLeagueId] : []) || [];
+    const table = (!isGuestConfederationLeagueId(userLeagueId) ? gameState.leagueTables[userLeagueId] : []) || [];
     const sortedTable = [...table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
     
     const userRowIndex = sortedTable.findIndex(r => r.teamId === gameState.team.id);
@@ -320,10 +321,10 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     const getLeagueWinner = (leagueId: LeagueId): Team | null => getLeagueSummary(leagueId).team;
 
     // Champions
-    const leagueChampion = userLeagueId !== 'CONMEBOL' ? getLeagueWinner(userLeagueId) : null;
+    const leagueChampion = !isGuestConfederationLeagueId(userLeagueId) ? getLeagueWinner(userLeagueId) : null;
 
     const resolveCupSummary = (cup?: CupCompetition): { team: Team | null; runnerUp: Team | null; detailText?: string } => {
-        if (!cup) return { team: null, runnerUp: null };
+        if (!cup || cup.phase === 'qualifying') return { team: null, runnerUp: null };
         let championTeam: Team | null = cup.winnerId ? findTeam(cup.winnerId) : null;
         let runnerUp: Team | null = null;
         let detailText: string | undefined;
@@ -457,7 +458,9 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         buildCupChamp('Recopa Sudamericana', 'RECOPA_SUDAMERICANA', 'Internacional', 'Copa', workingCups?.recopaSudamericana, 'Campeón Recopa'),
         buildCupChamp('UEFA Champions League', 'CHAMPIONS_LEAGUE', 'Internacional', 'Copa', workingCups?.championsLeague, 'Campeón Europeo'),
         buildCupChamp('UEFA Europa League', 'EUROPA_LEAGUE', 'Internacional', 'Copa', workingCups?.europaLeague, 'Campeón'),
-        buildCupChamp('Mundial de Clubes FIFA', 'CLUB_WORLD_CUP', 'Internacional', 'Copa', workingCups?.clubWorldCup, 'Campeón Mundial'),
+        ...(workingCups?.clubWorldCup && workingCups.clubWorldCup.phase !== 'qualifying'
+            ? [buildCupChamp('Mundial de Clubes FIFA', 'CLUB_WORLD_CUP', 'Internacional', 'Copa', workingCups.clubWorldCup, 'Campeón Mundial')]
+            : []),
         buildCupChamp('Copa Intercontinental', 'COPA_INTERCONTINENTAL', 'Internacional', 'Copa', workingCups?.copaIntercontinental, 'Campeón Intercontinental'),
 
         // Argentina

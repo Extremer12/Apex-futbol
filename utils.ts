@@ -1,4 +1,5 @@
-import { Morale } from './types';
+import { CupCompetition, Morale } from './types';
+import { isClubWorldCupPreTournamentWindowOpen } from './services/cwcCalendar';
 
 // --- Helper Functions ---
 export const formatDate = (date: Date): string => date.toLocaleString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -105,18 +106,55 @@ export const generateRandomName = (): string => {
     return `${first} ${last}`;
 };
 
+export interface TransferWindowContext {
+    season?: number;
+    currentDate?: Date | string;
+    teamId?: number;
+    clubWorldCup?: CupCompetition;
+}
+
+export const isUserParticipatingInCwc = (clubWorldCup?: CupCompetition, teamId?: number): boolean => {
+    if (!clubWorldCup || clubWorldCup.phase === 'qualifying' || !teamId) return false;
+    if (clubWorldCup.groups?.some(g => g.teams.includes(teamId))) return true;
+    if (clubWorldCup.rounds?.some(r => r.fixtures.some(f => f.homeTeamId === teamId || f.awayTeamId === teamId))) return true;
+    return false;
+};
+
+/**
+ * Checks whether the FIFA extraordinary June 1-10 pre-Club World Cup registration window
+ * is currently active for the player's club.
+ */
+export const isExtraordinaryCwcTransferWindowOpen = (
+    currentWeek: number,
+    context?: TransferWindowContext
+): boolean => {
+    if (!context?.season) return false;
+    if (!isClubWorldCupPreTournamentWindowOpen(context.season, context.currentDate, currentWeek)) {
+        return false;
+    }
+    if (context.clubWorldCup && context.teamId) {
+        return isUserParticipatingInCwc(context.clubWorldCup, context.teamId);
+    }
+    return true;
+};
+
 // Morale Helpers removed as they are now in services/morale.ts
-export const getNextTransferWindow = (currentWeek: number): string => {
+export const getNextTransferWindow = (currentWeek: number, context?: TransferWindowContext): string => {
+    if (isExtraordinaryCwcTransferWindowOpen(currentWeek, context)) {
+        return "Ventana Extraordinaria FIFA · Mundial de Clubes (1–10 Jun)";
+    }
     if (currentWeek > 4 && currentWeek < 20) return "Mercado de Invierno (Semana 20)";
     if (currentWeek > 24) return "Mercado de Verano (Fin de temporada)";
     return "Abierto ahora";
 };
 
-export const isTransferWindowOpen = (currentWeek: number): boolean => {
+export const isTransferWindowOpen = (currentWeek: number, context?: TransferWindowContext): boolean => {
     // Summer transfer window: Weeks 0 to 4
     if (currentWeek >= 0 && currentWeek <= 4) return true;
     // Winter transfer window: Weeks 20 to 24 (mid season)
     if (currentWeek >= 20 && currentWeek <= 24) return true;
-    
+    // Extraordinary FIFA pre-CWC window: June 1-10 (or pre-CWC week in CWC edition years)
+    if (isExtraordinaryCwcTransferWindowOpen(currentWeek, context)) return true;
+
     return false;
 };

@@ -3,6 +3,7 @@ import {
     Match,
     CupCompetition,
     CupChampion,
+    CwcCycleState,
     LeagueId,
     LeagueTableRow,
     GameState
@@ -12,6 +13,7 @@ import { computeArgentineInternationalQualification } from './argentinaRegulatio
 import { initializeLibertadoresSeason } from './libertadoresEngine';
 import { initializeSudamericanaSeason } from './sudamericanaEngine';
 import { initializeClubWorldCupSeason, generateRecopaSudamericanaFixtures } from './clubWorldCupEngine';
+import { isClubWorldCupSeason, getNextClubWorldCupSeason, getCwcHostConfig } from './cwcCalendar';
 import { BESPOKE_COMPETITION_LOGOS } from '../data/competitionLogoCatalog';
 import { ResourceFallback } from './resources/ResourceFallback';
 import { preventSameTurnTeamCollisions } from './simulation/scheduleCollision';
@@ -27,6 +29,8 @@ export interface SeasonCompetitionsParams {
     leagueTables?: Record<LeagueId, LeagueTableRow[]>;
     previousCups?: GameState['cups'];
     completedSeason?: number;
+    season?: number;
+    cwcCycle?: CwcCycleState;
 }
 
 export interface SeasonCompetitionsResult {
@@ -116,7 +120,15 @@ const buildKnockoutCup = (
  * Shared by Season 1 (`gameFactory.ts`) and Season 2+ (`seasonManager.ts`).
  */
 export function buildSeasonCompetitions(params: SeasonCompetitionsParams): SeasonCompetitionsResult {
-    const { allTeams, playerTeamId, leagueTables, previousCups, completedSeason } = params;
+    const {
+        allTeams,
+        playerTeamId,
+        leagueTables,
+        previousCups,
+        completedSeason,
+        season = completedSeason !== undefined ? completedSeason + 1 : 2026,
+        cwcCycle,
+    } = params;
 
     const byLeague = (lid: LeagueId) => allTeams.filter(t => t.leagueId === lid);
 
@@ -148,7 +160,31 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         return selectClubsByTier(byLeague(lid), start, count);
     };
 
+    const UEFA_LEAGUES = new Set<LeagueId>([
+        LeagueId.PREMIER_LEAGUE,
+        LeagueId.LA_LIGA,
+        LeagueId.BUNDESLIGA,
+        LeagueId.SERIE_A,
+        LeagueId.LIGUE_1,
+        LeagueId.PRIMEIRA_LIGA,
+        LeagueId.EREDIVISIE,
+    ]);
+    const prevClWinner = previousCups ? getTeamCupWinnerId(previousCups.championsLeague) : 201;
+    const prevElWinner = previousCups ? getTeamCupWinnerId(previousCups.europaLeague) : undefined;
+    const prevLibWinner = previousCups ? getTeamCupWinnerId(previousCups.copaLibertadores) : 810;
+    const prevSudWinner = previousCups ? getTeamCupWinnerId(previousCups.copaSudamericana) : 703;
+    const prevCwcWinner = previousCups ? getTeamCupWinnerId(previousCups.clubWorldCup) : undefined;
+
     const clMap = new Map<number, Team>();
+    if (previousCups) {
+        [prevClWinner, prevElWinner].forEach(champId => {
+            if (!champId) return;
+            const champTeam = allTeams.find(t => t.id === champId);
+            if (champTeam && UEFA_LEAGUES.has(champTeam.leagueId as LeagueId)) {
+                clMap.set(champTeam.id, champTeam);
+            }
+        });
+    }
     [
         ...selectEuro(LeagueId.PREMIER_LEAGUE, 0, 6),
         ...selectEuro(LeagueId.LA_LIGA, 0, 6),
@@ -157,10 +193,26 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...selectEuro(LeagueId.LIGUE_1, 0, 5),
         ...selectEuro(LeagueId.PRIMEIRA_LIGA, 0, 4),
         ...selectEuro(LeagueId.EREDIVISIE, 0, 3)
-    ].forEach(t => clMap.set(t.id, t));
+    ].forEach(t => {
+        if (clMap.size < 36) clMap.set(t.id, t);
+    });
     const clTeams = Array.from(clMap.values()).slice(0, 36);
 
     const elMap = new Map<number, Team>();
+    if (previousCups) {
+        [
+            getTeamCupWinnerId(previousCups.faCup),
+            getTeamCupWinnerId(previousCups.copaDelRey),
+            getTeamCupWinnerId(previousCups.dfbPokal),
+            getTeamCupWinnerId(previousCups.coppaItalia),
+        ].forEach(cupWinnerId => {
+            if (!cupWinnerId || clMap.has(cupWinnerId)) return;
+            const cupTeam = allTeams.find(t => t.id === cupWinnerId);
+            if (cupTeam && UEFA_LEAGUES.has(cupTeam.leagueId as LeagueId)) {
+                elMap.set(cupTeam.id, cupTeam);
+            }
+        });
+    }
     [
         ...selectEuro(LeagueId.PREMIER_LEAGUE, 6, 6),
         ...selectEuro(LeagueId.LA_LIGA, 6, 6),
@@ -171,7 +223,9 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...selectEuro(LeagueId.EREDIVISIE, 3, 3)
     ]
         .filter(t => !clMap.has(t.id))
-        .forEach(t => elMap.set(t.id, t));
+        .forEach(t => {
+            if (elMap.size < 36) elMap.set(t.id, t);
+        });
     const elTeams = Array.from(elMap.values()).slice(0, 36);
 
     const clSwiss = generateSwissPhase(clTeams, 'Champions_League', 8);
@@ -180,11 +234,6 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     const elFixtures = elSwiss.fixtures.map(m => ({ ...m, week: m.week + 2, isMidweek: true }));
 
     // 3. CONMEBOL Libertadores & Sudamericana
-    const prevLibWinner = previousCups ? getTeamCupWinnerId(previousCups.copaLibertadores) : 810;
-    const prevSudWinner = previousCups ? getTeamCupWinnerId(previousCups.copaSudamericana) : 703;
-    const prevClWinner = previousCups ? getTeamCupWinnerId(previousCups.championsLeague) : 201;
-    const prevElWinner = previousCups ? getTeamCupWinnerId(previousCups.europaLeague) : undefined;
-    const prevCwcWinner = previousCups ? getTeamCupWinnerId(previousCups.clubWorldCup) : undefined;
 
     let argLibIds = [701, 702, 703, 706, 707, 715];
     let argSudIds = [704, 708, 709, 711, 714, 721];
@@ -209,12 +258,14 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         previousCups?.copaLibertadores
     );
 
-    const libParticipantIds = new Set<number>();
-    libInit.cup.groups?.forEach(g => g.teams.forEach(id => libParticipantIds.add(id)));
+    const libBlockedForSudamericana = new Set<number>();
+    libInit.cup.groups?.forEach(g => g.teams.forEach(id => libBlockedForSudamericana.add(id)));
     libInit.fixtures.forEach(m => {
-        libParticipantIds.add(m.homeTeamId);
-        libParticipantIds.add(m.awayTeamId);
+        libBlockedForSudamericana.add(m.homeTeamId);
+        libBlockedForSudamericana.add(m.awayTeamId);
     });
+    // Explicitly exempt Phase 3 losers so those 4 clubs enter Sudamericana Bombo 4 cleanly via libertadoresPhase3Losers
+    libInit.phase3Losers.forEach(t => libBlockedForSudamericana.delete(t.id));
 
     const sudInit = initializeSudamericanaSeason(
         {
@@ -223,7 +274,7 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             lastSudamericanaWinnerId: prevSudWinner,
             argentineQualifiedIds: argSudIds,
             libertadoresPhase3Losers: libInit.phase3Losers,
-            excludedTeamIds: libParticipantIds,
+            excludedTeamIds: libBlockedForSudamericana,
             playerTeamId
         },
         previousCups?.copaSudamericana
@@ -247,19 +298,24 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     }
 
     const recopaFixtures = generateRecopaSudamericanaFixtures(prevLibWinner, prevSudWinner, allTeams, 3);
-    const cwcInit = initializeClubWorldCupSeason(
-        {
-            allTeams,
-            leagueTables,
-            championsLeagueWinnerId: prevClWinner,
-            europaLeagueWinnerId: prevElWinner,
-            libertadoresWinnerId: prevLibWinner,
-            sudamericanaWinnerId: prevSudWinner,
-            defendingClubWorldCupWinnerId: prevCwcWinner,
-            startWeek: 21
-        },
-        previousCups?.clubWorldCup
-    );
+    const isCwcYear = isClubWorldCupSeason(season);
+    const cwcInit = isCwcYear
+        ? initializeClubWorldCupSeason(
+            {
+                allTeams,
+                leagueTables,
+                cwcCycle,
+                season,
+                championsLeagueWinnerId: prevClWinner,
+                europaLeagueWinnerId: prevElWinner,
+                libertadoresWinnerId: prevLibWinner,
+                sudamericanaWinnerId: prevSudWinner,
+                defendingClubWorldCupWinnerId: prevCwcWinner,
+                startWeek: 21
+            },
+            previousCups?.clubWorldCup
+        )
+        : null;
 
     const hist = (cup?: CupCompetition) => buildArchiveHistory(cup, completedSeason, allTeams);
 
@@ -320,10 +376,25 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             hist(previousCups?.recopaSudamericana),
             recopaFixtures.length === 2 ? [recopaFixtures[1]] : undefined
         ),
-        clubWorldCup: {
-            ...cwcInit.cup,
-            statistics: { topScorers: [], championsHistory: hist(previousCups?.clubWorldCup) }
-        }
+        clubWorldCup: cwcInit
+            ? {
+                ...cwcInit.cup,
+                logo: resolveCompetitionBadge('club_world_cup', cwcInit.cup.name),
+                statistics: { topScorers: [], championsHistory: hist(previousCups?.clubWorldCup) }
+            }
+            : {
+                id: 'club_world_cup',
+                name: 'Mundial de Clubes FIFA',
+                logo: resolveCompetitionBadge('club_world_cup', 'Mundial de Clubes FIFA'),
+                type: 'groups',
+                phase: 'qualifying',
+                targetEditionYear: getNextClubWorldCupSeason(season),
+                hostCountry: getCwcHostConfig(getNextClubWorldCupSeason(season)).countryCode,
+                groups: [],
+                rounds: [],
+                currentRoundIndex: 0,
+                statistics: { topScorers: [], championsHistory: hist(previousCups?.clubWorldCup) }
+            }
     };
 
     const rawCompetitionFixtures: Match[] = [
@@ -331,7 +402,7 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...elFixtures,
         ...libInit.fixtures.filter(f => !playerTeamId || f.result === undefined || (f.homeTeamId !== playerTeamId && f.awayTeamId !== playerTeamId)),
         ...sudInit.fixtures.filter(f => !playerTeamId || f.result === undefined || (f.homeTeamId !== playerTeamId && f.awayTeamId !== playerTeamId)),
-        ...cwcInit.fixtures,
+        ...(cwcInit ? cwcInit.fixtures : []),
         ...intercontinentalFixtures,
         ...recopaFixtures,
         ...faCupFixtures,

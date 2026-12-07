@@ -18,6 +18,7 @@ import { segundaDivisionTeams, zweiteBundesligaTeams, serieBItaTeams } from './d
 import { primeiraLigaTeams, eredivisieTeams } from './data/teams/europeExpansion';
 import { mlsTeams, uruguayExpansionTeams, ecuadorExpansionTeams } from './data/teams/americasExpansion';
 import { SOUTH_AMERICAN_EXTRA_TEAMS } from './data/teams/southAmericanClubs';
+import { WORLD_CWC_GUEST_CLUBS } from './data/teams/worldCwcClubs';
 
 export * from './data/teams/helpers';
 
@@ -49,6 +50,7 @@ const rawTeams: Team[] = [
   ...(ecuadorExpansionTeams || []),
   ...(mlsTeams || []),
   ...(SOUTH_AMERICAN_EXTRA_TEAMS || []),
+  ...(WORLD_CWC_GUEST_CLUBS || []),
 ];
 
 export const TEAMS: Team[] = rawTeams.map(team => {

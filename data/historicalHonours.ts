@@ -223,14 +223,14 @@ export const COMPETITION_HISTORICAL_CHAMPIONS: Record<string, CompetitionHistori
 
     'CLUB_WORLD_CUP': {
         id: 'CLUB_WORLD_CUP',
-        name: 'Mundial de Clubes FIFA (32 Equipos)',
+        name: 'Mundial de Clubes FIFA (Cuatrienal · 32 Equipos)',
         allTimeRanking: [
             { teamName: 'Real Madrid', titles: 5, lastWonYear: 2022 },
             { teamName: 'FC Barcelona', titles: 3, lastWonYear: 2015 },
             { teamName: 'Corinthians', titles: 2, lastWonYear: 2012 },
             { teamName: 'Bayern München', titles: 2, lastWonYear: 2020 },
+            { teamName: 'Chelsea', titles: 2, lastWonYear: 2025 },
             { teamName: 'Manchester City', titles: 1, lastWonYear: 2023 },
-            { teamName: 'Chelsea', titles: 1, lastWonYear: 2021 },
             { teamName: 'Liverpool', titles: 1, lastWonYear: 2019 },
             { teamName: 'Internacional', titles: 1, lastWonYear: 2006 },
             { teamName: 'São Paulo FC', titles: 1, lastWonYear: 2005 },
@@ -239,6 +239,7 @@ export const COMPETITION_HISTORICAL_CHAMPIONS: Record<string, CompetitionHistori
             { teamName: 'Manchester United', titles: 1, lastWonYear: 2008 }
         ],
         recentEditions: [
+            { season: '2025 (EE.UU.)', winnerName: 'Chelsea', runnerUp: 'Paris Saint-Germain', score: '3-0' },
             { season: '2023', winnerName: 'Manchester City', runnerUp: 'Fluminense', score: '4-0' },
             { season: '2022', winnerName: 'Real Madrid', runnerUp: 'Al-Hilal', score: '5-3' },
             { season: '2021', winnerName: 'Chelsea', runnerUp: 'Palmeiras', score: '2-1 (t.e.)' },

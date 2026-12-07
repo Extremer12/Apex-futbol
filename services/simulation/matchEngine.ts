@@ -1,4 +1,5 @@
-import { Team, Match, LeagueTableRow, Morale, Player, MatchLiveStats, PlayerNationality } from '../../types';
+import { Team, Match, LeagueTableRow, Morale, Player, MatchLiveStats, PlayerNationality, CwcCardEvent } from '../../types';
+import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
 import { getTacticalMatchup } from '../coaching';
 import { getCoachEffect, getDoctorEffect, getFitnessEffect } from '../staffService';
 import { getRegionalFinancialScale, getRegionalWageScale } from '../economy';
@@ -301,9 +302,12 @@ export const simulateMatch = (
 ): { 
     homeScore: number; 
     awayScore: number; 
+    ninetyMinScore: { home: number; away: number };
     events: string[]; 
     scorers: { playerId: number; playerName: string; minute: number }[]; 
     penalties?: { home: number; away: number };
+    cardEvents: CwcCardEvent[];
+    fairPlayDelta: { home: number; away: number };
     stats?: MatchLiveStats;
 } => {
     
@@ -523,11 +527,15 @@ export const simulateMatch = (
         return potential[Math.floor(Math.random() * potential.length)];
     };
 
+    const cardEvents: CwcCardEvent[] = [];
+    const fairPlayDelta = { home: 0, away: 0 };
+
     const processRandomEvents = (
         squad: { starters: Player[]; subs: Player[] },
         preMatch: Map<number, { condition: number; streak: number }>,
         teamName: string,
-        team: Team
+        team: Team,
+        side: 'home' | 'away'
     ) => {
         const doctor = team.clubStaff?.doctor;
         const { injuryFactor: doctorFactor } = getDoctorEffect(doctor);
@@ -562,22 +570,30 @@ export const simulateMatch = (
 
             const redCardChance = 0.005;
             if (Math.random() < redCardChance && !p.isSuspended) {
+                const cardRoll = Math.random();
+                const cardType: CwcCardEvent['type'] = cardRoll < 0.45 ? 'SECOND_YELLOW' : cardRoll < 0.85 ? 'DIRECT_RED' : 'YELLOW_AND_DIRECT_RED';
                 p.isSuspended = true;
                 p.suspensionWeeksRemaining = 1;
                 p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
                 p.stats.redCards += 1;
+                if (cardType !== 'DIRECT_RED') p.stats.yellowCards += 1;
+                cardEvents.push({ teamId: team.id, playerId: p.id, week: 0, type: cardType });
+                fairPlayDelta[side] += getCwcFairPlayPenalty(cardType);
                 if (isUserMatch) {
-                    events.push(`🟥 ¡ROJA DIRECTA! ${p.name} (${teamName}) es expulsado tras una dura entrada.`);
+                    const label = cardType === 'SECOND_YELLOW' ? 'DOBLE AMARILLA' : 'ROJA DIRECTA';
+                    events.push(`🟥 ¡${label}! ${p.name} (${teamName}) es expulsado del partido.`);
                 }
-            } else if (Math.random() < 0.05) {
+            } else if (Math.random() < 0.12) {
                 p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
                 p.stats.yellowCards += 1;
+                cardEvents.push({ teamId: team.id, playerId: p.id, week: 0, type: 'YELLOW' });
+                fairPlayDelta[side] += getCwcFairPlayPenalty('YELLOW');
             }
         });
     };
 
-    processRandomEvents(homeSquad, homePreMatch, homeTeam.name, homeTeam);
-    processRandomEvents(awaySquad, awayPreMatch, awayTeam.name, awayTeam);
+    processRandomEvents(homeSquad, homePreMatch, homeTeam.name, homeTeam, 'home');
+    processRandomEvents(awaySquad, awayPreMatch, awayTeam.name, awayTeam, 'away');
 
     // Simulate Home Chances
     for (let i = 0; i < Math.round(homeChances); i++) {
@@ -690,6 +706,7 @@ export const simulateMatch = (
 
     homeScore = trimGoals(homeScore, homeTeam.name, homeTeam.squad);
     awayScore = trimGoals(awayScore, awayTeam.name, awayTeam.squad);
+    const ninetyMinScore = { home: homeScore, away: awayScore };
 
     let penaltiesResult;
     // For two-legged matches: check if aggregate score is tied after 90' of 2nd leg
@@ -808,9 +825,12 @@ export const simulateMatch = (
     return { 
         homeScore, 
         awayScore, 
+        ninetyMinScore,
         events, 
         scorers, 
         penalties: penaltiesResult,
+        cardEvents,
+        fairPlayDelta,
         stats: {
             homePossession: homePossessionPct,
             awayPossession: awayPossessionPct,

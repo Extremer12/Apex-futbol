@@ -13,6 +13,9 @@ import {
 import { formatCompetitionDisplayName, resolveMatchCupContext } from './newsHistoryAnalyzer';
 import { isTeamEliminatedFromCup } from './seasonUtils';
 import { checkDerbyMatch } from './simulation/derbyRegistry';
+import { sortClubWorldCupGroupTable, computeFairPlayByTeamId } from './clubWorldCupEngine';
+import { sortLibertadoresGroupTable } from './libertadoresEngine';
+import { sortSudamericanaGroupTable } from './sudamericanaEngine';
 
 export interface NextMatchStageDetails {
     competition: string;
@@ -82,6 +85,7 @@ export function resolveMatchStageDetails(nextMatch: Match, gameState: GameState)
                 g.fixtures?.some(f =>
                     f.week === nextMatch.week &&
                     Boolean(f.isMidweek) === Boolean(nextMatch.isMidweek) &&
+                    (!f.competition || !nextMatch.competition || f.competition === nextMatch.competition) &&
                     f.homeTeamId === nextMatch.homeTeamId &&
                     f.awayTeamId === nextMatch.awayTeamId
                 )
@@ -102,6 +106,7 @@ export function resolveMatchStageDetails(nextMatch: Match, gameState: GameState)
             const inSwiss = cup.swissFixtures.some(f =>
                 f.week === nextMatch.week &&
                 Boolean(f.isMidweek) === Boolean(nextMatch.isMidweek) &&
+                (!f.competition || !nextMatch.competition || f.competition === nextMatch.competition) &&
                 f.homeTeamId === nextMatch.homeTeamId &&
                 f.awayTeamId === nextMatch.awayTeamId
             );
@@ -124,6 +129,7 @@ export function resolveMatchStageDetails(nextMatch: Match, gameState: GameState)
             const matchesFixture = (f: Match) =>
                 f.week === nextMatch.week &&
                 Boolean(f.isMidweek) === Boolean(nextMatch.isMidweek) &&
+                (!f.competition || !nextMatch.competition || f.competition === nextMatch.competition) &&
                 f.homeTeamId === nextMatch.homeTeamId &&
                 f.awayTeamId === nextMatch.awayTeamId;
 
@@ -409,7 +415,17 @@ export function resolvePostMatchCompetitionView(
         } else if (isGroups && postCup.groups) {
             const myGroup = postCup.groups.find(g => g.teams.includes(userId) || g.table.some(r => r.teamId === userId));
             if (myGroup) {
-                const sorted = [...myGroup.table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
+                const sorted = postCup.id === 'club_world_cup'
+                    ? sortClubWorldCupGroupTable(
+                        myGroup.table,
+                        myGroup.fixtures || [],
+                        computeFairPlayByTeamId(myGroup.fixtures || [], postCup.fairPlayByTeamId)
+                    )
+                    : postCup.id === 'copa_libertadores'
+                        ? sortLibertadoresGroupTable(myGroup.table, preGameState.allTeams)
+                        : postCup.id === 'copa_sudamericana'
+                            ? sortSudamericanaGroupTable(myGroup.table, preGameState.allTeams)
+                            : [...myGroup.table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
                 const pos = sorted.findIndex(r => r.teamId === userId) + 1;
                 const pts = sorted[pos - 1]?.points ?? 0;
                 impactHeadline = `${pos}.º en ${myGroup.name} (${pts} pts)`;

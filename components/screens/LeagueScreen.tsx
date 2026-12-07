@@ -180,6 +180,9 @@ export const LeagueScreen: React.FC<LeagueScreenProps> = ({ gameState }) => {
         }
         if (comp.cupKey) {
             const cup = (gameState.cups as any)?.[comp.cupKey];
+            if (cup?.phase === 'qualifying') {
+                return { label: `Ciclo ${cup.targetEditionYear ? `→ ${cup.targetEditionYear}` : 'Clasificatorio'}` };
+            }
             if (cup?.winnerId) {
                 const winner = teamsById.get(cup.winnerId);
                 return { label: `Campeón: ${winner?.shortName || winner?.name || 'Definido'}`, team: winner };

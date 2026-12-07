@@ -15,10 +15,13 @@ import { formatDate, formatCurrency, normalizeMonetaryValue } from '../utils';
 import { evaluateAchievements } from './achievementService';
 import { buildSeasonCompetitions } from './competitionFactory';
 import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../data/teams/southAmericanClubs';
+import { WORLD_CWC_GUEST_CLUBS, isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
 import { processFullSeasonSquadProgression, calculateSquadPower } from './squadProgressionService';
 import { processSeasonContractExpirations } from './freeAgentsService';
 import { getLeagueCountryCode } from './nationalityService';
 import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
+import { advanceCwcCycleAtSeasonEnd } from './cwcCycleTracker';
+import { getCwcHostConfig, isClubWorldCupSeason } from './cwcCalendar';
 
 /**
  * Processes the transition to a new season
@@ -483,13 +486,23 @@ export function startNewSeason(currentState: GameState): GameState {
         newLeagueTables[lid] = initialTable;
     });
 
-    // 5-5.5. Generate Domestic Cups & International Competitions
+    // 5-5.5. Update 4-year CWC Ranking Cycle & Generate Domestic Cups / International Competitions
+    const updatedCwcCycle = advanceCwcCycleAtSeasonEnd(
+        currentState.cwcCycle,
+        workingCups,
+        workingLeagueTables,
+        teamsAfterProRel,
+        currentSeason
+    );
+
     const { cups: newSeasonCups, competitionFixtures } = buildSeasonCompetitions({
         allTeams: teamsAfterProRel,
         playerTeamId: currentState.team?.id,
         leagueTables: workingLeagueTables,
         previousCups: workingCups,
-        completedSeason: currentSeason
+        completedSeason: currentSeason,
+        season: newSeasonYear,
+        cwcCycle: updatedCwcCycle
     });
 
     const fullSchedule = [
@@ -577,7 +590,7 @@ export function startNewSeason(currentState: GameState): GameState {
     }
 
     // 7. Calculate fan approval changes based on season performance and promises
-    const playerLeagueTable = workingLeagueTables[updatedPlayerTeam.leagueId] || [];
+    const playerLeagueTable = (!isGuestConfederationLeagueId(updatedPlayerTeam.leagueId) ? workingLeagueTables[updatedPlayerTeam.leagueId] : []) || [];
     const sortedPlayerLeague = playerLeagueTable;
     const playerPosition = sortedPlayerLeague.findIndex(row => row.teamId === updatedPlayerTeam.id) + 1 || 10;
 
@@ -657,6 +670,25 @@ export function startNewSeason(currentState: GameState): GameState {
     
     // Add Promise News if any
     let finalNewsFeed = [proRelNews, seasonNews, ...awardNewsItems, ...currentState.newsFeed];
+
+    if (isClubWorldCupSeason(newSeasonYear) && newSeasonCups.clubWorldCup?.groups?.length) {
+        const cwcHost = getCwcHostConfig(newSeasonYear);
+        const userInCwc = newSeasonCups.clubWorldCup.groups.some(g => g.teams.includes(updatedPlayerTeam.id));
+        finalNewsFeed.unshift({
+            id: `cwc_launch_${newSeasonYear}`,
+            headline: `🌍 Año de Mundial de Clubes FIFA ${newSeasonYear} (${cwcHost.countryName})`,
+            subheadline: userInCwc
+                ? `¡${updatedPlayerTeam.name} forma parte de los 32 clasificados tras el ciclo de 4 años!`
+                : `Los 32 campeones y líderes del ranking cuatrienal de las 6 confederaciones ya conocen sus grupos.`,
+            body: `Tras completarse el ciclo clasificatorio ${newSeasonYear - 4}–${newSeasonYear - 1}, la FIFA sorteó los 8 grupos del Mundial de Clubes ${newSeasonYear} en ${cwcHost.countryName} bajo restricción geográfica y tope de clubes por país.`,
+            date: formatDate(newDate),
+            type: userInCwc ? 'achievement' : 'institutional',
+            badgeLabel: `MUNDIAL DE CLUBES ${newSeasonYear}`,
+            sourceName: 'FIFA Press Office',
+            isBreaking: true,
+            tags: ['Mundial de Clubes', cwcHost.countryName]
+        });
+    }
 
     if (retiredLegends.length > 0) {
         finalNewsFeed.unshift({
@@ -798,8 +830,8 @@ export function startNewSeason(currentState: GameState): GameState {
     // 7.5 Generar Eventos Cinematográficos
     const newCinematicQueue = [...(currentState.cinematicQueue || [])];
     
-    // Pool of all available teams (including extra South American teams) to resolve full metadata & crests
-    const allDrawPoolTeams = [...currentState.allTeams, ...teamsAfterProRel, ...SOUTH_AMERICAN_EXTRA_TEAMS];
+    // Pool of all available teams (including extra South American & CWC guest teams) to resolve full metadata & crests
+    const allDrawPoolTeams = [...currentState.allTeams, ...teamsAfterProRel, ...SOUTH_AMERICAN_EXTRA_TEAMS, ...WORLD_CWC_GUEST_CLUBS];
     const getTeamForDraw = (id: number) => allDrawPoolTeams.find(t => t.id === id);
 
     // Check if player qualified for Champions League
@@ -942,7 +974,7 @@ export function startNewSeason(currentState: GameState): GameState {
     });
 
     // 7.6 Build Season History Record
-    const userTable = (userLeagueId !== 'CONMEBOL' ? workingLeagueTables[userLeagueId] : []) || [];
+    const userTable = (!isGuestConfederationLeagueId(userLeagueId) ? workingLeagueTables[userLeagueId] : []) || [];
     const sortedUserTable = userTable;
     const userRow = sortedUserTable.find(r => r.teamId === currentState.team.id);
     const leagueChampionTeam = processedTeams.find(t => t.id === sortedUserTable[0]?.teamId)?.name || 'Desconocido';
@@ -994,7 +1026,7 @@ export function startNewSeason(currentState: GameState): GameState {
     const seasonRecord: SeasonHistoryRecord = {
         season: currentSeason,
         leagueId: userLeagueId,
-        leagueName: (userLeagueId !== 'CONMEBOL' ? LEAGUE_TROPHY_NAMES[userLeagueId] : undefined) || userLeagueId.replace(/_/g, ' '),
+        leagueName: (!isGuestConfederationLeagueId(userLeagueId) ? LEAGUE_TROPHY_NAMES[userLeagueId] : undefined) || userLeagueId.replace(/_/g, ' '),
         userTeamId: currentState.team.id,
         userTeamName: currentState.team.name,
         userPosition: playerPosition,
@@ -1180,6 +1212,7 @@ export function startNewSeason(currentState: GameState): GameState {
         cinematicQueue: newCinematicQueue,
         achievements: updatedAchievements,
         seasonHistory: updatedSeasonHistory,
-        worldTransferRecords: updatedWorldTransferRecords
+        worldTransferRecords: updatedWorldTransferRecords,
+        cwcCycle: updatedCwcCycle
     };
 }

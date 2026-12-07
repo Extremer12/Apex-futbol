@@ -104,6 +104,10 @@ export enum LeagueId {
   MLS = 'MLS'
 }
 
+export type ConfederationCode = 'UEFA' | 'CONMEBOL' | 'CONCACAF' | 'AFC' | 'CAF' | 'OFC';
+
+export type GuestConfederationLeagueId = 'CONMEBOL' | 'AFC' | 'CAF' | 'OFC';
+
 export type CountryCode =
   | 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'POR' | 'NED'
   | 'ARG' | 'BRA' | 'PAR' | 'MEX' | 'CHI' | 'COL' | 'URU' | 'ECU' | 'USA';
@@ -114,9 +118,9 @@ export type PlayerNationality =
   | 'POR' | 'NED' | 'BEL' | 'CRO' | 'NOR' | 'DEN' | 'SWE' | 'POL' | 'SUI' | 'AUT'
   | 'SVN' | 'SRB' | 'TUR' | 'UKR' | 'SCO' | 'WAL' | 'IRL' | 'NIR' | 'CZE' | 'SVK'
   | 'HUN' | 'GEO' | 'GRE' | 'RUS' | 'ISL' | 'FIN' | 'ALB' | 'KOS' | 'BIH' | 'MKD' | 'ROU' | 'ARM'
-  | 'EGY' | 'MAR' | 'SEN' | 'NGA' | 'CIV' | 'GHA' | 'CMR' | 'ALG' | 'MLI' | 'GUI' | 'COD' | 'ZIM' | 'ANG' | 'BFA' | 'TUN' | 'GAB' | 'TOG'
+  | 'EGY' | 'MAR' | 'SEN' | 'NGA' | 'CIV' | 'GHA' | 'CMR' | 'ALG' | 'MLI' | 'GUI' | 'COD' | 'ZIM' | 'ANG' | 'BFA' | 'TUN' | 'GAB' | 'TOG' | 'RSA'
   | 'USA' | 'CAN' | 'JAM' | 'CRC' | 'PAN'
-  | 'JPN' | 'KOR' | 'IRN' | 'AUS' | 'NZL' | 'ISR'
+  | 'JPN' | 'KOR' | 'IRN' | 'KSA' | 'UAE' | 'QAT' | 'AUS' | 'NZL' | 'ISR'
   | 'OTHER';
 
 export const LEAGUE_COUNTRY: Record<LeagueId, CountryCode> = {
@@ -167,7 +171,7 @@ export interface Team {
   name: string;
   shortName?: string;
   logo: string;
-  leagueId: LeagueId | 'CONMEBOL'; // Added for multi-league support
+  leagueId: LeagueId | GuestConfederationLeagueId; // Added for multi-league & CWC guest confederation support
   zone?: 'A' | 'B'; // For Argentine 2026 30-team format
   budget: number; // Main budget in millions
   transferBudget: number; // Transfer budget in millions
@@ -369,6 +373,14 @@ export interface NewsItem {
   image?: string;
 }
 
+export interface CwcCardEvent {
+  teamId: number;
+  playerId: number;
+  week: number;
+  roundName?: string;
+  type: 'YELLOW' | 'SECOND_YELLOW' | 'DIRECT_RED' | 'YELLOW_AND_DIRECT_RED';
+}
+
 export interface MatchScorer {
   playerId: number;
   playerName: string;
@@ -383,9 +395,12 @@ export interface Match {
   result?: {
     homeScore: number;
     awayScore: number;
+    ninetyMinScore?: { home: number; away: number };
     events?: string[];
     scorers?: MatchScorer[];
     penalties?: { home: number; away: number; };
+    cardEvents?: CwcCardEvent[];
+    fairPlayDelta?: { home: number; away: number };
   };
   competition?: string; // e.g. 'League', 'Torneo_Apertura', 'Torneo_Clausura', 'Playoffs_Apertura', etc.
   isCupMatch?: boolean;
@@ -474,7 +489,7 @@ export interface CupCompetition {
   name: string;
   logo?: string;
   type: 'knockout' | 'groups' | 'swiss';
-  phase: 'preliminary' | 'groups' | 'swiss' | 'knockout' | 'finished';
+  phase: 'preliminary' | 'qualifying' | 'groups' | 'swiss' | 'knockout' | 'finished';
   groups?: CupGroup[];
   swissTable?: EuropeanTableRow[];
   swissFixtures?: Match[];
@@ -483,6 +498,51 @@ export interface CupCompetition {
   winnerId?: number;
   statistics?: CupStatistics;
   seededTeamIds?: number[];
+  targetEditionYear?: number;
+  hostCountry?: string;
+  hostTeamId?: number;
+  fairPlayByTeamId?: Record<number, number>;
+  yellowAccumulatorByPlayerId?: Record<number, number>;
+  yellowCardsResetAfterQuarterFinals?: boolean;
+}
+
+export interface CwcCycleChampionRecord {
+  season: number;
+  confederation: ConfederationCode;
+  teamId: number;
+  teamName: string;
+  country: string;
+}
+
+export interface CwcClubCycleEntry {
+  teamId: number;
+  teamName: string;
+  confederation: ConfederationCode;
+  country: string;
+  totalPoints: number;
+  seasonPoints: Record<number, number>;
+  bestSingleSeasonPoints: number;
+  mostRecentSeasonPoints: number;
+  goalDifference: number;
+  goalsFor: number;
+  continentalTitlesInCycle: number[];
+}
+
+export interface CwcCycleState {
+  cycleStartSeason: number;
+  cycleEndSeason: number;
+  targetTournamentSeason: number;
+  hostCountry: string;
+  champions: CwcCycleChampionRecord[];
+  clubEntries: Record<number, CwcClubCycleEntry>;
+  archivedCycles?: Array<{
+    targetTournamentSeason: number;
+    hostCountry: string;
+    winnerTeamId?: number;
+    winnerTeamName?: string;
+    qualifiedTeamIds: number[];
+    champions: CwcCycleChampionRecord[];
+  }>;
 }
 
 export interface EuropeanTableRow {
@@ -813,6 +873,7 @@ export interface GameState {
   currentStintBaseline?: ClubBaselineSnapshot;
   worldTransferRecords?: WorldTransferRecord[];
   triggeredEventIds?: string[];
+  cwcCycle?: CwcCycleState;
 }
 
 export type AchievementCategory = 'trophies' | 'management' | 'transfers' | 'special';
@@ -831,7 +892,7 @@ export interface Achievement {
 
 export interface SeasonHistoryRecord {
   season: number;
-  leagueId: LeagueId | 'CONMEBOL';
+  leagueId: LeagueId | GuestConfederationLeagueId;
   leagueName: string;
   userTeamId: number;
   userTeamName: string;

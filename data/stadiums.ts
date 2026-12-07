@@ -527,6 +527,27 @@ export const STADIUMS_BY_NAME: Record<string, TeamStadiumInfo> = {
     'inter miami': { name: 'Chase Stadium', capacity: 21550, city: 'Fort Lauderdale / Miami' },
     'lafc': { name: 'BMO Stadium', capacity: 22000, city: 'Los Ángeles' },
     'la galaxy': { name: 'Dignity Health Sports Park', capacity: 27000, city: 'Los Ángeles' },
+
+    // AFC, CAF & OFC (Mundial de Clubes FIFA)
+    'al-hilal sfc': { name: 'Kingdom Arena', capacity: 26000, city: 'Riad' },
+    'al-hilal': { name: 'Kingdom Arena', capacity: 26000, city: 'Riad' },
+    'al-nassr fc': { name: 'Al-Awwal Park', capacity: 25000, city: 'Riad' },
+    'al-ahli saudi fc': { name: 'King Abdullah Sports City', capacity: 62345, city: 'Yeda' },
+    'urawa red diamonds': { name: 'Saitama Stadium 2002', capacity: 63700, city: 'Saitama' },
+    'ulsan hd fc': { name: 'Munsu Football Stadium', capacity: 44102, city: 'Ulsan' },
+    'al-ain fc': { name: 'Hazza bin Zayed Stadium', capacity: 25965, city: 'Al Ain' },
+    'kawasaki frontale': { name: 'Todoroki Athletics Stadium', capacity: 26232, city: 'Kawasaki' },
+    'al-sadd sc': { name: 'Jassim bin Hamad Stadium', capacity: 15000, city: 'Doha' },
+    'al ahly sc': { name: 'Cairo International Stadium', capacity: 75000, city: 'El Cairo' },
+    'espérance de tunis': { name: 'Stade Hammadi Agrebi', capacity: 60000, city: 'Túnez' },
+    'mamelodi sundowns': { name: 'Loftus Versfeld Stadium', capacity: 51762, city: 'Pretoria' },
+    'wydad ac': { name: 'Stade Mohammed V', capacity: 45891, city: 'Casablanca' },
+    'pyramids fc': { name: '30 June Stadium', capacity: 30000, city: 'El Cairo' },
+    'raja ca': { name: 'Stade Mohammed V', capacity: 45891, city: 'Casablanca' },
+    'tp mazembe': { name: 'Stade TP Mazembe', capacity: 18500, city: 'Lubumbashi' },
+    'auckland city fc': { name: 'Kiwitea Street', capacity: 3250, city: 'Auckland' },
+    'wellington olympic': { name: 'Wakefield Park', capacity: 4000, city: 'Wellington' },
+    'as pirae': { name: 'Stade Pater', capacity: 11700, city: 'Pirae' },
 };
 
 /**

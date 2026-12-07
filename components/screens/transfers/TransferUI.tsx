@@ -126,9 +126,11 @@ export const StatCell: React.FC<{ label: string; value: React.ReactNode; accent?
     </div>
 );
 
-export const EmptyState: React.FC<{ icon: React.ReactNode; title: string; text: string; action?: React.ReactNode }> = ({ icon, title, text, action }) => (
+export const EmptyState: React.FC<{ icon?: React.ReactNode; title: string; text: string; action?: React.ReactNode }> = ({ icon, title, text, action }) => (
     <div className="py-14 px-6 text-center flex flex-col items-center">
-        <div className="w-14 h-14 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mb-3 text-slate-500">{icon}</div>
+        {icon && (
+            <div className="w-14 h-14 rounded-full bg-white/5 border border-white/10 flex items-center justify-center mb-3 text-slate-500">{icon}</div>
+        )}
         <h3 className="text-sm font-black text-white mb-1">{title}</h3>
         <p className="text-xs text-slate-400 max-w-xs">{text}</p>
         {action && <div className="mt-4">{action}</div>}

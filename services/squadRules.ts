@@ -1,4 +1,4 @@
-import { GameMode, LeagueId, Offer, Player } from '../types';
+import { GameMode, GuestConfederationLeagueId, LeagueId, Offer, Player } from '../types';
 import { getLeagueCountryCode, resolvePlayerNationality } from './nationalityService';
 
 export const MAX_FIRST_TEAM_SIZE = 31;
@@ -16,13 +16,13 @@ export function canSubmitToLeaderboard(_gameMode?: GameMode): boolean {
     return true;
 }
 
-export function isForeignPlayer(player: Player, leagueId?: LeagueId | 'CONMEBOL'): boolean {
+export function isForeignPlayer(player: Player, leagueId?: LeagueId | GuestConfederationLeagueId): boolean {
     const homeCountry = getLeagueCountryCode(leagueId);
     const nat = resolvePlayerNationality(player, leagueId);
     return nat !== homeCountry;
 }
 
-export function countForeignPlayers(squad: Player[], leagueId?: LeagueId | 'CONMEBOL'): number {
+export function countForeignPlayers(squad: Player[], leagueId?: LeagueId | GuestConfederationLeagueId): number {
     return squad.reduce((acc, p) => acc + (isForeignPlayer(p, leagueId) ? 1 : 0), 0);
 }
 
@@ -36,7 +36,7 @@ export function canRegisterInFirstTeam(
     firstTeam: Player[],
     reserve: Player[],
     _incomingPlayer: Player,
-    _leagueId?: LeagueId | 'CONMEBOL',
+    _leagueId?: LeagueId | GuestConfederationLeagueId,
     _gameMode?: GameMode
 ): SquadValidationResult {
     const firstTeamFull = firstTeam.length >= MAX_FIRST_TEAM_SIZE;
@@ -64,7 +64,7 @@ export function canRegisterInFirstTeam(
 export function canPromoteToFirstTeam(
     firstTeam: Player[],
     _player?: Player,
-    _leagueId?: LeagueId | 'CONMEBOL',
+    _leagueId?: LeagueId | GuestConfederationLeagueId,
     _gameMode?: GameMode
 ): { allowed: boolean; reason?: string } {
     if (firstTeam.length >= MAX_FIRST_TEAM_SIZE) {

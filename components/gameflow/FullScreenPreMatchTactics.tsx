@@ -8,15 +8,7 @@ import { findNextUserMatch, resolveMatchStageDetails } from '../../services/matc
 import { selectMatchSquad, getTeamStatsFromSquad } from '../../services/simulation/matchEngine';
 import { resolveMatchColors } from './match/matchSimHelpers';
 import { TacticalLineupView } from '../screens/squad/TacticalLineupView';
-import {
-    AlertTriangle,
-    ArrowLeft,
-    Flame,
-    Play,
-    Shield,
-    Sparkles,
-    Trophy
-} from 'lucide-react';
+import { ArrowLeft, Play } from 'lucide-react';
 
 interface FullScreenPreMatchTacticsProps {
     gameState: GameState;
@@ -71,9 +63,9 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
         return {
             formation: selected.formation,
             effRating,
-            attack: stats.attack,
-            midfield: stats.midfield,
-            defense: stats.defense,
+            attack: Math.round(stats.attack),
+            midfield: Math.round(stats.midfield),
+            defense: Math.round(stats.defense),
             avgCondition,
             fatiguedCount,
             unavailableCount,
@@ -88,10 +80,11 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
         );
         const posIdx = sorted.findIndex(r => r.teamId === opponent.id);
         const row = posIdx >= 0 ? sorted[posIdx] : undefined;
-        const ovr = opponent.squadPower?.overall
+        const rawOvr = opponent.squadPower?.overall
             || (opponent.squad?.length
-                ? Math.round(opponent.squad.slice(0, 11).reduce((s, p) => s + p.rating, 0) / Math.min(11, opponent.squad.length))
+                ? opponent.squad.slice(0, 11).reduce((s, p) => s + p.rating, 0) / Math.min(11, opponent.squad.length)
                 : 74);
+        const ovr = Math.round(rawOvr);
 
         return {
             ovr,
@@ -170,9 +163,8 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
 
                         <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
                             {stageInfo.isDerby && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                                    <Flame className="w-3 h-3" />
-                                    <span>{stageInfo.derbyName || 'Clásico'}</span>
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
+                                    {stageInfo.derbyName || 'Clásico'}
                                 </span>
                             )}
                             {stageInfo.leg1ScoreText && (
@@ -180,8 +172,7 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                                     {stageInfo.leg1ScoreText}
                                 </span>
                             )}
-                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${stageInfo.isPlayoffOrCup ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)]/40 text-[var(--apex-gold)]' : 'bg-white/5 border-white/15 text-slate-200'}`}>
-                                {stageInfo.isPlayoffOrCup && <Trophy className="w-3 h-3" />}
+                            <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${stageInfo.isPlayoffOrCup ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)]/40 text-[var(--apex-gold)]' : 'bg-white/5 border-white/15 text-slate-200'}`}>
                                 <span className="truncate max-w-[220px] sm:max-w-none">
                                     {stageInfo.competition} · {stageInfo.stage}
                                 </span>
@@ -236,15 +227,13 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                         {/* Live XI vs Opponent Scout Pill */}
                         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5 text-[11px]">
                             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10">
-                                <Sparkles className="w-3.5 h-3.5 text-[var(--apex-gold)]" />
                                 <span className="text-slate-400 font-semibold">Tu XI:</span>
                                 <strong className="text-white font-black tabular-nums">{userLiveXI.effRating} OVR</strong>
-                                <span className="text-slate-500 hidden md:inline">({userLiveXI.attack}/{userLiveXI.midfield}/{userLiveXI.defense})</span>
+                                <span className="text-slate-400 hidden md:inline tabular-nums">({userLiveXI.attack}/{userLiveXI.midfield}/{userLiveXI.defense})</span>
                             </div>
 
                             {opponentIntel && (
                                 <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10">
-                                    <Shield className="w-3.5 h-3.5 text-slate-400" />
                                     <span className="text-slate-400 font-semibold">Rival:</span>
                                     <strong className="text-white font-black tabular-nums">{opponentIntel.ovr} OVR</strong>
                                     <span className="text-slate-400 font-bold">· {opponentIntel.formation}</span>
@@ -281,7 +270,9 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                 <div className="max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 pb-8 space-y-3">
                     {(userLiveXI.fatiguedCount > 0 || userLiveXI.unavailableCount > 0) && (
                         <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 font-semibold">
-                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                            <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-[10px] font-black uppercase tracking-wider text-amber-300 shrink-0">
+                                Aviso
+                            </span>
                             <span>
                                 {userLiveXI.unavailableCount > 0
                                     ? `Tenés ${userLiveXI.unavailableCount} jugador(es) sancionado(s)/lesionado(s) y ${userLiveXI.fatiguedCount} con fatiga.`

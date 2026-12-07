@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { GameState, PlayerProfile, Team, Screen, MatchPhase, PendingSimulationResults, Player } from '../types';
 import type { GameAction } from './reducer';
 import type { ElectionResponse } from '../services/gameLogic';
-import type { TriggeredEvent } from '../services/eventEngine';
 import { registerPacksStoreNotifier } from '../services/resources/packNotifierBridge';
 import { simulationWorker } from '../services/simulationWorker';
 
@@ -50,7 +49,6 @@ export interface GameStoreState {
 
     // Events & Modals state (decoupled from GameState to avoid full-tree re-renders)
     viewingPlayer: Player | null;
-    currentEvent: TriggeredEvent | null;
     isSeasonEndModalOpen: boolean;
     isStartingSeason: boolean;
 
@@ -74,7 +72,6 @@ export interface GameStoreState {
     setMatchPhase: (phase: MatchPhase) => void;
     setPendingResults: (results: PendingSimulationResults | null) => void;
     setIsSimulating: (isSimulating: boolean) => void;
-    setCurrentEvent: (event: TriggeredEvent | null) => void;
     setIsSeasonEndModalOpen: (isOpen: boolean) => void;
     setIsStartingSeason: (isStarting: boolean) => void;
     incrementPacksVersion: () => void;
@@ -101,7 +98,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     isSimulating: false,
 
     viewingPlayer: null,
-    currentEvent: null,
     isSeasonEndModalOpen: false,
     isStartingSeason: false,
 
@@ -173,7 +169,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     setMatchPhase: (matchPhase) => set({ matchPhase }),
     setPendingResults: (pendingResults) => set({ pendingResults }),
     setIsSimulating: (isSimulating) => set({ isSimulating }),
-    setCurrentEvent: (currentEvent) => set({ currentEvent }),
     setIsSeasonEndModalOpen: (isSeasonEndModalOpen) => set({ isSeasonEndModalOpen }),
     setIsStartingSeason: (isStartingSeason) => set({ isStartingSeason }),
     incrementPacksVersion: () => set((state) => ({ packsVersion: state.packsVersion + 1 })),
@@ -199,7 +194,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             matchPhase: 'PRE',
             pendingResults: null,
             viewingPlayer: null,
-            currentEvent: null,
             isSeasonEndModalOpen: false,
             isStartingSeason: false
         });

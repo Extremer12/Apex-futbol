@@ -3,6 +3,10 @@ import { CupCompetition, GameState, Match } from '../../../types';
 import { TrophyIcon } from '../../icons';
 import { TournamentBracket } from '../../ui/TournamentBracket';
 import { EuropeanTable } from './EuropeanTable';
+import { CwcQualifyingHub } from './CwcQualifyingHub';
+import { computeFairPlayByTeamId, sortClubWorldCupGroupTable } from '../../../services/clubWorldCupEngine';
+import { sortLibertadoresGroupTable } from '../../../services/libertadoresEngine';
+import { sortSudamericanaGroupTable } from '../../../services/sudamericanaEngine';
 import { CUP_LOGOS, CUP_THEMES } from './constants';
 import { customPacksService } from '../../../services/customPacks/packService';
 import { ResourceFallback } from '../../../services/resources/ResourceFallback';
@@ -288,9 +292,12 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
     const currentRound = cup.rounds?.[cup.currentRoundIndex];
     const isFinished = !!cup.winnerId;
 
-    const currentStageTitle = currentRound
-        ? resolveRoundTitle(currentRound.name, currentRound.fixtures?.length)
-        : (cup.phase === 'swiss' ? 'Fase de Liga' : cup.phase === 'groups' ? 'Fase de Grupos' : 'Finalizada');
+    const isQualifying = cup.phase === 'qualifying';
+    const currentStageTitle = isQualifying
+        ? `Ciclo Clasificatorio · Rumbo a ${cup.targetEditionYear || 2029}`
+        : currentRound
+            ? resolveRoundTitle(currentRound.name, currentRound.fixtures?.length)
+            : (cup.phase === 'swiss' ? 'Fase de Liga' : cup.phase === 'groups' ? 'Fase de Grupos' : 'Finalizada');
 
     return (
         <div className={`bg-gradient-to-br ${theme.bg} border-2 ${theme.border} rounded-3xl shadow-2xl overflow-hidden animate-fade-in`}>
@@ -327,6 +334,7 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                     </div>
 
                     {/* Sub-Navigation Tabs */}
+                    {!(isQualifying && stages.length === 0) && (
                     <div className="flex items-center bg-slate-900/90 p-1.5 rounded-2xl border border-white/10 gap-1 self-start md:self-auto shadow-lg">
                         {hasBracket && (
                             <button
@@ -365,11 +373,18 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                             <span>Partidos y Resultados</span>
                         </button>
                     </div>
+                    )}
                 </div>
             </div>
 
             {/* TAB CONTENT */}
             <div className="p-3 sm:p-6">
+                {isQualifying && (
+                    <div className="mb-4">
+                        <CwcQualifyingHub gameState={gameState} />
+                    </div>
+                )}
+
                 {/* 1. BRACKET VIEW */}
                 {activeTab === 'bracket' && (
                     <div className="space-y-4">
@@ -416,7 +431,17 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                                         : cup.groups
                                     ).map((group, idx) => {
                                         const isUserGroup = group.teams.includes(gameState.team.id) || group.table.some(r => r.teamId === gameState.team.id);
-                                        const sortedTable = [...group.table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
+                                        const isClubWorldCup = cup.id === 'club_world_cup';
+                                        const groupFairPlay = isClubWorldCup
+                                            ? computeFairPlayByTeamId(group.fixtures || [], cup.fairPlayByTeamId)
+                                            : null;
+                                        const sortedTable = isClubWorldCup
+                                            ? sortClubWorldCupGroupTable(group.table, group.fixtures || [], groupFairPlay || cup.fairPlayByTeamId)
+                                            : cup.id === 'copa_libertadores'
+                                                ? sortLibertadoresGroupTable(group.table, gameState.allTeams)
+                                                : cup.id === 'copa_sudamericana'
+                                                    ? sortSudamericanaGroupTable(group.table, gameState.allTeams)
+                                                    : [...group.table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
                                         return (
                                             <div key={group.id || idx} className={`bg-slate-900/70 rounded-2xl overflow-hidden shadow-lg ${isUserGroup && prioritizeUserGroup ? 'border-2 border-amber-400/50 ring-1 ring-amber-400/25' : 'border border-white/10'}`}>
                                                 <div className="bg-gradient-to-r from-amber-600/30 to-amber-900/20 px-4 py-3 border-b border-amber-500/30 flex justify-between items-center">
@@ -432,14 +457,18 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                                                         })()}
                                                     </span>
                                                 </div>
+                                                <div tabIndex={0} role="region" aria-label={`Tabla ${group.name}`} className="overflow-x-auto focus:outline-none">
                                                 <table className="w-full text-xs">
                                                     <thead>
                                                         <tr className="text-slate-400 uppercase text-[9px] font-black border-b border-white/5 bg-black/20">
-                                                            <th className="px-3 py-2 text-center w-8">Pos</th>
-                                                            <th className="px-3 py-2 text-left">Club</th>
-                                                            <th className="px-2 py-2 text-center w-8">PJ</th>
-                                                            <th className="px-2 py-2 text-center w-8">DG</th>
-                                                            <th className="px-3 py-2 text-center w-10 font-black text-amber-400">Pts</th>
+                                                            <th scope="col" className="px-3 py-2 text-center w-8">Pos</th>
+                                                            <th scope="col" className="px-3 py-2 text-left">Club</th>
+                                                            <th scope="col" className="px-2 py-2 text-center w-8">PJ</th>
+                                                            <th scope="col" className="px-2 py-2 text-center w-8">DG</th>
+                                                            {isClubWorldCup && (
+                                                                <th scope="col" className="px-2 py-2 text-center w-9" title="Conducta Deportiva FIFA (Fair Play)">FP</th>
+                                                            )}
+                                                            <th scope="col" className="px-3 py-2 text-center w-10 font-black text-amber-400">Pts</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-white/5">
@@ -448,6 +477,7 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                                                             const isPlayer = team?.id === gameState.team.id;
                                                             const isQualified = rIdx < 2;
                                                             const isSudamericana = rIdx === 2 && cup.id === 'copa_libertadores';
+                                                            const fpScore = isClubWorldCup ? (groupFairPlay?.[row.teamId] ?? cup.fairPlayByTeamId?.[row.teamId] ?? 0) : 0;
 
                                                             return (
                                                                 <tr key={rIdx} className={isPlayer ? 'bg-amber-500/15 font-semibold' : 'hover:bg-white/[0.02]'}>
@@ -478,12 +508,18 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                                                                         }`}>
                                                                         {row.goalDifference > 0 ? `+${row.goalDifference}` : row.goalDifference}
                                                                     </td>
+                                                                    {isClubWorldCup && (
+                                                                        <td className={`px-2 py-2 text-center font-bold tabular-nums ${fpScore === 0 ? 'text-slate-400' : fpScore >= -3 ? 'text-amber-300' : 'text-rose-400'}`}>
+                                                                            {fpScore}
+                                                                        </td>
+                                                                    )}
                                                                     <td className="px-3 py-2 text-center font-black text-white">{row.points}</td>
                                                                 </tr>
                                                             );
                                                         })}
                                                     </tbody>
                                                 </table>
+                                                </div>
                                             </div>
                                         );
                                     })}
@@ -506,6 +542,11 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                                         <span className="font-bold text-slate-300">4.º Puesto:</span>
                                         <span className="text-rose-400">Eliminado</span>
                                     </div>
+                                    {cup.id === 'club_world_cup' && (
+                                        <div className="w-full border-t border-white/10 pt-2 text-[11px] text-slate-400">
+                                            <strong className="text-amber-300">Criterio Oficial FIFA:</strong> 1.º Duelo Directo (Pts/DG/GF entre empatados) · 2.º DG General · 3.º GF · 4.º Conducta Deportiva Fair Play (Amarilla -1, Doble Amarilla -3, Roja Directa -4, A+R -5). Las amarillas se limpian tras Cuartos de Final.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -513,7 +554,7 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                 )}
 
                 {/* 3. FIXTURES & RESULTS BROWSER */}
-                {activeTab === 'fixtures' && (
+                {!(isQualifying && stages.length === 0) && activeTab === 'fixtures' && (
                     <div className="space-y-6">
                         {/* Stage Selector Pill Bar */}
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">

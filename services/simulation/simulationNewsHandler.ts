@@ -29,8 +29,13 @@ import {
     translateStageName
 } from '../newsHistoryAnalyzer';
 import { checkDerbyMatch } from './derbyRegistry';
-import { formatDate, isTransferWindowOpen } from '../../utils';
+import {
+    formatDate,
+    isExtraordinaryCwcTransferWindowOpen,
+    isTransferWindowOpen
+} from '../../utils';
 import { MAX_OFFERS_PER_PLAYER, MAX_TOTAL_ACTIVE_OFFERS, OFFER_EXPIRY_WEEKS } from '../squadRules';
+import { isGuestConfederationLeagueId } from '../../data/teams/worldCwcClubs';
 
 export interface WeeklyNewsAndOffersResult {
     newsToAdd: NewsItem[];
@@ -214,7 +219,7 @@ export async function generateWeeklyNewsAndOffers(
             simulatedWeek,
         });
 
-        const leagueTable = gameState.team.leagueId !== 'CONMEBOL' ? (leagueTablesSnapshot?.[gameState.team.leagueId] || []) : [];
+        const leagueTable = !isGuestConfederationLeagueId(gameState.team.leagueId) ? (leagueTablesSnapshot?.[gameState.team.leagueId] || []) : [];
         const sorted = [...leagueTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
         const posIdx = sorted.findIndex(r => r.teamId === gameState.team.id);
         const leaguePosition = posIdx >= 0 ? posIdx + 1 : undefined;
@@ -285,7 +290,7 @@ export async function generateWeeklyNewsAndOffers(
                 const leg1Goals = nextCupCtx.leg === 2
                     ? findLeg1GoalsForUser(nextUserMatch, cupsSnapshot, gameState.team.id)
                     : undefined;
-                const leagueTable = gameState.team.leagueId !== 'CONMEBOL' ? (leagueTablesSnapshot?.[gameState.team.leagueId] || []) : [];
+                const leagueTable = !isGuestConfederationLeagueId(gameState.team.leagueId) ? (leagueTablesSnapshot?.[gameState.team.leagueId] || []) : [];
                 const sorted = [...leagueTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
                 const userPos = sorted.findIndex(r => r.teamId === gameState.team.id);
                 const oppPos = sorted.findIndex(r => r.teamId === nextOpponent.id);
@@ -531,7 +536,13 @@ export async function generateWeeklyNewsAndOffers(
 
     // 3. AI Transfer Offers for Listed Players & Spontaneous Inquiries (Once per week, regulated to avoid spam)
     const generatedOffers: Offer[] = [];
-    if (!isMidweek && isTransferWindowOpen(gameState.currentWeek)) {
+    const windowOpenNow = isTransferWindowOpen(gameState.currentWeek, {
+        season: gameState.season,
+        currentDate: newDate,
+        teamId: gameState.team.id,
+        clubWorldCup: cupsSnapshot?.clubWorldCup,
+    });
+    if (!isMidweek && windowOpenNow) {
         const potentialBuyers = gameState.allTeams.filter(t => t.id !== gameState.team.id);
         const existingOffers = gameState.incomingOffers || [];
         const allUserPlayers = [...gameState.team.squad, ...(gameState.youthAcademy || [])];
@@ -652,6 +663,37 @@ export async function generateWeeklyNewsAndOffers(
                 tags: ['Mercado', 'Deadline Day']
             });
         }
+    }
+
+    // 4b. FIFA Extraordinary Pre-CWC Registration Window (June 1-10 in CWC years for participants)
+    const extraWindowContext = {
+        season: gameState.season,
+        currentDate: newDate,
+        teamId: gameState.team.id,
+        clubWorldCup: cupsSnapshot?.clubWorldCup,
+    };
+    const wasExtraWindowOpen = isExtraordinaryCwcTransferWindowOpen(
+        Math.max(0, simulatedWeek - 1),
+        {
+            ...extraWindowContext,
+            currentDate: prevDate,
+        }
+    );
+    const isExtraWindowNow = isExtraordinaryCwcTransferWindowOpen(simulatedWeek, extraWindowContext);
+    if (!wasExtraWindowOpen && isExtraWindowNow) {
+        newsToAdd.push({
+            id: `cwc_extra_window_${gameState.season}_${Date.now()}`,
+            headline: `Ventana Extraordinaria FIFA abierta rumbo al Mundial de Clubes ${gameState.season}`,
+            subheadline: `${gameState.team.name} puede inscribir refuerzos del 1 al 10 de junio antes del debut.`,
+            body: `La FIFA habilitó el periodo excepcional de inscripción del 1 al 10 de junio previo al Mundial de Clubes ${gameState.season}. Todos los participantes podrán incorporar fichajes antes del torneo y reemplazar futbolistas cuyo contrato venza el 30 de junio.`,
+            date: formatDate(newDate),
+            type: 'transfer',
+            badgeLabel: 'FIFA MUNDIAL',
+            sourceName: 'FIFA Transfer Matching System',
+            tags: ['Mundial de Clubes', 'Ventana FIFA', 'Mercado'],
+            isBreaking: true,
+            teamId: gameState.team.id,
+        });
     }
 
     // 5. Enriched Cinematic Headline News (skip cups already published by step 2.5)

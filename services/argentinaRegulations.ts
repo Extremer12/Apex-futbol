@@ -104,10 +104,14 @@ export function computeArgentineInternationalQualification(
 
     const isLibertadores = (id: number) => libertadores.some(q => q.teamId === id);
 
-    // 0. Continental Champions priority (if an Argentine team won Libertadores)
+    // 0. Continental Champions priority (if Argentine clubs won Libertadores or Sudamericana)
     const continentalWinner = cups.copaLibertadores?.winnerId;
     if (continentalWinner && sortedAnual.some(r => r.teamId === continentalWinner)) {
         libertadores.push({ teamId: continentalWinner, reason: 'Campeón Copa Libertadores' });
+    }
+    const sudamericanaWinner = cups.copaSudamericana?.winnerId;
+    if (sudamericanaWinner && sortedAnual.some(r => r.teamId === sudamericanaWinner) && !isLibertadores(sudamericanaWinner)) {
+        libertadores.push({ teamId: sudamericanaWinner, reason: 'Campeón Copa Sudamericana' });
     }
 
     // 1. Campeón Torneo Apertura

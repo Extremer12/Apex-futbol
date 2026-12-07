@@ -3,7 +3,7 @@ import { Player } from '../../../../types';
 import { getPlayerPosition } from '../TacticalLineupView';
 import { PlayerPhoto } from '../../../../data/teams/helpers';
 import { getPlayerAge } from '../../../../utils/playerUtils';
-import { ArrowLeftRight, Users } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { OvrBadge, EmptyState, positionLabel } from '../../transfers/TransferUI';
 
 interface BenchSquadListProps {
@@ -81,7 +81,6 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
             {list.length === 0 ? (
                 <div className="apex-card">
                     <EmptyState
-                        icon={<Users className="w-6 h-6" />}
                         title={tab === 'SUBS' ? 'Sin suplentes' : 'Todos convocados'}
                         text={tab === 'SUBS' ? 'No hay futbolistas disponibles en el banco.' : 'No quedan jugadores fuera de la convocatoria.'}
                     />
@@ -138,7 +137,7 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
                                         )}
                                         {streak >= 3 && !player.isInjured && !player.isSuspended && (
                                             <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500/15 text-amber-300 shrink-0" title={`${streak} partidos seguidos`}>
-                                                🔥 {streak}P
+                                                {streak}P
                                             </span>
                                         )}
                                     </div>

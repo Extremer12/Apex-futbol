@@ -1,4 +1,4 @@
-import { CountryCode, LEAGUE_COUNTRY, LeagueId, Player, PlayerNationality } from '../types';
+import { CountryCode, GuestConfederationLeagueId, LEAGUE_COUNTRY, LeagueId, Player, PlayerNationality } from '../types';
 import { LEAGUES_2024_AGE_BASELINE, REAL_PLAYER_METADATA } from '../data/realPlayerMetadata';
 
 export interface CountryMetadata {
@@ -74,6 +74,7 @@ export const COUNTRY_META: Record<PlayerNationality, CountryMetadata> = {
     TUN: { code: 'TUN', name: 'Túnez', flag: '🇹🇳', shortCode: 'TUN' },
     GAB: { code: 'GAB', name: 'Gabón', flag: '🇬🇦', shortCode: 'GAB' },
     TOG: { code: 'TOG', name: 'Togo', flag: '🇹🇬', shortCode: 'TOG' },
+    RSA: { code: 'RSA', name: 'Sudáfrica', flag: '🇿🇦', shortCode: 'RSA' },
     USA: { code: 'USA', name: 'Estados Unidos', flag: '🇺🇸', shortCode: 'USA' },
     CAN: { code: 'CAN', name: 'Canadá', flag: '🇨🇦', shortCode: 'CAN' },
     JAM: { code: 'JAM', name: 'Jamaica', flag: '🇯🇲', shortCode: 'JAM' },
@@ -82,6 +83,9 @@ export const COUNTRY_META: Record<PlayerNationality, CountryMetadata> = {
     JPN: { code: 'JPN', name: 'Japón', flag: '🇯🇵', shortCode: 'JPN' },
     KOR: { code: 'KOR', name: 'Corea del Sur', flag: '🇰🇷', shortCode: 'KOR' },
     IRN: { code: 'IRN', name: 'Irán', flag: '🇮🇷', shortCode: 'IRN' },
+    KSA: { code: 'KSA', name: 'Arabia Saudita', flag: '🇸🇦', shortCode: 'KSA' },
+    UAE: { code: 'UAE', name: 'Emiratos Árabes', flag: '🇦🇪', shortCode: 'UAE' },
+    QAT: { code: 'QAT', name: 'Catar', flag: '🇶🇦', shortCode: 'QAT' },
     AUS: { code: 'AUS', name: 'Australia', flag: '🇦🇺', shortCode: 'AUS' },
     NZL: { code: 'NZL', name: 'Nueva Zelanda', flag: '🇳🇿', shortCode: 'NZL' },
     ISR: { code: 'ISR', name: 'Israel', flag: '🇮🇱', shortCode: 'ISR' },
@@ -174,10 +178,18 @@ const NAME_POOLS: Record<string, { first: string[]; last: string[] }> = {
     }
 };
 
-export function getLeagueCountryCode(leagueId?: LeagueId | 'CONMEBOL'): CountryCode {
+export function getLeagueCountryCode(leagueId?: LeagueId | GuestConfederationLeagueId): CountryCode {
     if (!leagueId || leagueId === 'CONMEBOL') return 'ARG';
+    if (leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC') return 'ENG';
     return LEAGUE_COUNTRY[leagueId] || 'ENG';
 }
+
+const GUEST_DEFAULT_PLAYER_NATIONALITY: Partial<Record<GuestConfederationLeagueId, PlayerNationality>> = {
+    CONMEBOL: 'ARG',
+    AFC: 'KSA',
+    CAF: 'EGY',
+    OFC: 'NZL',
+};
 
 export function getCountryMeta(code?: PlayerNationality): CountryMetadata {
     return COUNTRY_META[code || 'OTHER'] || COUNTRY_META.OTHER;
@@ -198,7 +210,7 @@ export function generateNameByNationality(country: PlayerNationality): string {
  */
 export function resolvePlayerNationality(
     player: Player,
-    leagueId?: LeagueId | 'CONMEBOL',
+    leagueId?: LeagueId | GuestConfederationLeagueId,
     options?: { allowForeignMix?: boolean }
 ): PlayerNationality {
     const realMeta = REAL_PLAYER_METADATA[player.id];
@@ -238,13 +250,13 @@ export function resolvePlayerNationality(
     if (options?.allowForeignMix) {
         const hash = Math.abs((player.id || 1) * 31 + n.length * 17) % 100;
         if (hash < 82) {
-            return homeCountry;
+            return GUEST_DEFAULT_PLAYER_NATIONALITY[leagueId as GuestConfederationLeagueId] || homeCountry;
         }
         const foreignPool = LEAGUE_FOREIGN_POOLS[homeCountry] || ['ARG', 'BRA', 'ESP', 'ENG', 'FRA'];
         return foreignPool[hash % foreignPool.length];
     }
 
-    return homeCountry;
+    return GUEST_DEFAULT_PLAYER_NATIONALITY[leagueId as GuestConfederationLeagueId] || homeCountry;
 }
 
 /**
@@ -253,7 +265,7 @@ export function resolvePlayerNationality(
  */
 export function resolveBase2026Age(
     player: Player,
-    leagueId?: LeagueId | 'CONMEBOL',
+    leagueId?: LeagueId | GuestConfederationLeagueId,
     isGenericClub: boolean = false
 ): number {
     const realMeta = REAL_PLAYER_METADATA[player.id];
@@ -262,7 +274,8 @@ export function resolveBase2026Age(
     }
 
     if (player.age !== undefined && player.age > 0) {
-        if (!isGenericClub && leagueId && LEAGUES_2024_AGE_BASELINE.has(leagueId)) {
+        const isGuestLeague = leagueId === 'CONMEBOL' || leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC';
+        if (!isGenericClub && leagueId && !isGuestLeague && LEAGUES_2024_AGE_BASELINE.has(leagueId)) {
             return player.age + 2;
         }
         return player.age;
@@ -277,11 +290,11 @@ export function resolveBase2026Age(
  */
 export function ensureSquadNationalities(
     squad: Player[],
-    leagueId?: LeagueId | 'CONMEBOL',
+    leagueId?: LeagueId | GuestConfederationLeagueId,
     options?: {
         isGenericClub?: boolean;
         seasonOffset?: number;
-        originalById?: Map<number, { player: Player; leagueId: LeagueId | 'CONMEBOL'; isGeneric: boolean }>;
+        originalById?: Map<number, { player: Player; leagueId: LeagueId | GuestConfederationLeagueId; isGeneric: boolean }>;
     }
 ): Player[] {
     const seasonOffset = options?.seasonOffset ?? 0;

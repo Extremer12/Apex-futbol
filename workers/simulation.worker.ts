@@ -479,8 +479,11 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 const matchResultData = { 
                     homeScore: result.homeScore, 
                     awayScore: result.awayScore, 
+                    ninetyMinScore: result.ninetyMinScore,
                     events: result.events, 
-                    scorers: result.scorers 
+                    scorers: result.scorers,
+                    cardEvents: result.cardEvents,
+                    fairPlayDelta: result.fairPlayDelta,
                 };
 
                 const updatedMatch: Match = {
@@ -760,12 +763,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                                     (fix.homeTeamId === match.homeTeamId && fix.awayTeamId === match.awayTeamId && fix.week === match.week)
                                 );
                                 if (sf) {
-                                    sf.result = {
-                                        homeScore: result.homeScore,
-                                        awayScore: result.awayScore,
-                                        events: result.events,
-                                        scorers: result.scorers
-                                    };
+                                    sf.result = matchResultData;
                                     sf.penalties = result.penalties;
                                 }
                             }
@@ -785,12 +783,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                                     );
                                 }
                                 if (f) {
-                                    f.result = {
-                                        homeScore: result.homeScore,
-                                        awayScore: result.awayScore,
-                                        events: result.events,
-                                        scorers: result.scorers
-                                    };
+                                    f.result = matchResultData;
                                     f.penalties = result.penalties;
                                     f.aggregateScore = match.aggregateScore;
                                     if (match.leg) f.leg = match.leg;
@@ -807,12 +800,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                                     (fix.homeTeamId === match.homeTeamId && fix.awayTeamId === match.awayTeamId && fix.week === match.week)
                                 );
                                 if (gFix) {
-                                    gFix.result = {
-                                        homeScore: result.homeScore,
-                                        awayScore: result.awayScore,
-                                        events: result.events,
-                                        scorers: result.scorers
-                                    };
+                                    gFix.result = matchResultData;
                                     gFix.penalties = result.penalties;
                                 }
 

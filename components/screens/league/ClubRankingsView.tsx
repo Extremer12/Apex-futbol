@@ -18,15 +18,17 @@ import {
 } from 'lucide-react';
 import { TeamLogo, usePacksVersion } from '../../../data/teams/helpers';
 import { resourceManager } from '../../../services/resources/ResourceManager';
+import { CwcQualifyingHub } from './CwcQualifyingHub';
 
 interface ClubRankingsViewProps {
     gameState: GameState;
-    initialTab?: 'CONMEBOL' | 'UEFA';
+    initialTab?: 'CONMEBOL' | 'UEFA' | 'FIFA_CWC';
 }
 
 export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, initialTab = 'CONMEBOL' }) => {
     usePacksVersion();
-    const [rankingType, setRankingType] = useState<'CONMEBOL' | 'UEFA'>(() => {
+    const [rankingType, setRankingType] = useState<'CONMEBOL' | 'UEFA' | 'FIFA_CWC'>(() => {
+        if (initialTab === 'FIFA_CWC') return 'FIFA_CWC';
         // If user manages European club, default to UEFA; if South American, CONMEBOL
         const isEuro = gameState.team.leagueId?.includes('PREMIER') || 
                       gameState.team.leagueId?.includes('LIGA') || 
@@ -112,11 +114,14 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
                         </div>
                     </div>
 
-                    {/* Switcher CONMEBOL / UEFA */}
-                    <div className="flex items-center bg-black/40 p-1.5 rounded-2xl border border-white/10 shrink-0">
+                    {/* Switcher CONMEBOL / UEFA / FIFA Mundial 4A */}
+                    <div role="tablist" aria-label="Tipo de ranking de clubes" className="flex flex-nowrap overflow-x-auto items-center bg-black/40 p-1.5 rounded-2xl border border-white/10 shrink-0 scrollbar-none">
                         <button
+                            type="button"
+                            role="tab"
+                            aria-selected={rankingType === 'CONMEBOL'}
                             onClick={() => { setRankingType('CONMEBOL'); setSelectedCountry('ALL'); }}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 ${
+                            className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 whitespace-nowrap ${
                                 rankingType === 'CONMEBOL'
                                     ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-md font-black'
                                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -126,8 +131,11 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
                             <span>CONMEBOL</span>
                         </button>
                         <button
+                            type="button"
+                            role="tab"
+                            aria-selected={rankingType === 'UEFA'}
                             onClick={() => { setRankingType('UEFA'); setSelectedCountry('ALL'); }}
-                            className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 ${
+                            className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 whitespace-nowrap ${
                                 rankingType === 'UEFA'
                                     ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md font-black'
                                     : 'text-slate-400 hover:text-white hover:bg-white/5'
@@ -135,6 +143,20 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
                         >
                             <Globe className="w-3.5 h-3.5" />
                             <span>UEFA</span>
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={rankingType === 'FIFA_CWC'}
+                            onClick={() => { setRankingType('FIFA_CWC'); setSelectedCountry('ALL'); }}
+                            className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 whitespace-nowrap ${
+                                rankingType === 'FIFA_CWC'
+                                    ? 'bg-gradient-to-r from-emerald-400 to-amber-400 text-slate-950 shadow-md font-black'
+                                    : 'text-slate-400 hover:text-white hover:bg-white/5'
+                            }`}
+                        >
+                            <Award className="w-3.5 h-3.5" />
+                            <span>Mundial FIFA (4A)</span>
                         </button>
                     </div>
                 </div>
@@ -147,15 +169,23 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
                             <span>
                                 <strong>Criterio CONMEBOL:</strong> Evalúa el rendimiento histórico y reciente en Copa Libertadores y Copa Sudamericana. Los clubes del <strong>1 al 8</strong> son Cabezas de Serie en el sorteo (Bombo 1).
                             </span>
-                        ) : (
+                        ) : rankingType === 'UEFA' ? (
                             <span>
                                 <strong>Coeficiente UEFA (5 Años):</strong> Suma los puntos acumulados por victorias y fases superadas en Champions League, Europa League y Conference League. Determina los bombos del nuevo formato suizo de Champions y las plazas para el Mundial de Clubes FIFA.
+                            </span>
+                        ) : (
+                            <span>
+                                <strong>Ranking FIFA 4 Años · Camino al Mundial de Clubes:</strong> Clasificación en vivo de las 6 confederaciones con campeones continentales, algoritmo de 90 minutos y tope estricto de 2 clubes por país.
                             </span>
                         )}
                     </div>
                 </div>
             </div>
 
+            {rankingType === 'FIFA_CWC' ? (
+                <CwcQualifyingHub gameState={gameState} />
+            ) : (
+            <>
             {/* Filters Bar: Search & Country Selector */}
             <div className="rounded-2xl bg-[#0c111d] border border-white/10 p-3 sm:p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between shadow-md">
                 {/* Search */}
@@ -439,6 +469,8 @@ export const ClubRankingsView: React.FC<ClubRankingsViewProps> = ({ gameState, i
                     </div>
                 )}
             </div>
+            </>
+            )}
         </div>
     );
 };

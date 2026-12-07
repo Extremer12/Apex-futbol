@@ -1,6 +1,6 @@
 // FIX: Import React to enable JSX, which is used for the team logo fallback when rehydrating game state.
 import React from 'react';
-import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition } from '../../types';
+import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, GuestConfederationLeagueId, CupCompetition } from '../../types';
 import { generateRandomCoach, generateCoachMarket } from '../../services/coaching';
 import { generateStadium, generateSponsorMarket, calculateFinancialBreakdown, getNetWeeklyIncome, generateSponsor, getBaseWeeklyIncome, computeInitialWageBudget, computeStadiumMaintenance, evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
 import { generateInitialFreeAgents } from '../../services/freeAgentsService';
@@ -25,6 +25,8 @@ import { sanitizeIncomingOffers } from '../../services/squadRules';
 import { getRegisteredTeams } from '../../services/teamCatalogRegistry';
 import { dedupeNewsFeed } from '../../services/newsEngine';
 import { getClubHistoricalHonours } from '../../data/historicalHonours';
+import { createInitialCwcCycleState } from '../../services/cwcCycleTracker';
+import { WORLD_CWC_GUEST_CLUBS } from '../../data/teams/worldCwcClubs';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -75,7 +77,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const playerTeamRaw = loadedState.team;
             const availableCoaches = loadedState.availableCoaches || generateCoachMarket(5, playerTeamRaw?.leagueId, playerTeamRaw?.tier);
             const seasonOffset = Math.max(0, (loadedState.season || 2026) - 2026);
-            const originalById = new Map<number, { player: Player; leagueId: LeagueId | 'CONMEBOL'; isGeneric: boolean }>();
+            const originalById = new Map<number, { player: Player; leagueId: LeagueId | GuestConfederationLeagueId; isGeneric: boolean }>();
             for (const baseTeam of getRegisteredTeams()) {
                 const isGen = baseTeam.squad.length > 0 && (baseTeam.squad[0].id === baseTeam.id * 100 || baseTeam.squad[0].id === baseTeam.id);
                 for (const bp of baseTeam.squad) {
@@ -184,6 +186,18 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
 
             const cinematicQueue = loadedState.cinematicQueue || [];
 
+            // Backfill AFC/CAF/OFC Club World Cup guest clubs for legacy saves
+            const existingIds = new Set(allTeamsWithCoaches.map(t => t.id));
+            for (const guest of WORLD_CWC_GUEST_CLUBS) {
+                if (!existingIds.has(guest.id)) {
+                    allTeamsWithCoaches.push({
+                        ...guest,
+                        coach: generateRandomCoach(guest.tier),
+                        trophyCabinet: [],
+                    });
+                }
+            }
+
             const rehydratedState: GameState = {
                 ...loadedState,
                 currentTurn,
@@ -197,6 +211,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 clubStaff,
                 currentStintBaseline,
                 worldTransferRecords: loadedState.worldTransferRecords || [],
+                cwcCycle: loadedState.cwcCycle || createInitialCwcCycleState(allTeamsWithCoaches, loadedState.season || 2026),
                 availableStaff,
                 availableScouts,
                 stadium,
@@ -590,7 +605,12 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     [...state.incomingOffers, ...newOffers],
                     [...updatedPlayerTeam.squad, ...(state.youthAcademy || [])],
                     nextWeek,
-                    isTransferWindowOpen(nextWeek)
+                    isTransferWindowOpen(nextWeek, {
+                        season: state.season,
+                        currentDate: state.currentDate,
+                        teamId: updatedPlayerTeam.id,
+                        clubWorldCup: newCups?.clubWorldCup || state.cups?.clubWorldCup,
+                    })
                 ),
                 cups: newCups || state.cups,
                 stadium: updatedStadium,

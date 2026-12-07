@@ -1,5 +1,6 @@
 import {
     GameState,
+    GuestConfederationLeagueId,
     LEAGUE_COUNTRY,
     LeagueId,
     NewsCategory,
@@ -65,11 +66,11 @@ export function dedupeNewsFeed<T extends { id?: string; headline: string }>(
     return result;
 }
 
-export function getRegionalMediaSource(leagueId: LeagueId | 'CONMEBOL' | undefined, category: NewsCategory, seed = 0): string {
+export function getRegionalMediaSource(leagueId: LeagueId | GuestConfederationLeagueId | undefined, category: NewsCategory, seed = 0): string {
     if (category === 'institutional' || category === 'warning') {
         return category === 'institutional' ? 'Comunicado Oficial' : 'Redacción de Emergencia';
     }
-    if (leagueId && leagueId !== 'CONMEBOL') {
+    if (leagueId && leagueId !== 'CONMEBOL' && leagueId !== 'AFC' && leagueId !== 'CAF' && leagueId !== 'OFC') {
         const country = LEAGUE_COUNTRY[leagueId];
         const outlets = REGIONAL_OUTLETS[country];
         if (outlets && outlets.length > 0) {

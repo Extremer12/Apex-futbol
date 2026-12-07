@@ -42,6 +42,9 @@ export const getRegionalFinancialScale = (leagueId?: string): number => {
     if (SOUTH_AMERICAN_LEAGUES.has(leagueId)) return 0.20;
     if (NORTH_AMERICAN_LEAGUES.has(leagueId)) return 0.42;
     if (EUROPE_SECONDARY_FIRST_DIVS.has(leagueId)) return 0.50;
+    if (leagueId === 'AFC') return 0.55;
+    if (leagueId === 'CAF') return 0.18;
+    if (leagueId === 'OFC') return 0.08;
     return 1.0;
 };
 
@@ -89,6 +92,12 @@ export const getRegionalWageScale = (leagueId?: string, tier: Team['tier'] = 'Mi
         case LeagueId.PRIMERA_B_COLOMBIA:
         case 'PRIMERA_B_COLOMBIA':
             return 0.15;
+        case 'AFC':
+            return tier === 'Top' ? 0.85 : 0.35;
+        case 'CAF':
+            return 0.24;
+        case 'OFC':
+            return 0.12;
         default:
             return 1.0;
     }

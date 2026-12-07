@@ -119,49 +119,10 @@ class EventEngine {
     }
 
     /**
-     * Trigger a random event if conditions are met
+     * Random emerging events disabled permanently.
      */
-    triggerEvent(gameState: GameState): TriggeredEvent | null {
-        if (!gameState) return null;
-        const currentWeek = gameState.currentWeek;
-
-        // Cooldown: at least 4 weeks between events to preserve pacing
-        if (currentWeek - this.lastTriggeredWeek < 4) {
-            return null;
-        }
-
-        // Only evaluate on weekend turn
-        if (gameState.currentTurn === 'midweek') {
-            return null;
-        }
-
-        // Global chance per eligible week (~20%)
-        if (Math.random() > 0.20) {
-            return null;
-        }
-
-        const previouslyTriggered = new Set([
-            ...this.triggeredEventIds,
-            ...(gameState.triggeredEventIds || [])
-        ]);
-
-        const candidates = this.events.filter(event =>
-            !previouslyTriggered.has(event.id) && this.checkConditions(event, gameState)
-        );
-
-        if (candidates.length === 0) return null;
-
-        const selectedEvent = candidates[Math.floor(Math.random() * candidates.length)];
-        this.triggeredEventIds.add(selectedEvent.id);
-        this.lastTriggeredWeek = currentWeek;
-
-        return {
-            event: selectedEvent,
-            onChoice: (choiceIndex: number) => {
-                const choice = selectedEvent.choices[choiceIndex];
-                return choice ? choice.effects : {};
-            }
-        };
+    triggerEvent(_gameState: GameState): TriggeredEvent | null {
+        return null;
     }
 
     /**

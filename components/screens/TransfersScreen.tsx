@@ -11,12 +11,14 @@ import {
     formatTransferFee,
     normalizeMonetaryValue,
     isTransferWindowOpen,
-    getNextTransferWindow
+    getNextTransferWindow,
+    isExtraordinaryCwcTransferWindowOpen
 } from '../../utils';
 import {
     Clock,
     ShieldAlert,
     Sliders,
+    Trophy,
     X
 } from 'lucide-react';
 import { useToast } from '../common/ToastProvider';
@@ -264,8 +266,15 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
         }
     };
 
-    const marketOpen = isTransferWindowOpen(gameState.currentWeek);
-    const nextWindow = getNextTransferWindow(gameState.currentWeek);
+    const transferWindowContext = {
+        season: gameState.season,
+        currentDate: gameState.currentDate,
+        teamId: myTeam.id,
+        clubWorldCup: gameState.cups?.clubWorldCup,
+    };
+    const marketOpen = isTransferWindowOpen(gameState.currentWeek, transferWindowContext);
+    const nextWindow = getNextTransferWindow(gameState.currentWeek, transferWindowContext);
+    const extraCwcWindowOpen = isExtraordinaryCwcTransferWindowOpen(gameState.currentWeek, transferWindowContext);
 
     return (
         <div className="p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4 pb-24 animate-fade-in max-w-5xl mx-auto">
@@ -274,9 +283,17 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Fichajes</h1>
                     {marketOpen ? (
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400 mt-0.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Mercado abierto
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Mercado abierto
+                            </span>
+                            {extraCwcWindowOpen && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                                    <Trophy className="w-3 h-3 text-amber-400" />
+                                    Ventana Extraordinaria FIFA (1–10 Jun · Mundial de Clubes)
+                                </span>
+                            )}
+                        </div>
                     ) : (
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-400 mt-0.5">
                             <Clock className="w-3 h-3" /> Cerrado · abre {nextWindow}
@@ -295,6 +312,20 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     <Sliders className="w-4 h-4 text-slate-500" />
                 </button>
             </header>
+
+            {extraCwcWindowOpen && (
+                <div className="apex-card p-3.5 rounded-2xl border-amber-500/40 bg-amber-950/20 flex items-start gap-3">
+                    <Trophy className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                        <span className="font-black text-amber-300 uppercase tracking-wider block">
+                            Ventana Extraordinaria FIFA · Mundial de Clubes (1–10 Jun)
+                        </span>
+                        <span className="text-slate-300">
+                            Periodo especial habilitado para clubes participantes: inscribe refuerzos antes del debut y reemplaza jugadores cuyo contrato venza el 30 de junio.
+                        </span>
+                    </div>
+                </div>
+            )}
 
             {ffpEmbargoActive && (
                 <div className="apex-card p-3.5 rounded-2xl border-rose-500/45 bg-rose-950/25 flex items-start gap-3">

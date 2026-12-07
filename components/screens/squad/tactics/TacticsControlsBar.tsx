@@ -1,7 +1,6 @@
 import React from 'react';
 import { Coach } from '../../../../types';
 import { FormationKey, PitchTheme, FORMATION_SLOTS } from '../TacticalLineupView';
-import { RotateCcw, Sparkles, RefreshCw, Users } from 'lucide-react';
 
 interface TacticsControlsBarProps {
     coach?: Coach;
@@ -85,10 +84,9 @@ export const TacticsControlsBar: React.FC<TacticsControlsBarProps> = React.memo(
                         <button
                             type="button"
                             onClick={onResetToCoachXI}
-                            className="h-10 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0"
+                            className="h-10 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-bold flex items-center justify-center shrink-0"
                             title="Restaurar el once sugerido por el DT"
                         >
-                            <RotateCcw className="w-3.5 h-3.5" />
                             <span>Restaurar</span>
                         </button>
                     )}
@@ -100,28 +98,25 @@ export const TacticsControlsBar: React.FC<TacticsControlsBarProps> = React.memo(
                     <button
                         type="button"
                         onClick={onBestXI}
-                        className="h-8 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-100 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-100 text-[11px] font-bold flex items-center transition-colors cursor-pointer"
                         title="Armar el mejor once disponible para el esquema actual"
                     >
-                        <Sparkles className="w-3.5 h-3.5 text-[var(--apex-gold)]" />
                         <span>Mejor XI</span>
                     </button>
                     <button
                         type="button"
                         onClick={onRotateTired}
-                        className="h-8 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-300 text-[11px] font-bold flex items-center transition-colors cursor-pointer"
                         title="Reemplazar titulares cansados (<76% o 3+ partidos seguidos) por suplentes frescos"
                     >
-                        <RefreshCw className="w-3.5 h-3.5" />
                         <span>Rotar Cansados</span>
                     </button>
                     <button
                         type="button"
                         onClick={onAlternativeXI}
-                        className="h-8 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-[11px] font-bold flex items-center transition-colors cursor-pointer"
                         title="Priorizar suplentes descansados para cuidar titulares"
                     >
-                        <Users className="w-3.5 h-3.5 text-sky-400" />
                         <span>XI Alternativo</span>
                     </button>
                 </div>

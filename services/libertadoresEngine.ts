@@ -64,7 +64,21 @@ export function buildLibertadoresParticipants(context: LibertadoresQualification
                     }
                 });
             }
-            // Fallback from league ONLY if fewer than 6 qualified teams exist (e.g. fresh game start)
+            // Fallback from live Tabla Anual first if fewer than 6 qualified teams exist, then static ranking
+            if (teams.length < 6) {
+                const argTable = leagueTables?.[LeagueId.LIGA_ARGENTINA];
+                if (argTable && argTable.some(r => (r.played || 0) > 0)) {
+                    const orderedArg = [...argTable]
+                        .sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor)
+                        .map(r => findTeam(r.teamId))
+                        .filter((t): t is Team => Boolean(t && !seen.has(t.id)));
+                    for (const t of orderedArg) {
+                        if (teams.length >= 6) break;
+                        teams.push(t);
+                        seen.add(t.id);
+                    }
+                }
+            }
             if (teams.length < 6) {
                 const fallbacks = allTeams
                     .filter(t => t.leagueId === LeagueId.LIGA_ARGENTINA && !seen.has(t.id))
@@ -319,23 +333,30 @@ export function simulatePreliminaries(
     const e3 = resolveMatchKey(phase1Teams[4] || phase2Teams[4], phase1Teams[5] || phase2Teams[5], 2);
 
     // Phase 2 (Week 4): 16 teams (3 from P1 + 13 direct) -> 8 winners (C1..C8)
-    const p2Pool = [...phase2Teams, e1.winner, e2.winner, e3.winner];
+    const p2Pool = Array.from(new Map([...phase2Teams, e1.winner, e2.winner, e3.winner].map(t => [t.id, t])).values());
     const cWinners: Team[] = [];
     for (let i = 0; i < 8; i++) {
-        const teamA = p2Pool[i * 2] || p2Pool[0];
-        const teamB = p2Pool[i * 2 + 1] || p2Pool[1];
-        cWinners.push(resolveMatchKey(teamA, teamB, 4).winner);
+        const teamA = p2Pool[i * 2];
+        const teamB = p2Pool[i * 2 + 1];
+        if (teamA && teamB && teamA.id !== teamB.id) {
+            cWinners.push(resolveMatchKey(teamA, teamB, 4).winner);
+        } else if (teamA) {
+            cWinners.push(teamA);
+        }
     }
 
     // Phase 3 (Week 6): 4 keys predefined (C1 vs C8, C2 vs C7, C3 vs C6, C4 vs C5)
-    const g1 = resolveMatchKey(cWinners[0], cWinners[7], 6);
-    const g2 = resolveMatchKey(cWinners[1], cWinners[6], 6);
-    const g3 = resolveMatchKey(cWinners[2], cWinners[5], 6);
-    const g4 = resolveMatchKey(cWinners[3], cWinners[4], 6);
+    const g1 = resolveMatchKey(cWinners[0], cWinners[7] || cWinners[1], 6);
+    const g2 = resolveMatchKey(cWinners[1], cWinners[6] || cWinners[2], 6);
+    const g3 = resolveMatchKey(cWinners[2], cWinners[5] || cWinners[3], 6);
+    const g4 = resolveMatchKey(cWinners[3], cWinners[4] || cWinners[0], 6);
+
+    const p3WinnerIds = new Set<number>([g1.winner.id, g2.winner.id, g3.winner.id, g4.winner.id]);
+    const cleanP3Losers = [g1.loser, g2.loser, g3.loser, g4.loser].filter(t => t && !p3WinnerIds.has(t.id));
 
     return {
         phase3Winners: [g1.winner, g2.winner, g3.winner, g4.winner],
-        phase3Losers: [g1.loser, g2.loser, g3.loser, g4.loser],
+        phase3Losers: cleanP3Losers,
         preliminaryFixtures
     };
 }
@@ -353,22 +374,23 @@ export function simulatePreliminaries(
 export function drawLibertadoresGroups(
     directQualifiers: Team[],
     phase3Qualifiers: Team[],
-    defendingChampionId?: number
+    defendingChampionId?: number,
+    excludedIds: Set<number> = new Set()
 ): CupGroup[] {
     const globalPlacedIds = new Set<number>();
 
     // Deduplicate directQualifiers
     const uniqueDirect: Team[] = [];
     directQualifiers.forEach(t => {
-        if (!globalPlacedIds.has(t.id)) {
+        if (!globalPlacedIds.has(t.id) && !excludedIds.has(t.id)) {
             globalPlacedIds.add(t.id);
             uniqueDirect.push(t);
         }
     });
 
-    // Fill up to 28 direct teams if needed
+    // Fill up to 28 direct teams if needed (never picking excluded phase3 losers)
     while (uniqueDirect.length < 28) {
-        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(t => !globalPlacedIds.has(t.id));
+        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(t => !globalPlacedIds.has(t.id) && !excludedIds.has(t.id));
         if (remaining.length === 0) break;
         uniqueDirect.push(remaining[0]);
         globalPlacedIds.add(remaining[0].id);
@@ -385,10 +407,12 @@ export function drawLibertadoresGroups(
     const top28 = sortedDirect.slice(0, 28);
     const top28Ids = new Set(top28.map(t => t.id));
 
-    // Ensure phase 3 qualifiers never duplicate a direct qualifier
-    const uniquePhase3 = phase3Qualifiers.filter(t => !top28Ids.has(t.id));
+    // Ensure phase 3 qualifiers never duplicate a direct qualifier or an eliminated club
+    const uniquePhase3 = phase3Qualifiers.filter(t => !top28Ids.has(t.id) && !excludedIds.has(t.id));
     while (uniquePhase3.length < 4) {
-        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(t => !top28Ids.has(t.id) && !uniquePhase3.some(p => p.id === t.id));
+        const remaining = SOUTH_AMERICAN_EXTRA_TEAMS.filter(
+            t => !top28Ids.has(t.id) && !excludedIds.has(t.id) && !uniquePhase3.some(p => p.id === t.id)
+        );
         if (remaining.length === 0) break;
         uniquePhase3.push(remaining[0]);
     }
@@ -588,7 +612,8 @@ export function initializeLibertadoresSeason(
     const groups = drawLibertadoresGroups(
         participants.directToGroups,
         phase3Winners,
-        context.lastLibertadoresWinnerId
+        context.lastLibertadoresWinnerId,
+        new Set(phase3Losers.map(t => t.id))
     );
 
     const groupFixtures: Match[] = [];

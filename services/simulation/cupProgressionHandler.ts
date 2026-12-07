@@ -17,7 +17,10 @@ import {
     generateSudamericanaPlayoff,
     drawSudamericanaOctavos
 } from '../sudamericanaEngine';
+import { sortClubWorldCupGroupTable, computeFairPlayByTeamId } from '../clubWorldCupEngine';
+import { applyCwcDisciplinaryAndQuarterFinalReset } from '../cwcDisciplinary';
 import { preventSameTurnTeamCollisions } from './scheduleCollision';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../../data/teams/southAmericanClubs';
 
 export interface CupProgressionResult {
     updatedCups: GameState['cups'];
@@ -106,6 +109,12 @@ export function handleCupProgression(
             scheduleModified = true;
         }
     };
+
+    const findConmebolTeam = (id?: number): Team | undefined => {
+        if (!id) return undefined;
+        return teams.find(t => t.id === id) || SOUTH_AMERICAN_EXTRA_TEAMS.find(t => t.id === id);
+    };
+    const conmebolPool = teams;
 
     const justPlayedMatches = updatedSchedule.filter(
         m => m.result !== undefined && m.week === simulatedWeek && !!m.isMidweek === (currentTurn === 'midweek')
@@ -228,27 +237,43 @@ export function handleCupProgression(
                 });
             });
 
-            // Recalculate standings table from scratch based on actual fixture results
-            groups.forEach(g => syncAndRecalculateGroupTable(g));
-            libGroups.forEach(g => syncAndRecalculateGroupTable(g));
+            // Recalculate standings table from scratch based on actual fixture results & official tiebreakers
+            groups.forEach(g => {
+                syncAndRecalculateGroupTable(g);
+                g.table = sortSudamericanaGroupTable(g.table, conmebolPool);
+            });
+            libGroups.forEach(g => {
+                syncAndRecalculateGroupTable(g);
+                g.table = sortLibertadoresGroupTable(g.table, conmebolPool);
+            });
 
             const allGroupsPlayed = groups.length === 8 && groups.every(g => g.fixtures.every(f => f.result !== undefined));
 
             if (allGroupsPlayed && (simulatedWeek >= 18 || sudamericanaMatches.length > 0)) {
-                // Extract 8 2nd-place from Sudamericana
+                const libKnockoutIds = new Set<number>();
+                updatedCups.copaLibertadores?.rounds?.forEach(r => {
+                    r.fixtures?.forEach(f => { libKnockoutIds.add(f.homeTeamId); libKnockoutIds.add(f.awayTeamId); });
+                    r.secondLegFixtures?.forEach(f => { libKnockoutIds.add(f.homeTeamId); libKnockoutIds.add(f.awayTeamId); });
+                });
+
+                // Extract 8 2nd-place from Sudamericana (never overlap with Libertadores knockout clubs)
                 const sudRunnersUp = groups.map(g => {
-                    const sorted = sortSudamericanaGroupTable(g.table, teams);
+                    const sorted = sortSudamericanaGroupTable(g.table, conmebolPool);
+                    g.table = sorted;
                     const row = sorted[1];
-                    const team = teams.find(t => t.id === row?.teamId);
-                    return team ? { team, points: row.points, goalDifference: row.goalDifference, goalsFor: row.goalsFor } : null;
+                    const team = row && !libKnockoutIds.has(row.teamId) ? findConmebolTeam(row.teamId) : undefined;
+                    return team && row ? { team, points: row.points, goalDifference: row.goalDifference, goalsFor: row.goalsFor } : null;
                 }).filter(Boolean) as { team: Team; points: number; goalDifference: number; goalsFor: number }[];
 
-                // Extract 8 3rd-place from Libertadores
+                // Extract 8 3rd-place from Libertadores (explicitly excluding clubs already in Libertadores Round of 16+)
                 const libThirds = libGroups.map(g => {
-                    const sorted = sortLibertadoresGroupTable(g.table, teams);
-                    const row = sorted[2];
-                    const team = teams.find(t => t.id === row?.teamId);
-                    return team ? { team, points: row.points, goalDifference: row.goalDifference, goalsFor: row.goalsFor } : null;
+                    const sorted = sortLibertadoresGroupTable(g.table, conmebolPool);
+                    g.table = sorted;
+                    const row = (sorted[2] && !libKnockoutIds.has(sorted[2].teamId))
+                        ? sorted[2]
+                        : sorted.find(r => !libKnockoutIds.has(r.teamId));
+                    const team = row ? findConmebolTeam(row.teamId) : undefined;
+                    return team && row ? { team, points: row.points, goalDifference: row.goalDifference, goalsFor: row.goalsFor } : null;
                 }).filter(Boolean) as { team: Team; points: number; goalDifference: number; goalsFor: number }[];
 
                 if (sudRunnersUp.length === 8 && libThirds.length === 8) {
@@ -325,17 +350,18 @@ export function handleCupProgression(
                             const leg2 = currentRound.secondLegFixtures?.[idx];
                             if (leg2) {
                                 const wId = determineTwoLeggedTieWinner(f, leg2);
-                                return teams.find(t => t.id === wId)!;
+                                return findConmebolTeam(wId ?? undefined)!;
                             }
                             const wId = determineCupWinner(f);
-                            return teams.find(t => t.id === wId)!;
+                            return findConmebolTeam(wId ?? undefined)!;
                         }).filter(Boolean);
 
                         const groups = updatedCups.copaSudamericana.groups || [];
                         const groupWinners = groups.map(g => {
-                            const sorted = sortSudamericanaGroupTable(g.table, teams);
+                            const sorted = sortSudamericanaGroupTable(g.table, conmebolPool);
+                            g.table = sorted;
                             const row = sorted[0];
-                            return teams.find(t => t.id === row?.teamId)!;
+                            return findConmebolTeam(row?.teamId)!;
                         }).filter(Boolean);
 
                         if (playoffWinners.length === 8 && groupWinners.length === 8) {
@@ -475,10 +501,11 @@ export function handleCupProgression(
         }
     }
 
-    // 5c. Mundial de Clubes FIFA (32 Equipos: 8 Grupos -> Octavos -> Cuartos -> Semis -> Final)
-    if (updatedCups.clubWorldCup && !updatedCups.clubWorldCup.winnerId) {
+    // 5c. Mundial de Clubes FIFA (32 Equipos: 8 Grupos -> Octavos -> Cuartos -> Semis -> Final, solo años cuatrienales)
+    if (updatedCups.clubWorldCup && !updatedCups.clubWorldCup.winnerId && updatedCups.clubWorldCup.phase !== 'qualifying') {
         const cwcMatches = justPlayedMatches.filter(m => m.competition === 'Club_World_Cup');
         if (updatedCups.clubWorldCup.phase === 'groups' && cwcMatches.length > 0) {
+            const aggFp: Record<number, number> = { ...(updatedCups.clubWorldCup.fairPlayByTeamId || {}) };
             (updatedCups.clubWorldCup.groups || []).forEach(g => {
                 g.fixtures = g.fixtures.map(f => {
                     if (f.result !== undefined) return f;
@@ -490,9 +517,11 @@ export function handleCupProgression(
                     return played ? { ...f, result: played.result, penalties: played.penalties } : f;
                 });
                 syncAndRecalculateGroupTable(g);
-                g.table.sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
-                g.table.forEach((row, idx) => { row.position = idx + 1; });
+                const fp = computeFairPlayByTeamId(g.fixtures, updatedCups.clubWorldCup?.fairPlayByTeamId);
+                Object.assign(aggFp, fp);
+                g.table = sortClubWorldCupGroupTable(g.table, g.fixtures, fp);
             });
+            updatedCups.clubWorldCup.fairPlayByTeamId = aggFp;
         }
         const shouldProgressCwc = cwcMatches.length > 0 || (updatedCups.clubWorldCup.phase === 'groups' && simulatedWeek >= 25);
         if (shouldProgressCwc) {
@@ -505,15 +534,29 @@ export function handleCupProgression(
             };
             const nextCwcWeek = cwcWeekMap[cwcRoundsCount] || Math.min(35, Math.max(newWeek + 2, 27));
             const wasGroups = updatedCups.clubWorldCup.phase === 'groups';
-            const result = progressInternationalCup(updatedCups.clubWorldCup, teams, nextCwcWeek, updatedSchedule);
-            updatedCups.clubWorldCup = result;
+            const progressedCwc = progressInternationalCup(updatedCups.clubWorldCup, teams, nextCwcWeek, updatedSchedule);
+            const nextRoundsCount = progressedCwc.rounds?.length || 0;
+            const latestRoundName = (progressedCwc.rounds?.[nextRoundsCount - 1]?.name || '').toLowerCase();
+            const enteringSemiFinals = !wasGroups && nextRoundsCount > cwcRoundsCount && latestRoundName.includes('semi');
 
-            if (result.newFixtures) {
-                pushToSchedule(...result.newFixtures);
+            const disciplinary = applyCwcDisciplinaryAndQuarterFinalReset(
+                progressedCwc,
+                cwcMatches,
+                teams,
+                enteringSemiFinals
+            );
+            updatedCups.clubWorldCup = {
+                ...progressedCwc,
+                yellowAccumulatorByPlayerId: disciplinary.cup.yellowAccumulatorByPlayerId,
+                yellowCardsResetAfterQuarterFinals: disciplinary.cup.yellowCardsResetAfterQuarterFinals,
+            };
+
+            if (progressedCwc.newFixtures) {
+                pushToSchedule(...progressedCwc.newFixtures);
                 const isPlayerInNewFixtures = playerTeamId
-                    ? result.newFixtures.some(f => f.homeTeamId === playerTeamId || f.awayTeamId === playerTeamId)
+                    ? progressedCwc.newFixtures.some(f => f.homeTeamId === playerTeamId || f.awayTeamId === playerTeamId)
                     : false;
-                if (isPlayerInNewFixtures && wasGroups && result.phase === 'knockout') {
+                if (isPlayerInNewFixtures && wasGroups && progressedCwc.phase === 'knockout') {
                     cinematicEvents.push({
                         id: `cwc_ko_${Date.now()}`,
                         type: 'CUP_KICKOFF',

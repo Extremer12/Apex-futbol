@@ -12,12 +12,13 @@ import { getRegionalFinancialScale, isCalendarYearSeasonLeague } from '../../ser
 import { getTeamStadium } from '../../data/stadiums';
 import { checkDerbyMatch } from '../../services/simulation/derbyRegistry';
 import { buildLibertadoresParticipants } from '../../services/libertadoresEngine';
+import { getTeamConfederationAndCountry } from '../../data/teams/worldCwcClubs';
 
-test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and FIFA Club World Cup 32-team lifecycle', () => {
+test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and Quadrennial FIFA Club World Cup lifecycle', () => {
     const boca = TEAMS.find(t => t.id === 701) || TEAMS[0];
     const state = initializeGame({ selectedTeam: boca });
 
-    // 1. Season 1 initializes Recopa Sudamericana (two-legged final)
+    // 1. Season 1 (2026) initializes Recopa Sudamericana (two-legged final)
     const recopa = state.cups.recopaSudamericana;
     assert.ok(recopa, 'Recopa Sudamericana should exist on initial GameState');
     assert.equal(recopa.id, 'recopa_sudamericana');
@@ -26,30 +27,23 @@ test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and FIFA Club Wor
     assert.equal(recopa.rounds[0].secondLegFixtures?.length, 1);
     assert.notEqual(recopa.rounds[0].fixtures[0].homeTeamId, recopa.rounds[0].fixtures[0].awayTeamId);
 
-    // 2. Season 1 initializes FIFA Club World Cup with 32 unique teams across 8 groups of 4 (3 matchdays each)
-    const cwc = state.cups.clubWorldCup;
-    assert.ok(cwc, 'FIFA Club World Cup should exist on initial GameState');
-    assert.equal(cwc.id, 'club_world_cup');
-    assert.equal(cwc.type, 'groups');
-    assert.equal(cwc.phase, 'groups');
-    assert.equal(cwc.groups?.length, 8);
+    // 2. Season 1 (2026) is an off-year qualifying cycle targeting 2029 (0 CWC matches scheduled in 2026)
+    const cwc2026 = state.cups.clubWorldCup;
+    assert.ok(cwc2026, 'clubWorldCup container should exist in qualifying cycle');
+    assert.equal(cwc2026.id, 'club_world_cup');
+    assert.equal(cwc2026.phase, 'qualifying');
+    assert.equal(cwc2026.targetEditionYear, 2029);
+    assert.equal(state.schedule.some(m => m.competition === 'Club_World_Cup'), false, 'Off-year 2026 must schedule 0 CWC matches');
 
-    const uniqueParticipants = new Set<number>();
-    for (const g of cwc.groups!) {
-        assert.equal(g.teams.length, 4);
-        assert.equal(g.fixtures.length, 6, 'Each 4-team group must play 6 single round-robin matches');
-        g.teams.forEach(id => uniqueParticipants.add(id));
-    }
-    assert.equal(uniqueParticipants.size, 32, 'Club World Cup must have 32 unique clubs');
-
-    // Verify continental balance (UEFA + CONMEBOL + CONCACAF)
-    const selected = selectClubWorldCupParticipants({ allTeams: state.allTeams });
+    // Verify 32-team quadrennial selector spans all 6 FIFA confederations (UEFA, CONMEBOL, CONCACAF, AFC, CAF, OFC)
+    const selected = selectClubWorldCupParticipants({ allTeams: state.allTeams, season: 2029, leagueTables: state.leagueTables });
     assert.equal(selected.length, 32);
-    const hasLigaMx = selected.some(t => t.leagueId === LeagueId.LIGA_MX);
-    const hasMls = selected.some(t => t.leagueId === LeagueId.MLS);
-    const hasEuro = selected.some(t => [LeagueId.PREMIER_LEAGUE, LeagueId.LA_LIGA, LeagueId.BUNDESLIGA, LeagueId.SERIE_A, LeagueId.LIGUE_1, LeagueId.PRIMEIRA_LIGA, LeagueId.EREDIVISIE].includes(t.leagueId as LeagueId));
-    const hasConmebol = selected.some(t => t.leagueId === LeagueId.BRASILEIRAO || t.leagueId === LeagueId.LIGA_ARGENTINA);
-    assert.ok(hasLigaMx && hasMls && hasEuro && hasConmebol, 'Participants must span Europe, South America, Liga MX, and MLS');
+    const confeds = new Set(selected.map(t => getTeamConfederationAndCountry(t).confederation));
+    assert.deepEqual(
+        ['UEFA', 'CONMEBOL', 'CONCACAF', 'AFC', 'CAF', 'OFC'].every(c => confeds.has(c as any)),
+        true,
+        'Participants must cover all 6 FIFA confederations'
+    );
 
     // Verify all 26 playable leagues have generated schedules and tables & UCL includes Portugal/Netherlands
     const playableLeagues = Object.values(LeagueId);
@@ -72,41 +66,12 @@ test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and FIFA Club Wor
     assert.ok(libTeams.some(t => t.leagueId === LeagueId.LIGA_URUGUAYA), 'Libertadores must include Liga Uruguaya clubs');
     assert.ok(libTeams.some(t => t.leagueId === LeagueId.LIGA_ECUADOR), 'Libertadores must include Liga Ecuador clubs');
 
-    // 3. Simulate all Club World Cup group fixtures -> progresses cleanly to single-leg Round of 16 -> Quarter -> Semi -> Final
-    const schedule = state.schedule.map(m => {
-        if (m.competition === 'Club_World_Cup') {
-            return { ...m, result: { homeScore: 2, awayScore: 1 } } as Match;
-        }
-        return m;
-    });
-
-    const progOctavos = handleCupProgression(
-        state.cups,
-        schedule,
-        state.allTeams,
-        25,
-        26,
-        state.leagueTables,
-        'midweek',
-        boca.id
-    );
-    const cwcKo = progOctavos.updatedCups.clubWorldCup!;
-    assert.equal(cwcKo.phase, 'knockout');
-    assert.equal(cwcKo.rounds.length, 1);
-    assert.equal(cwcKo.rounds[0].name, 'Round of 16');
-    assert.equal(cwcKo.rounds[0].fixtures.length, 8);
-    assert.equal(cwcKo.rounds[0].secondLegFixtures, undefined, 'FIFA Club World Cup knockouts must be single-leg');
-
-    // Verify conflict-free scheduling: Recopa in weeks 3 & 5, Club World Cup in odd weeks 21/23/25 & 27
+    // Verify conflict-free Recopa scheduling in weeks 3 & 5, simulate Leg 1 & Leg 2 and confirm aggregate winner
     assert.equal(recopa.rounds[0].fixtures[0].week, 3);
     assert.equal(recopa.rounds[0].secondLegFixtures![0].week, 5);
-    assert.ok(cwc.groups![0].fixtures.every(f => [21, 23, 25].includes(f.week)), 'Club World Cup group matchdays must run on odd weeks 21, 23, 25');
-    assert.equal(cwcKo.rounds[0].fixtures[0].week, 27, 'Club World Cup Round of 16 must run on week 27');
 
-    // 4. Simulate Recopa Leg 1 & Leg 2 and confirm aggregate winner is crowned
     const recopaLeg1 = recopa.rounds[0].fixtures[0];
-    const recopaLeg2 = recopa.rounds[0].secondLegFixtures![0];
-    const recopaSched = progOctavos.updatedSchedule.map(m => {
+    const recopaSched = state.schedule.map(m => {
         if (m.competition === 'Recopa_Sudamericana' && m.leg === 1) {
             return { ...m, result: { homeScore: 1, awayScore: 0 } };
         }
@@ -117,7 +82,7 @@ test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and FIFA Club Wor
     });
 
     const progRecopa = handleCupProgression(
-        progOctavos.updatedCups,
+        state.cups,
         recopaSched,
         state.allTeams,
         5,
@@ -129,19 +94,63 @@ test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and FIFA Club Wor
     assert.equal(progRecopa.updatedCups.recopaSudamericana?.winnerId, recopaLeg1.homeTeamId, 'Recopa aggregate 2-0 should crown Leg 1 host');
     assert.equal(progRecopa.updatedCups.recopaSudamericana?.phase, 'finished');
 
-    // 5. Finalize remaining season competitions & transition into Season 2
+    // Finalizing Season 2026 must NOT invent a CWC champion during qualifying year
     finalizeSeasonCompetitions(progRecopa.updatedCups as any, state.allTeams, progRecopa.updatedSchedule);
-    assert.ok(progRecopa.updatedCups.clubWorldCup?.winnerId, 'Club World Cup must crown a champion at season finalization');
+    assert.equal(progRecopa.updatedCups.clubWorldCup?.winnerId, undefined, 'Qualifying season 2026 must not crown a fake CWC winner');
 
-    const nextSeason = startNewSeason({
+    // Transitioning across 2026 -> 2027 -> 2028 -> 2029 launches the official 32-team 2029 FIFA Club World Cup
+    let seasonState = startNewSeason({
         ...state,
         cups: progRecopa.updatedCups,
         schedule: progRecopa.updatedSchedule
     });
-    assert.ok(nextSeason.cups.recopaSudamericana?.rounds.length === 1);
-    assert.equal(nextSeason.cups.clubWorldCup?.groups?.length, 8);
-    assert.equal(nextSeason.cups.clubWorldCup?.statistics?.championsHistory.length, 1);
-    assert.equal(nextSeason.cups.recopaSudamericana?.statistics?.championsHistory.length, 1);
+    assert.equal(seasonState.season, 2027);
+    assert.equal(seasonState.cups.clubWorldCup?.phase, 'qualifying');
+    assert.equal(seasonState.cups.recopaSudamericana?.statistics?.championsHistory.length, 1);
+
+    seasonState = startNewSeason(seasonState); // 2028
+    assert.equal(seasonState.season, 2028);
+    assert.equal(seasonState.cups.clubWorldCup?.phase, 'qualifying');
+
+    seasonState = startNewSeason(seasonState); // 2029 -> FIFA Club World Cup Year!
+    assert.equal(seasonState.season, 2029);
+    const cwc2029 = seasonState.cups.clubWorldCup!;
+    assert.equal(cwc2029.phase, 'groups');
+    assert.equal(cwc2029.groups?.length, 8);
+    const unique2029 = new Set<number>();
+    for (const g of cwc2029.groups!) {
+        assert.equal(g.teams.length, 4);
+        assert.equal(g.fixtures.length, 6);
+        assert.ok(g.fixtures.every(f => [21, 23, 25].includes(f.week)), 'Club World Cup group matchdays must run on odd weeks 21, 23, 25');
+        g.teams.forEach(id => unique2029.add(id));
+    }
+    assert.equal(unique2029.size, 32, 'FIFA Club World Cup 2029 must feature 32 unique teams');
+
+    // Simulate 2029 group fixtures -> advances to single-leg Round of 16 -> Quarter -> Semi -> Final
+    const cwcSched2029 = seasonState.schedule.map(m =>
+        m.competition === 'Club_World_Cup' ? { ...m, result: { homeScore: 2, awayScore: 1 } } as Match : m
+    );
+    const progOctavos = handleCupProgression(
+        seasonState.cups,
+        cwcSched2029,
+        seasonState.allTeams,
+        25,
+        26,
+        seasonState.leagueTables,
+        'midweek',
+        boca.id
+    );
+    const cwcKo = progOctavos.updatedCups.clubWorldCup!;
+    assert.equal(cwcKo.phase, 'knockout');
+    assert.equal(cwcKo.rounds.length, 1);
+    assert.equal(cwcKo.rounds[0].name, 'Round of 16');
+    assert.equal(cwcKo.rounds[0].fixtures.length, 8);
+    assert.equal(cwcKo.rounds[0].secondLegFixtures, undefined, 'FIFA Club World Cup knockouts must be single-leg');
+    assert.equal(cwcKo.rounds[0].fixtures[0].week, 27);
+
+    finalizeSeasonCompetitions(progOctavos.updatedCups as any, seasonState.allTeams, progOctavos.updatedSchedule);
+    assert.ok(progOctavos.updatedCups.clubWorldCup?.winnerId, '2029 Club World Cup must crown a champion');
+    assert.equal(progOctavos.updatedCups.clubWorldCup?.rounds.length, 4, 'Knockouts must play Octavos -> Cuartos -> Semis -> Final (no 3rd place match)');
 });
 
 test('STABILIZATION: 5 expansion leagues economy, season-end with Club World Cup, dynamic CONMEBOL merit, stadiums & derbies', () => {
@@ -168,32 +177,37 @@ test('STABILIZATION: 5 expansion leagues economy, season-end with Club World Cup
     assert.equal(checkDerbyMatch(benfica, porto).derbyName, 'O Clássico');
     assert.equal(checkDerbyMatch(barcelonaSc, emelec).derbyName, 'Clásico del Astillero');
 
-    // 3. Uruguay (22 league weeks) must NOT end season at week 23 while alive in Club World Cup groups (weeks 21, 23, 25)
-    const uruState = initializeGame({ selectedTeam: penarol });
-    assert.equal(uruState.currentDate.getMonth(), 0, 'Liga Uruguaya must start in January');
-    // Put Peñarol explicitly in CWC and simulate week 22
-    const cwcGroups = uruState.cups.clubWorldCup!.groups!;
+    // 3. Season 2029 (Club World Cup year) keeps Uruguay (22 league weeks) active while alive in CWC groups (weeks 21, 23, 25)
+    const uruBase = initializeGame({ selectedTeam: penarol });
+    assert.equal(uruBase.currentDate.getMonth(), 0, 'Liga Uruguaya must start in January');
+    // Launch a 2029 season explicitly with Peñarol placed in CWC groups
+    const cwc2029Season = startNewSeason({
+        ...uruBase,
+        season: 2028,
+        cwcCycle: uruBase.cwcCycle ? { ...uruBase.cwcCycle, targetTournamentSeason: 2029 } : undefined
+    });
+    const cwcGroups = cwc2029Season.cups.clubWorldCup!.groups!;
     const penarolInCwc = cwcGroups.some(g => g.teams.includes(penarol.id));
     if (penarolInCwc) {
         const midSeasonState = {
-            ...uruState,
+            ...cwc2029Season,
             currentWeek: 23,
-            schedule: uruState.schedule.map(m => m.week < 23 ? { ...m, result: { homeScore: 1, awayScore: 0 } } : m)
+            schedule: cwc2029Season.schedule.map(m => m.week < 23 ? { ...m, result: { homeScore: 1, awayScore: 0 } } : m)
         };
         assert.equal(isSeasonCompleted(midSeasonState), false, 'Season must stay active during CWC matchdays 23/25 even though Liga Uruguaya ends at week 22');
     }
 
     // 4. Dynamic CONMEBOL sporting merit in Season 2+: #1 club in Liga Uruguaya table qualifies for Libertadores even if its static ranking is low
     const miramar = TEAMS.find(t => t.id === 2204)!;
-    const uruTable = uruState.leagueTables[LeagueId.LIGA_URUGUAYA].map((row, idx) => ({
+    const uruTable = uruBase.leagueTables[LeagueId.LIGA_URUGUAYA].map((row, idx) => ({
         ...row,
         played: 22,
         points: row.teamId === miramar.id ? 60 : Math.max(10, 50 - idx * 2),
         goalDifference: row.teamId === miramar.id ? 30 : 5,
     }));
     const libParticipants = buildLibertadoresParticipants({
-        allTeams: uruState.allTeams,
-        leagueTables: { ...uruState.leagueTables, [LeagueId.LIGA_URUGUAYA]: uruTable },
+        allTeams: uruBase.allTeams,
+        leagueTables: { ...uruBase.leagueTables, [LeagueId.LIGA_URUGUAYA]: uruTable },
     });
     assert.ok(
         libParticipants.directToGroups.some(t => t.id === miramar.id),
