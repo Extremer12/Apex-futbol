@@ -510,7 +510,11 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                             onClick={onMatchComplete}
                             className="apex-btn-gold apex-shine !w-auto !py-2.5 !px-5 !text-xs shrink-0"
                         >
-                            <span>Continuar</span>
+                            <span>
+                                {(finalResult?.leg || finalResult?.penalties || (finalResult?.competition || '').toLowerCase().includes('playoff') || (finalResult?.competition || '').toLowerCase().includes('copa_') || (finalResult?.competition || '').toLowerCase().includes('champions') || (finalResult?.competition || '').toLowerCase().includes('europa') || (finalResult?.competition || '').toLowerCase().includes('club_world'))
+                                    ? 'Ver Situación en la Copa'
+                                    : 'Ver Tabla de Posiciones'}
+                            </span>
                             <ChevronRight className="w-4 h-4" />
                         </button>
                     ) : (

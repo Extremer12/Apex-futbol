@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { simulationWorker } from '../services/simulationWorker';
+import { findNextUserMatch } from '../services/matchdayHelpers';
 import { useGameStore } from '../state/gameStore';
 
 /**
@@ -63,6 +64,40 @@ export function useSimulation(
         }
     }, [showNotification]);
 
+    /**
+     * Opens the fullscreen pre-match tactical board when the user club has an official match
+     * scheduled on this turn; skips straight to simulation on bye/idle weeks.
+     */
+    const handleOpenPreMatchTactics = useCallback(async () => {
+        const state = useGameStore.getState();
+        const gameState = state.gameState;
+        if (!gameState || state.isSimulating) return;
+
+        const { isSeasonCompleted } = await import('../services/seasonUtils');
+        if (isSeasonCompleted(gameState)) {
+            showNotification('La temporada ha finalizado. Inicia la nueva temporada desde el panel.', 'info');
+            return;
+        }
+
+        const nextMatch = findNextUserMatch(gameState);
+        if (nextMatch) {
+            state.setMatchPhase('TACTICS');
+        } else {
+            await handlePlayMatch();
+        }
+    }, [showNotification, handlePlayMatch]);
+
+    const handleCancelPreMatchTactics = useCallback(() => {
+        useGameStore.getState().setMatchPhase('PRE');
+    }, []);
+
+    const handleFinishLiveMatch = useCallback(() => {
+        const state = useGameStore.getState();
+        if (state.pendingResults?.playerMatchResult) {
+            state.setMatchPhase('POST');
+        }
+    }, []);
+
     const handleWeekComplete = useCallback(() => {
         const state = useGameStore.getState();
         const { gameState, pendingResults: pending, dispatch, setAppState, setCurrentEvent } = state;
@@ -112,6 +147,9 @@ export function useSimulation(
         pendingResults,
         setPendingResults,
         isSimulating,
+        handleOpenPreMatchTactics,
+        handleCancelPreMatchTactics,
+        handleFinishLiveMatch,
         handlePlayMatch,
         handleWeekComplete
     };

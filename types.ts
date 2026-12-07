@@ -842,8 +842,8 @@ export interface SeasonHistoryRecord {
   userLost: number;
   leagueChampion: string;
   cupWinners: { cupName: string; winnerName: string }[];
-  ballonDorWinner?: { name: string; teamName: string; rating: number };
-  goldenBootWinner?: { name: string; teamName: string; goals: number };
+  ballonDorWinner?: { playerId?: number; name: string; teamName: string; rating: number; photo?: string };
+  goldenBootWinner?: { playerId?: number; name: string; teamName: string; goals: number; photo?: string };
   promotedTeams: string[];
   relegatedTeams: string[];
   endBalance: number;
@@ -867,8 +867,8 @@ export interface SeasonHistoryRecord {
     rating: number;
   }>;
   userClubAwards?: {
-    topScorer?: { name: string; goals: number };
-    bestPlayer?: { name: string; rating: number };
+    topScorer?: { playerId?: number; name: string; goals: number; photo?: string };
+    bestPlayer?: { playerId?: number; name: string; rating: number; photo?: string };
     endBalance: number;
     endDebt: number;
     endMembers: number;
@@ -898,7 +898,7 @@ export enum Screen {
   Profile = 'PERFIL',
 }
 
-export type MatchPhase = 'PRE' | 'LIVE' | 'POST';
+export type MatchPhase = 'PRE' | 'TACTICS' | 'LIVE' | 'POST';
 
 export interface CoachReport {
   summary: string;

@@ -17,6 +17,7 @@ interface LeagueTableProps {
     isFirstDiv: boolean;
     leagueId: string;
     gameState: GameState;
+    initialArgView?: ArgViewMode;
 }
 
 type ArgViewMode = 'ZONA_A' | 'ZONA_B' | 'TABLA_ANUAL' | 'PROMEDIOS' | 'PLAYOFFS_APERTURA' | 'PLAYOFFS_CLAUSURA' | 'TABLA_GENERAL' | 'REDUCIDO';
@@ -27,12 +28,13 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
     logoPath,
     isFirstDiv,
     leagueId,
-    gameState
+    gameState,
+    initialArgView
 }) => {
     if (!table) return null;
 
     const packsVersion = usePacksVersion();
-    const [argView, setArgView] = useState<ArgViewMode>('ZONA_A');
+    const [argView, setArgView] = useState<ArgViewMode>(initialArgView || 'ZONA_A');
     const isArgentina = leagueId === 'LIGA_ARGENTINA';
     const isPrimeraNacional = leagueId === 'PRIMERA_NACIONAL';
     const isZonalLeague = isArgentina || isPrimeraNacional;

@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Screen } from '../types';
 import { FullScreenMatchSimulation } from './gameflow/FullScreenMatchSimulation';
+const FullScreenPreMatchTactics = React.lazy(() =>
+    import('./gameflow/FullScreenPreMatchTactics').then(m => ({ default: m.FullScreenPreMatchTactics }))
+);
+const FullScreenPostMatchCompetition = React.lazy(() =>
+    import('./gameflow/FullScreenPostMatchCompetition').then(m => ({ default: m.FullScreenPostMatchCompetition }))
+);
 import { Header } from './ui/Header';
 import { BottomNav } from './ui/BottomNav';
 import { ScreenBackdrop } from './ui/ScreenBackdrop';
@@ -184,6 +190,25 @@ const ActiveScreenContent: React.FC<{
     );
 });
 
+const PreMatchTacticsSlot: React.FC<{
+    isSimulating: boolean;
+    onBack: () => void;
+    onStartMatch: () => void;
+}> = ({ isSimulating, onBack, onStartMatch }) => {
+    const gameState = useGameStore(s => s.gameState);
+    const dispatch = useGameStore(s => s.dispatch);
+    if (!gameState) return null;
+    return (
+        <FullScreenPreMatchTactics
+            gameState={gameState}
+            dispatch={dispatch}
+            isSimulating={isSimulating}
+            onBack={onBack}
+            onStartMatch={onStartMatch}
+        />
+    );
+};
+
 const LiveMatchSlot: React.FC<{ onWeekComplete: () => void }> = ({ onWeekComplete }) => {
     const gameState = useGameStore(s => s.gameState);
     const pendingResults = useGameStore(s => s.pendingResults);
@@ -195,6 +220,19 @@ const LiveMatchSlot: React.FC<{ onWeekComplete: () => void }> = ({ onWeekComplet
             pendingResults={pendingResults}
             onMatchComplete={onWeekComplete}
             dispatch={dispatch}
+        />
+    );
+};
+
+const PostMatchCompetitionSlot: React.FC<{ onFinishWeek: () => void }> = ({ onFinishWeek }) => {
+    const gameState = useGameStore(s => s.gameState);
+    const pendingResults = useGameStore(s => s.pendingResults);
+    if (!gameState || !pendingResults) return null;
+    return (
+        <FullScreenPostMatchCompetition
+            gameState={gameState}
+            pendingResults={pendingResults}
+            onFinishWeek={onFinishWeek}
         />
     );
 };
@@ -237,7 +275,15 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     const setActiveScreen = useGameStore(s => s.setActiveScreen);
 
     const { showNotification } = useNotification();
-    const { matchPhase, pendingResults, handlePlayMatch } = useSimulation(showNotification);
+    const {
+        matchPhase,
+        pendingResults,
+        isSimulating,
+        handleOpenPreMatchTactics,
+        handleCancelPreMatchTactics,
+        handleFinishLiveMatch,
+        handlePlayMatch,
+    } = useSimulation(showNotification);
 
     const [isElectionOpen, setIsElectionOpen] = useState(true);
 
@@ -248,7 +294,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         }
     }, [mandate?.isElectionYear, season]);
 
+    const isPreMatchTactics = matchPhase === 'TACTICS';
     const isLiveMatch = matchPhase === 'LIVE' && !!pendingResults?.playerMatchResult;
+    const isPostMatchView = matchPhase === 'POST' && !!pendingResults?.playerMatchResult;
+    const isMatchdayFullscreen = isPreMatchTactics || isLiveMatch || isPostMatchView;
 
     // Club identity color drives ambient glows; very dark/unknown colors fall back to brand blue.
     const clubColor = React.useMemo(() => {
@@ -261,10 +310,28 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
     return (
         <div className="min-h-screen font-sans relative" style={{ background: 'var(--apex-darker)', color: 'var(--apex-text)', ['--club-color' as any]: clubColor }}>
-            {!isLiveMatch && <ScreenBackdrop screen={activeScreen} />}
+            {!isMatchdayFullscreen && <ScreenBackdrop screen={activeScreen} />}
 
-            {/* Fullscreen Match Simulation Overlay */}
-            {isLiveMatch && <LiveMatchSlot onWeekComplete={onWeekComplete} />}
+            {/* Act 1: Fullscreen Pre-Match Tactics Board */}
+            {isPreMatchTactics && (
+                <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#04060E]"><LoadingSpinner /></div>}>
+                    <PreMatchTacticsSlot
+                        isSimulating={isSimulating}
+                        onBack={handleCancelPreMatchTactics}
+                        onStartMatch={handlePlayMatch}
+                    />
+                </React.Suspense>
+            )}
+
+            {/* Act 2: Fullscreen Match Simulation Overlay */}
+            {isLiveMatch && <LiveMatchSlot onWeekComplete={handleFinishLiveMatch} />}
+
+            {/* Act 3: Fullscreen Post-Match Competition Standings / Bracket */}
+            {isPostMatchView && (
+                <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#04060E]"><LoadingSpinner /></div>}>
+                    <PostMatchCompetitionSlot onFinishWeek={onWeekComplete} />
+                </React.Suspense>
+            )}
 
             {/* Fullscreen Presidential Mandate & Election Overlay */}
             {mandate?.isElectionYear && isElectionOpen && matchPhase === 'PRE' && (
@@ -276,8 +343,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 />
             )}
 
-            {/* Regular Layout - Hidden during Fullscreen Live Match Simulation */}
-            {!isLiveMatch && (
+            {/* Regular Layout - Hidden during Matchday Broadcast (Tactics -> Live -> Post) */}
+            {!isMatchdayFullscreen && (
                 <div className="max-w-md md:max-w-3xl lg:max-w-5xl mx-auto min-h-screen relative z-10 transition-all duration-300">
                     {/* Sticky Banner when Election Screen is minimized/closed to review the club */}
                     {mandate?.isElectionYear && !isElectionOpen && (
@@ -304,7 +371,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                             <ActiveScreenContent
                                 activeScreen={activeScreen}
                                 setActiveScreen={setActiveScreen}
-                                onPlayMatch={handlePlayMatch}
+                                onPlayMatch={handleOpenPreMatchTactics}
                                 onWeekComplete={onWeekComplete}
                                 onSaveGame={onSaveGame}
                                 onQuickSave={onQuickSave}

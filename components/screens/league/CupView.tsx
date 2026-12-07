@@ -12,11 +12,15 @@ import { Trophy, Calendar, Table as TableIcon, Layers, Shield, ChevronRight } fr
 interface CupViewProps {
     cup?: CupCompetition;
     gameState: GameState;
+    initialTab?: 'bracket' | 'table' | 'fixtures';
+    prioritizeUserGroup?: boolean;
 }
 
 export const CupView: React.FC<CupViewProps> = React.memo(({
     cup,
-    gameState
+    gameState,
+    initialTab: forcedInitialTab,
+    prioritizeUserGroup = false
 }) => {
     if (!cup) return null;
 
@@ -39,12 +43,19 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
     const hasTable = !!(cup.swissTable || (cup.groups && cup.groups.length > 0));
     const hasBracket = !!(cup.rounds && cup.rounds.length > 0);
 
-    // Initial tab selection: if in knockout or finished with bracket, default to bracket; else table
-    const initialTab = (hasBracket && (cup.phase === 'knockout' || cup.phase === 'finished'))
+    // Initial tab selection: honor forcedInitialTab when valid; else bracket if knockout/finished, otherwise table
+    const computedDefaultTab = (hasBracket && (cup.phase === 'knockout' || cup.phase === 'finished'))
         ? 'bracket'
         : hasTable
             ? 'table'
             : 'fixtures';
+    const initialTab = (forcedInitialTab === 'bracket' && hasBracket)
+        ? 'bracket'
+        : (forcedInitialTab === 'table' && hasTable)
+            ? 'table'
+            : (forcedInitialTab === 'fixtures')
+                ? 'fixtures'
+                : computedDefaultTab;
 
     const [activeTab, setActiveTab] = useState<'bracket' | 'table' | 'fixtures'>(initialTab);
 
@@ -396,10 +407,18 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
                         {cup.groups && cup.groups.length > 0 && (
                             <div className="space-y-6">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    {cup.groups.map((group, idx) => {
+                                    {(prioritizeUserGroup
+                                        ? [...cup.groups].sort((a, b) => {
+                                              const aHas = a.teams.includes(gameState.team.id) || a.table.some(r => r.teamId === gameState.team.id);
+                                              const bHas = b.teams.includes(gameState.team.id) || b.table.some(r => r.teamId === gameState.team.id);
+                                              return (bHas ? 1 : 0) - (aHas ? 1 : 0);
+                                          })
+                                        : cup.groups
+                                    ).map((group, idx) => {
+                                        const isUserGroup = group.teams.includes(gameState.team.id) || group.table.some(r => r.teamId === gameState.team.id);
                                         const sortedTable = [...group.table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
                                         return (
-                                            <div key={idx} className="bg-slate-900/70 border border-white/10 rounded-2xl overflow-hidden shadow-lg">
+                                            <div key={group.id || idx} className={`bg-slate-900/70 rounded-2xl overflow-hidden shadow-lg ${isUserGroup && prioritizeUserGroup ? 'border-2 border-amber-400/50 ring-1 ring-amber-400/25' : 'border border-white/10'}`}>
                                                 <div className="bg-gradient-to-r from-amber-600/30 to-amber-900/20 px-4 py-3 border-b border-amber-500/30 flex justify-between items-center">
                                                     <h4 className="text-amber-300 font-black text-sm uppercase tracking-tight flex items-center gap-2">
                                                         <Shield className="w-3.5 h-3.5 text-amber-400" />

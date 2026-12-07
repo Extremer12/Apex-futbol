@@ -335,7 +335,7 @@ function AppLogic() {
                     />
                 )}
 
-                {topCinematic && matchPhase !== 'LIVE' && (
+                {topCinematic && matchPhase === 'PRE' && (
                     <CinematicOverlay
                         event={topCinematic}
                         onContinue={() => dispatch({ type: 'POP_CINEMATIC' })}

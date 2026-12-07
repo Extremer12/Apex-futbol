@@ -1,17 +1,13 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { GameState, MatchPhase, CupCompetition, COMPETITION_TO_CUP_KEY } from '../../../types';
+import React, { useEffect } from 'react';
+import { GameState, MatchPhase } from '../../../types';
 import { GameAction } from '../../../state/reducer';
-import { TrophyIcon, UsersIcon } from '../../icons';
-import { Trophy, TrendingUp, TrendingDown, ArrowUpRight, SlidersHorizontal, RefreshCw, AlertTriangle } from 'lucide-react';
+import { UsersIcon } from '../../icons';
+import { Trophy, TrendingUp, TrendingDown, ArrowUpRight } from 'lucide-react';
 import { TeamLogo } from '../../../data/teams/helpers';
-import { isSeasonCompleted, getSeasonSummaryData, getMatchKickoffTime, isTeamEliminatedFromCup } from '../../../services/seasonUtils';
+import { isSeasonCompleted, getSeasonSummaryData, getMatchKickoffTime } from '../../../services/seasonUtils';
 import { getTeamStadium } from '../../../data/stadiums';
 import { HERO_BANNERS } from '../../ui/ScreenBackdrop';
-import { BottomSheet } from '../transfers/TransferUI';
-import { TacticalLineupView } from '../squad/TacticalLineupView';
-import { selectMatchSquad, getTeamStatsFromSquad } from '../../../services/simulation/matchEngine';
-import { computeRotatedXI, resolveFormationKey } from '../../../services/tacticsService';
-import { useToast } from '../../common/ToastProvider';
+import { findNextUserMatch, resolveMatchStageDetails } from '../../../services/matchdayHelpers';
 
 export interface PendingSimulationResults {
     playerMatchResult: { homeScore: number; awayScore: number; events?: string[] } | null;
@@ -35,46 +31,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     onWeekComplete,
     matchPhase,
     pendingResults,
-    dispatch,
     isSimulating = false,
     onStartNewSeason,
     onOpenSeasonEndModal
 }) => {
     const isSeasonEnd = isSeasonCompleted(gameState);
-    const { showToast } = useToast();
-    const [isLineupModalOpen, setIsLineupModalOpen] = useState(false);
-
-    const preMatchPreview = useMemo(() => {
-        const selected = selectMatchSquad(gameState.team);
-        const stats = getTeamStatsFromSquad(selected.starters, gameState.team.coach, selected.formation);
-        const effRating = Math.round((stats.attack + stats.midfield + stats.defense) / 3);
-        const avgCondition = selected.starters.length > 0
-            ? Math.round(selected.starters.reduce((sum, p) => sum + (p.condition ?? 100), 0) / selected.starters.length)
-            : 100;
-        const fatiguedCount = selected.starters.filter(p => (p.condition ?? 100) < 70 || (p.consecutiveMatches ?? 0) >= 3).length;
-        return {
-            formation: selected.formation,
-            starterIds: selected.starters.map(p => p.id),
-            effRating,
-            avgCondition,
-            fatiguedCount,
-        };
-    }, [gameState.team]);
-
-    const handleQuickRotateTired = () => {
-        const formKey = resolveFormationKey(preMatchPreview.formation);
-        const rotated = computeRotatedXI(gameState.team.squad, formKey, preMatchPreview.starterIds, 76);
-        dispatch({
-            type: 'SET_CUSTOM_LINEUP',
-            payload: {
-                formation: formKey,
-                starterIds: rotated.starterIds,
-                benchIds: rotated.benchIds,
-                autoRotateTired: gameState.team.customLineup?.autoRotateTired,
-            }
-        });
-        showToast('Once rotado priorizando jugadores descansados', 'success');
-    };
 
     useEffect(() => {
         // Auto-advance logic for weeks without player matches (only during regular season)
@@ -304,36 +265,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     }
 
     const targetWeek = gameState.currentWeek;
-    const nextWeek = targetWeek;
-    const isMidweek = gameState.currentTurn === 'midweek';
-    const nextMatch = gameState.schedule.find(m => {
-        if (m.result) return false;
-        if (m.week !== targetWeek) return false;
-        if (!!m.isMidweek !== isMidweek) return false;
-        if (m.homeTeamId !== gameState.team.id && m.awayTeamId !== gameState.team.id) return false;
-
-        // Verify cup matches: do not display if user is already eliminated or match is an orphaned group match
-        if (m.isCupMatch && m.competition) {
-            const cupKey = COMPETITION_TO_CUP_KEY[m.competition];
-            const cup = cupKey ? (gameState.cups as any)[cupKey] : null;
-            if (cup) {
-                if (cup.phase === 'knockout') {
-                    const matchesFixture = (f: any) =>
-                        (f.id && m.id && f.id === m.id) ||
-                        (f.homeTeamId === m.homeTeamId && f.awayTeamId === m.awayTeamId && f.week === m.week);
-                    const isKnockoutFixture = cup.rounds?.some((r: any) =>
-                        r.fixtures?.some(matchesFixture) || r.secondLegFixtures?.some(matchesFixture)
-                    );
-                    if (!isKnockoutFixture) return false;
-                }
-                if (isTeamEliminatedFromCup(cup, gameState.team.id)) {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    });
+    const nextMatch = findNextUserMatch(gameState);
 
     if (!nextMatch) {
         // Detect if there is a playoff or cup tournament currently active in this week
@@ -392,154 +324,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     const homeTeamObj = isHome ? gameState.team : opponent;
     const awayTeamObj = !isHome ? gameState.team : opponent;
 
-    // Analyze match stage details (Playoffs, Finals, Semis, Cups, League)
-    const getMatchStageDetails = () => {
-        const allCups = Object.values(gameState.cups || {}) as Array<CupCompetition | undefined>;
-        for (const cup of allCups) {
-            if (!cup) continue;
-
-            if (cup.groups && cup.groups.length > 0) {
-                const inGroups = cup.groups.some(g =>
-                    g.fixtures?.some(f =>
-                        f.week === nextMatch.week &&
-                        !!f.isMidweek === !!nextMatch.isMidweek &&
-                        f.homeTeamId === nextMatch.homeTeamId &&
-                        f.awayTeamId === nextMatch.awayTeamId
-                    )
-                );
-                if (inGroups) {
-                    return {
-                        competition: cup.name,
-                        stage: 'Fase de Grupos',
-                        isPlayoffOrCup: true,
-                        isFinal: false,
-                        isSemi: false,
-                        isQuarter: false,
-                        isOctavos: false,
-                    };
-                }
-            }
-
-            if (cup.swissFixtures && cup.swissFixtures.length > 0) {
-                const inSwiss = cup.swissFixtures.some(f =>
-                    f.week === nextMatch.week &&
-                    !!f.isMidweek === !!nextMatch.isMidweek &&
-                    f.homeTeamId === nextMatch.homeTeamId &&
-                    f.awayTeamId === nextMatch.awayTeamId
-                );
-                if (inSwiss) {
-                    return {
-                        competition: cup.name,
-                        stage: 'Fase de Liga',
-                        isPlayoffOrCup: true,
-                        isFinal: false,
-                        isSemi: false,
-                        isQuarter: false,
-                        isOctavos: false,
-                    };
-                }
-            }
-
-            if (!cup.rounds) continue;
-            for (let rIdx = 0; rIdx < cup.rounds.length; rIdx++) {
-                const round = cup.rounds[rIdx];
-                if (!round) continue;
-                const matchesFixture = (f: any) =>
-                    f.week === nextMatch.week &&
-                    !!f.isMidweek === !!nextMatch.isMidweek &&
-                    f.homeTeamId === nextMatch.homeTeamId &&
-                    f.awayTeamId === nextMatch.awayTeamId;
-                const foundLeg1 = round.fixtures?.some(matchesFixture);
-                const foundLeg2 = round.secondLegFixtures?.some(matchesFixture);
-                if (foundLeg1 || foundLeg2) {
-                    const totalFixtures = round.fixtures?.length || 0;
-                    let stageName = round.name;
-                    if (round.name === 'Final' || totalFixtures === 1) stageName = 'Gran Final';
-                    else if (round.name === 'Semi-Final' || totalFixtures === 2) stageName = 'Semifinales';
-                    else if (round.name === 'Quarter-Final' || totalFixtures === 4) stageName = 'Cuartos de Final';
-                    else if (round.name === 'Round of 16' || totalFixtures === 8) stageName = 'Octavos de Final';
-                    else if (round.name === 'Round of 32' || totalFixtures === 16) stageName = 'Dieciseisavos de Final';
-
-                    const hasSecondLeg = Boolean(round.secondLegFixtures && round.secondLegFixtures.length > 0);
-                    const legSuffix = hasSecondLeg
-                        ? (foundLeg2 ? ' (Vuelta)' : ' (Ida)')
-                        : '';
-
-                    return {
-                        competition: cup.name,
-                        stage: `${stageName}${legSuffix}`,
-                        isPlayoffOrCup: true,
-                        isFinal: stageName === 'Gran Final',
-                        isSemi: stageName === 'Semifinales',
-                        isQuarter: stageName === 'Cuartos de Final',
-                        isOctavos: stageName === 'Octavos de Final',
-                    };
-                }
-            }
-        }
-
-        const comp = nextMatch.competition || '';
-        if (comp.includes('Playoffs_Apertura') || comp.includes('Playoffs Apertura')) {
-            let stageName = 'Octavos de Final';
-            if (nextMatch.week === 18) stageName = 'Cuartos de Final';
-            else if (nextMatch.week === 19) stageName = 'Semifinales';
-            else if (nextMatch.week >= 20) stageName = 'Gran Final';
-
-            return {
-                competition: 'Playoffs Apertura',
-                stage: stageName,
-                isPlayoffOrCup: true,
-                isFinal: stageName === 'Gran Final',
-                isSemi: stageName === 'Semifinales',
-                isQuarter: stageName === 'Cuartos de Final',
-                isOctavos: stageName === 'Octavos de Final',
-            };
-        }
-
-        if (comp.includes('Playoffs_Clausura') || comp.includes('Playoffs Clausura')) {
-            let stageName = 'Octavos de Final';
-            if (nextMatch.week === 38) stageName = 'Cuartos de Final';
-            else if (nextMatch.week === 39) stageName = 'Semifinales';
-            else if (nextMatch.week >= 40) stageName = 'Gran Final';
-
-            return {
-                competition: 'Playoffs Clausura',
-                stage: stageName,
-                isPlayoffOrCup: true,
-                isFinal: stageName === 'Gran Final',
-                isSemi: stageName === 'Semifinales',
-                isQuarter: stageName === 'Cuartos de Final',
-                isOctavos: stageName === 'Octavos de Final',
-            };
-        }
-
-        if (comp.includes('nacional_primer_ascenso')) {
-            return {
-                competition: 'Primera Nacional',
-                stage: 'Final 1º Ascenso',
-                isPlayoffOrCup: true,
-                isFinal: true,
-            };
-        }
-
-        if (comp.includes('nacional_reducido')) {
-            const isFin = nextMatch.week >= 38;
-            return {
-                competition: 'Primera Nacional',
-                stage: isFin ? 'Final del Reducido' : 'Semifinal Reducido',
-                isPlayoffOrCup: true,
-                isFinal: isFin,
-            };
-        }
-
-        return {
-            competition: comp || 'Liga',
-            stage: `Fecha ${nextMatch.week}`,
-            isPlayoffOrCup: false,
-        };
-    };
-
-    const stageInfo = getMatchStageDetails();
+    const stageInfo = resolveMatchStageDetails(nextMatch, gameState);
 
     let playButtonText = 'Jugar Jornada';
     if (stageInfo.isFinal) playButtonText = '🏆 Jugar Gran Final';
@@ -601,65 +386,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
 
             {/* Venue & Time */}
-            <div className="text-center text-[10px] font-semibold uppercase tracking-wider text-slate-300/80 my-3">
+            <div className="text-center text-[10px] font-semibold uppercase tracking-wider text-slate-300/80 my-4">
                 {isHome ? (gameState.stadium?.name || gameState.team.stadiumName || getTeamStadium(gameState.team).name) : (opponent?.stadiumName || getTeamStadium(opponent).name)} • {getMatchKickoffTime(nextMatch)}
-            </div>
-
-            {/* Pre-Match Tactical Preview & Rotation Bar */}
-            <div className="mb-3 rounded-2xl bg-[#090d16]/85 border border-white/10 p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-lg bg-white/10 font-black text-white text-[11px]">
-                            {preMatchPreview.formation}
-                        </span>
-                        <span className="text-slate-300 font-bold">
-                            XI <strong className="text-[var(--apex-gold)]">{preMatchPreview.effRating}</strong>
-                        </span>
-                        <span className="text-slate-500">•</span>
-                        <span className={`font-bold ${
-                            preMatchPreview.avgCondition >= 78
-                                ? 'text-emerald-400'
-                                : preMatchPreview.avgCondition >= 65
-                                ? 'text-amber-300'
-                                : 'text-rose-400'
-                        }`}>
-                            {preMatchPreview.avgCondition}% físico XI
-                        </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                        {preMatchPreview.fatiguedCount > 0 && (
-                            <button
-                                type="button"
-                                onClick={handleQuickRotateTired}
-                                disabled={isSimulating}
-                                className="h-8 px-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                                title="Reemplazar titulares fatigados por suplentes frescos"
-                            >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                                <span>Rotar Cansados</span>
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setIsLineupModalOpen(true)}
-                            disabled={isSimulating}
-                            className="h-8 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--apex-gold)]" />
-                            <span>Elegir XI / Táctica</span>
-                        </button>
-                    </div>
-                </div>
-
-                {preMatchPreview.fatiguedCount > 0 && (
-                    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-200 font-semibold">
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>
-                            {preMatchPreview.fatiguedCount} {preMatchPreview.fatiguedCount === 1 ? 'titular llega' : 'titulares llegan'} cansados (&lt;70% o 3+ partidos seguidos).
-                        </span>
-                    </div>
-                )}
             </div>
 
             <button
@@ -677,17 +405,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <span>{playButtonText}</span>
                 )}
             </button>
-
-            <BottomSheet
-                open={isLineupModalOpen}
-                onClose={() => setIsLineupModalOpen(false)}
-                title="Alineación y Táctica Pre-Partido"
-                size="xl"
-            >
-                <div className="p-3 sm:p-5">
-                    <TacticalLineupView gameState={gameState} dispatch={dispatch} />
-                </div>
-            </BottomSheet>
         </div>
     );
 };

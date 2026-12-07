@@ -327,16 +327,26 @@ export function startNewSeason(currentState: GameState): GameState {
 
     // Capture user club's season top scorer & highest rated player BEFORE stats reset
     const preResetUserTeam = processedTeams.find(t => t.id === currentState.team.id);
-    let userTopScorer: { name: string; goals: number } | undefined;
-    let userBestPlayer: { name: string; rating: number } | undefined;
+    let userTopScorer: { playerId?: number; name: string; goals: number; photo?: string } | undefined;
+    let userBestPlayer: { playerId?: number; name: string; rating: number; photo?: string } | undefined;
     if (preResetUserTeam?.squad?.length) {
         const sortedScorers = [...preResetUserTeam.squad].sort((a, b) => (b.stats?.goals || 0) - (a.stats?.goals || 0));
         if ((sortedScorers[0]?.stats?.goals || 0) > 0) {
-            userTopScorer = { name: sortedScorers[0].name, goals: sortedScorers[0].stats!.goals };
+            userTopScorer = {
+                playerId: sortedScorers[0].id,
+                name: sortedScorers[0].name,
+                goals: sortedScorers[0].stats!.goals,
+                photo: sortedScorers[0].photo
+            };
         }
         const sortedRatings = [...preResetUserTeam.squad].sort((a, b) => b.rating - a.rating);
         if (sortedRatings[0]) {
-            userBestPlayer = { name: sortedRatings[0].name, rating: sortedRatings[0].rating };
+            userBestPlayer = {
+                playerId: sortedRatings[0].id,
+                name: sortedRatings[0].name,
+                rating: sortedRatings[0].rating,
+                photo: sortedRatings[0].photo
+            };
         }
     }
 
@@ -995,14 +1005,18 @@ export function startNewSeason(currentState: GameState): GameState {
         leagueChampion: leagueChampionTeam,
         cupWinners: cupWinnersList,
         ballonDorWinner: ballonDorWinner ? { 
+            playerId: ballonDorWinner.id,
             name: ballonDorWinner.name, 
-            teamName: processedTeams.find(t => t.squad.some(p => p.id === ballonDorWinner!.id))?.name || 'Club', 
-            rating: ballonDorWinner.rating 
+            teamName: ballonDorTeamName || processedTeams.find(t => t.squad.some(p => p.id === ballonDorWinner!.id))?.name || 'Club', 
+            rating: ballonDorWinner.rating,
+            photo: ballonDorWinner.photo
         } : undefined,
         goldenBootWinner: goldenBootWinner ? { 
+            playerId: goldenBootWinner.id,
             name: goldenBootWinner.name, 
-            teamName: processedTeams.find(t => t.squad.some(p => p.id === goldenBootWinner!.id))?.name || 'Club', 
-            goals: maxGoals 
+            teamName: goldenBootTeamName || processedTeams.find(t => t.squad.some(p => p.id === goldenBootWinner!.id))?.name || 'Club', 
+            goals: maxGoals,
+            photo: goldenBootWinner.photo
         } : undefined,
         promotedTeams: promotedTeamNames,
         relegatedTeams: relegatedTeamNames,

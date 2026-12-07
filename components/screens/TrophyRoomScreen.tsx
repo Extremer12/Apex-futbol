@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { GameState, Screen } from '../../types';
-import { ArrowLeft, FileDown } from 'lucide-react';
+import { ArrowLeft, FileDown, Trophy } from 'lucide-react';
 import { getClubHistoricalHonours } from '../../data/historicalHonours';
+import { TeamLogo } from '../../data/teams/helpers';
+import { buildLiveClubHonours } from '../../services/livePalmaresService';
 import { useGameStore } from '../../state/gameStore';
 import { TrophyTabType } from './trophies/trophiesUiTypes';
 import { TrophyCabinetTab } from './trophies/TrophyCabinetTab';
@@ -23,58 +25,81 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
     const [activeTab, setActiveTab] = useState<TrophyTabType>('TROPHIES');
     const [showDossierModal, setShowDossierModal] = useState(false);
 
-    const trophies = team.trophyCabinet || [];
     const clubHonours = useMemo(() => getClubHistoricalHonours(team.name), [team.name]);
-    const totalHonoursCount = (clubHonours ? clubHonours.totalOfficialTitles : 0) + trophies.length;
+    const liveHonours = useMemo(() => buildLiveClubHonours(team, clubHonours), [team, clubHonours]);
+    const totalHonoursCount = liveHonours.totals.totalOfficialTitles;
     const unlockedAchievementsCount = useMemo(() => achievements.filter(a => a.isUnlocked).length, [achievements]);
 
     return (
         <div className="p-3 sm:p-5 md:p-6 space-y-3 sm:space-y-4 pb-24 animate-fade-in max-w-5xl mx-auto">
-            {/* 1. COMPACT HEADER */}
-            <header className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                    <button
-                        onClick={() => nav(Screen.Club)}
-                        className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
-                        title="Volver al Club"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
-                    </button>
-                    <div className="min-w-0">
-                        <h1 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">Historial y Palmarés</h1>
-                        <span className="text-[11px] font-bold text-slate-400 truncate block">
-                            {team.name} · {seasonHistory.length} temporadas archivadas
-                        </span>
+            {/* 1. MUSEUM HERO HEADER */}
+            <header className="apex-card p-3.5 sm:p-5 rounded-2xl relative overflow-hidden border-white/10">
+                <div
+                    aria-hidden
+                    className="absolute -right-12 -top-12 w-56 h-56 pointer-events-none opacity-25"
+                    style={{ background: `radial-gradient(closest-side, ${team.primaryColor || '#C8A84E'}, transparent)` }}
+                />
+                <div className="relative z-10 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button
+                            onClick={() => nav(Screen.Club)}
+                            className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
+                            title="Volver al Club"
+                        >
+                            <ArrowLeft className="w-4 h-4" />
+                        </button>
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center justify-center shrink-0">
+                            <TeamLogo team={team} className="w-full h-full object-contain" />
+                        </div>
+                        <div className="min-w-0">
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--apex-gold)] block">
+                                Museo Institucional
+                            </span>
+                            <h1 className="text-base sm:text-xl font-black text-white tracking-tight truncate">
+                                Museo e Historial
+                            </h1>
+                            <span className="text-[11px] font-semibold text-slate-400 truncate block">
+                                {team.name} · {seasonHistory.length} {seasonHistory.length === 1 ? 'temporada archivada' : 'temporadas archivadas'}
+                            </span>
+                        </div>
                     </div>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setShowDossierModal(true)}
-                        className="h-10 px-3 rounded-xl bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
-                        title="Exportar Memoria y Balance en PDF o para IA"
-                    >
-                        <FileDown className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Dossier IA / PDF</span>
-                        <span className="sm:hidden">PDF</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setShowDossierModal(true)}
+                            className="h-10 px-3 rounded-xl bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                            title="Exportar Memoria y Balance en PDF o para IA"
+                        >
+                            <FileDown className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Dossier IA / PDF</span>
+                            <span className="sm:hidden">PDF</span>
+                        </button>
 
-                    <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
-                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Títulos</span>
-                        <span className="text-sm font-black text-[var(--apex-gold)] leading-none tabular-nums">
-                            {totalHonoursCount}
-                        </span>
+                        <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
+                            <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider flex items-center justify-end gap-1 leading-none mb-1">
+                                <Trophy className="w-2.5 h-2.5 text-[var(--apex-gold)]" />
+                                Títulos
+                            </span>
+                            <span className="text-sm font-black text-[var(--apex-gold)] leading-none tabular-nums">
+                                {totalHonoursCount}
+                                {liveHonours.added.totalOfficialTitles > 0 && (
+                                    <span className="text-[10px] text-emerald-400 ml-1">
+                                        (+{liveHonours.added.totalOfficialTitles})
+                                    </span>
+                                )}
+                            </span>
+                        </div>
                     </div>
                 </div>
             </header>
 
-            {/* 2. STICKY TABS */}
+            {/* 2. STICKY TABS (Clear, non-redundant hierarchy) */}
             <nav className="sticky top-0 z-20 -mx-3 sm:mx-0 px-3 sm:px-0 py-1.5 bg-[var(--apex-darker,#070A13)]/95 backdrop-blur">
                 <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-2xl">
                     {([
                         { id: 'TROPHIES', label: 'Vitrina', badge: totalHonoursCount },
-                        { id: 'HISTORY', label: 'Historial', badge: seasonHistory.length },
+                        { id: 'HISTORY', label: 'Temporadas', badge: seasonHistory.length },
                         { id: 'COMPETITIONS', label: 'Palmarés', badge: 0 },
                         { id: 'ACHIEVEMENTS', label: 'Logros', badge: unlockedAchievementsCount },
                     ] as const).map(t => (
