@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CinematicEvent } from '../../types';
 import { Confetti } from '../ui/Confetti';
-import { ArrowRight, Award, Crown, Shield, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, Award, Crown, Shield, TrendingDown, TrendingUp } from 'lucide-react';
 import { formatCurrency } from '../../utils';
 import { TeamLogo, usePacksVersion } from '../../data/teams/helpers';
 import { resourceManager } from '../../services/resources/ResourceManager';

@@ -1,12 +1,10 @@
-// Event Engine - Dynamic JSON-based event system
-// Allows adding new events without modifying code
+// Event Engine - Effect scaling & resolution utilities for match/club updates
 
 import { GameState, Player } from '../types';
 import { getMoraleValue, getMoraleLabel } from './morale';
 import { generateYouthPlayer } from './simulation';
 import { getLeagueCountryCode } from './nationalityService';
 import { getRegionalFinancialScale } from './economy';
-import eventsData from '../data/events.json';
 
 export interface GameEvent {
     id: string;
@@ -56,66 +54,8 @@ export interface TriggeredEvent {
 }
 
 class EventEngine {
-    private events: GameEvent[];
-    private triggeredEventIds: Set<string> = new Set();
-    private lastTriggeredWeek: number = -10;
-
-    constructor() {
-        this.events = eventsData.events as GameEvent[];
-    }
-
     private getRegionScale(leagueId?: string): number {
         return getRegionalFinancialScale(leagueId);
-    }
-
-    /**
-     * Check if an event's conditions are met
-     */
-    private checkConditions(event: GameEvent, gameState: GameState): boolean {
-        const { conditions } = event;
-        const currentWeek = gameState.currentWeek;
-        const balance = gameState.finances.balance;
-        const fanApproval = gameState.fanApproval.rating;
-        const playerTable = gameState.leagueTables[gameState.team.leagueId] || [];
-        const position = playerTable.find(row => row.teamId === gameState.team.id)?.position || 10;
-        const scale = this.getRegionScale(gameState.team.leagueId);
-
-        // Check week range
-        if (conditions.minWeek && currentWeek < conditions.minWeek) return false;
-        if (conditions.maxWeek && currentWeek > conditions.maxWeek) return false;
-
-        // Check balance (scaled by region, handling millions values from events.json)
-        if (conditions.minBalance) {
-            const minBalRaw = (conditions.minBalance < 1000 ? conditions.minBalance * 1_000_000 : conditions.minBalance) * scale;
-            if (balance < minBalRaw) return false;
-        }
-        if (conditions.maxBalance) {
-            const maxBalRaw = (conditions.maxBalance < 1000 ? conditions.maxBalance * 1_000_000 : conditions.maxBalance) * scale;
-            if (balance > maxBalRaw) return false;
-        }
-
-        // Check fan approval
-        if (conditions.minFanApproval && fanApproval < conditions.minFanApproval) return false;
-        if (conditions.maxFanApproval && fanApproval > conditions.maxFanApproval) return false;
-
-        // Check position
-        if (conditions.minPosition && position < conditions.minPosition) return false;
-        if (conditions.maxPosition && position > conditions.maxPosition) return false;
-
-        // Check sponsors
-        if (conditions.hasSponsors && gameState.sponsors.length === 0) return false;
-
-        // Check star player (rating > 84 in Europe, > 78 in South America)
-        if (conditions.hasStarPlayer) {
-            const starThreshold = scale < 0.5 ? 78 : 84;
-            const hasStarPlayer = gameState.team.squad.some(p => p.rating >= starThreshold);
-            if (!hasStarPlayer) return false;
-        }
-
-        // Check probability
-        if (Math.random() > conditions.probability) return false;
-
-        return true;
     }
 
     /**
@@ -254,14 +194,14 @@ class EventEngine {
      * Reset triggered events (e.g., for new season)
      */
     reset() {
-        this.triggeredEventIds.clear();
+        // Emerging events disabled; retained for season reset API compatibility.
     }
 
     /**
      * Get all available events (for debugging/admin)
      */
     getAllEvents(): GameEvent[] {
-        return this.events;
+        return [];
     }
 }
 

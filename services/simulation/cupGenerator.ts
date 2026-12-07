@@ -185,7 +185,8 @@ export const progressInternationalCup = (
     cup: CupCompetition, 
     allTeams: Team[], 
     nextWeek: number,
-    recentMatches?: Match[]
+    recentMatches?: Match[],
+    season?: number
 ): CupCompetition & { newFixtures?: Match[] } => {
     if (cup.phase === 'swiss') {
         const fixtures = cup.swissFixtures || [];
@@ -460,7 +461,7 @@ export const progressInternationalCup = (
     }
 
     if (cup.phase === 'knockout') {
-        const updated = advanceCupRound(cup, allTeams, nextWeek, recentMatches);
+        const updated = advanceCupRound(cup, allTeams, nextWeek, recentMatches, season);
         const currentRound = updated.rounds[updated.currentRoundIndex];
         const newFixtures = (updated.currentRoundIndex > cup.currentRoundIndex) 
             ? [...currentRound.fixtures, ...(currentRound.secondLegFixtures || [])] 
@@ -481,7 +482,8 @@ export const advanceCupRound = (
     cup: CupCompetition, 
     allTeams: Team[], 
     nextWeek: number,
-    recentMatches?: Match[]
+    recentMatches?: Match[],
+    season?: number
 ): CupCompetition => {
     if (!cup || !cup.rounds || cup.rounds.length === 0) return cup;
 
@@ -543,11 +545,12 @@ export const advanceCupRound = (
 
     if (winners.length === 1 && (currentRound.fixtures.length === 1 || currentRound.name.toLowerCase().includes('final'))) {
         const winnerTeam = allTeams.find(t => t.id === winners[0]);
+        const recordSeason = season ?? new Date().getFullYear();
         const updatedStatistics = {
             ...cup.statistics,
             championsHistory: [
                 {
-                    season: new Date().getFullYear(),
+                    season: recordSeason,
                     winnerId: winners[0],
                     winnerName: winnerTeam?.name || 'Unknown'
                 },
@@ -812,7 +815,8 @@ export const resolveUnplayedCupMatch = (match: Match, allTeams: Team[]): void =>
  */
 export const finalizeSingleCupCompetition = (
     cup: CupCompetition,
-    allTeams: Team[]
+    allTeams: Team[],
+    season?: number
 ): CupCompetition => {
     if (!cup) return cup;
     if (cup.winnerId) return cup;
@@ -825,7 +829,7 @@ export const finalizeSingleCupCompetition = (
                 resolveUnplayedCupMatch(f, allTeams);
             }
         });
-        cup = progressInternationalCup(cup, allTeams, 22, cup.swissFixtures);
+        cup = progressInternationalCup(cup, allTeams, 22, cup.swissFixtures, season);
     }
 
     // 2. If in Group Stage, resolve unplayed fixtures and advance to knockout
@@ -839,7 +843,7 @@ export const finalizeSingleCupCompetition = (
                 allGroupFixtures.push(f);
             });
         });
-        cup = progressInternationalCup(cup, allTeams, 20, allGroupFixtures);
+        cup = progressInternationalCup(cup, allTeams, 20, allGroupFixtures, season);
     }
 
     // 3. Knockout Phase: play each round sequentially until the champion is crowned
@@ -922,7 +926,7 @@ export const finalizeSingleCupCompetition = (
         }
 
         const prevIndex = cup.currentRoundIndex;
-        cup = advanceCupRound(cup, allTeams, 0, [...activeRound.fixtures, ...(activeRound.secondLegFixtures || [])]);
+        cup = advanceCupRound(cup, allTeams, 0, [...activeRound.fixtures, ...(activeRound.secondLegFixtures || [])], season);
         if (cup.winnerId) break;
 
         if (cup.currentRoundIndex === prevIndex && !cup.winnerId) {
@@ -1026,7 +1030,7 @@ export const finalizeSingleCupCompetition = (
         cup.phase = 'finished';
         const winningTeam = allTeams.find(t => t.id === cup.winnerId);
         if (winningTeam) {
-            const currentYear = new Date().getFullYear();
+            const currentYear = season ?? new Date().getFullYear();
             if (!cup.statistics) cup.statistics = { topScorers: [], championsHistory: [] };
             if (!cup.statistics.championsHistory) cup.statistics.championsHistory = [];
             const alreadyRecorded = cup.statistics.championsHistory.some(h => h.winnerId === cup.winnerId && h.season === currentYear);
@@ -1050,7 +1054,8 @@ export const finalizeSingleCupCompetition = (
 export const finalizeSeasonCompetitions = (
     cups: Record<string, CupCompetition | undefined>,
     allTeams: Team[],
-    schedule?: Match[]
+    schedule?: Match[],
+    season?: number
 ): void => {
     if (!cups) return;
 
@@ -1073,7 +1078,7 @@ export const finalizeSeasonCompetitions = (
 
     // Finalize Copa Libertadores BEFORE Copa Sudamericana so 3rd-place transfers are accurately resolved
     if (cups.copaLibertadores && !cups.copaLibertadores.winnerId && cups.copaLibertadores.phase !== 'qualifying') {
-        cups.copaLibertadores = finalizeSingleCupCompetition(cups.copaLibertadores, allTeams);
+        cups.copaLibertadores = finalizeSingleCupCompetition(cups.copaLibertadores, allTeams, season);
     }
 
     // If Copa Sudamericana is still in group phase at season end, build official Playoff Octavos
@@ -1157,7 +1162,7 @@ export const finalizeSeasonCompetitions = (
     for (const key of cupKeys) {
         const cup = cups[key];
         if (cup && !cup.winnerId && cup.phase !== 'qualifying') {
-            cups[key] = finalizeSingleCupCompetition(cup, allTeams);
+            cups[key] = finalizeSingleCupCompetition(cup, allTeams, season);
         }
     }
 
@@ -1165,16 +1170,16 @@ export const finalizeSeasonCompetitions = (
     if (!cups.copaIntercontinental?.winnerId && cups.championsLeague?.winnerId && cups.copaLibertadores?.winnerId) {
         const interCup = checkAndScheduleIntercontinental({ cups: cups as Record<string, CupCompetition>, allTeams }, 38);
         if (interCup) {
-            cups.copaIntercontinental = finalizeSingleCupCompetition(interCup, allTeams);
+            cups.copaIntercontinental = finalizeSingleCupCompetition(interCup, allTeams, season);
         }
     }
 
     // Ensure Recopa Sudamericana & FIFA Club World Cup resolve cleanly if initialized
     if (cups.recopaSudamericana && !cups.recopaSudamericana.winnerId && cups.recopaSudamericana.rounds?.length > 0) {
-        cups.recopaSudamericana = finalizeSingleCupCompetition(cups.recopaSudamericana, allTeams);
+        cups.recopaSudamericana = finalizeSingleCupCompetition(cups.recopaSudamericana, allTeams, season);
     }
     if (cups.clubWorldCup && !cups.clubWorldCup.winnerId && cups.clubWorldCup.phase !== 'qualifying' && (cups.clubWorldCup.groups?.length || cups.clubWorldCup.rounds?.length)) {
-        cups.clubWorldCup = finalizeSingleCupCompetition(cups.clubWorldCup, allTeams);
+        cups.clubWorldCup = finalizeSingleCupCompetition(cups.clubWorldCup, allTeams, season);
     }
 };
 

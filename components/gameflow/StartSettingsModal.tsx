@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Settings, Shield, Volume2, VolumeX, Eye, Info, Trash2, ExternalLink, Layers, CheckCircle2 } from 'lucide-react';
 import { PrivacyPolicyModal } from '../settings/PrivacyPolicyModal';
 import { clearAllData } from '../../services/db';
-import { deleteAllUserDataFromCloud } from '../../services/cloudSave';
 import { PackManager } from '../../services/resources/PackManager';
 import { useAuth } from '../../contexts/AuthContext';
 import { isSoundEnabled, setSoundEnabled as persistSoundEnabled, playUiClick } from '../../services/soundService';
@@ -58,6 +57,7 @@ export const StartSettingsModal: React.FC<StartSettingsModalProps> = ({ onClose,
         setResetError(null);
         try {
             if (user) {
+                const { deleteAllUserDataFromCloud } = await import('../../services/cloudSave');
                 await deleteAllUserDataFromCloud();
             }
             await clearAllData();

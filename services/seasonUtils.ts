@@ -290,7 +290,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     // Clone cups & schedule before finalizing so React renders never mutate live GameState
     const workingCups = cloneCupsForSummary(gameState.cups);
     const workingSchedule = (gameState.schedule || []).map(m => ({ ...m }));
-    finalizeSeasonCompetitions(workingCups, gameState.allTeams, workingSchedule);
+    finalizeSeasonCompetitions(workingCups, gameState.allTeams, workingSchedule, gameState.season);
 
     const isArgentina = gameState.team.leagueId === LeagueId.LIGA_ARGENTINA;
     const userLeagueId = gameState.team.leagueId;

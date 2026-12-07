@@ -95,7 +95,8 @@ export function handleCupProgression(
     newWeek: number,
     leagueTables: Record<LeagueId, LeagueTableRow[]>,
     currentTurn: 'weekend' | 'midweek',
-    playerTeamId?: number
+    playerTeamId?: number,
+    season?: number
 ): CupProgressionResult {
     const updatedCups: GameState['cups'] = { ...cups };
     const updatedSchedule: Match[] = [...schedule];
@@ -143,7 +144,7 @@ export function handleCupProgression(
         const prevRoundsCount = cup.rounds.length;
         const nextCupWeek = spec.roundWeeks[cup.currentRoundIndex]
             ?? Math.min(spec.fallbackMax, Math.max(newWeek + 2, spec.fallbackMin));
-        const advanced = advanceCupRound(cup, teams, nextCupWeek, updatedSchedule);
+        const advanced = advanceCupRound(cup, teams, nextCupWeek, updatedSchedule, season);
         updatedCups[spec.key] = advanced;
 
         if (advanced.rounds.length > prevRoundsCount) {
@@ -179,7 +180,7 @@ export function handleCupProgression(
             };
             const nextCupWeek = libKnockoutWeekMap[libRoundsCount] || Math.min(36, Math.max(newWeek + 2, 22));
             const wasGroups = updatedCups.copaLibertadores.phase === 'groups';
-            const result = progressInternationalCup(updatedCups.copaLibertadores, teams, nextCupWeek, updatedSchedule);
+            const result = progressInternationalCup(updatedCups.copaLibertadores, teams, nextCupWeek, updatedSchedule, season);
             updatedCups.copaLibertadores = result;
 
             if (result.newFixtures) {
@@ -412,7 +413,7 @@ export function handleCupProgression(
                         else if (matchCount === 4) nextRoundWeek = 32; // Semifinales
                         else if (matchCount === 2) nextRoundWeek = 36; // Gran Final
 
-                        updatedCups.copaSudamericana = advanceCupRound(updatedCups.copaSudamericana, teams, nextRoundWeek, updatedSchedule);
+                        updatedCups.copaSudamericana = advanceCupRound(updatedCups.copaSudamericana, teams, nextRoundWeek, updatedSchedule, season);
                         if (updatedCups.copaSudamericana.rounds.length > prevRoundsCount) {
                             const newRound = updatedCups.copaSudamericana.rounds[updatedCups.copaSudamericana.rounds.length - 1];
                             pushToSchedule(...newRound.fixtures, ...(newRound.secondLegFixtures || []));
@@ -436,7 +437,7 @@ export function handleCupProgression(
         };
         const nextCupWeek = clKnockoutWeekMap[clRoundsCount] || Math.min(38, Math.max(newWeek + 2, 22));
         const wasSwiss = updatedCups.championsLeague.phase === 'swiss';
-        const result = progressInternationalCup(updatedCups.championsLeague, teams, nextCupWeek, updatedSchedule);
+        const result = progressInternationalCup(updatedCups.championsLeague, teams, nextCupWeek, updatedSchedule, season);
         updatedCups.championsLeague = result;
 
         if (result.newFixtures) {
@@ -472,7 +473,7 @@ export function handleCupProgression(
                 4: 37
             };
             const nextCupWeek = elKnockoutWeekMap[elRoundsCount] || Math.min(37, Math.max(newWeek + 2, 22));
-            const result = progressInternationalCup(updatedCups.europaLeague, teams, nextCupWeek, updatedSchedule);
+            const result = progressInternationalCup(updatedCups.europaLeague, teams, nextCupWeek, updatedSchedule, season);
             updatedCups.europaLeague = result;
 
             if (result.newFixtures) {
@@ -490,14 +491,14 @@ export function handleCupProgression(
 
     const intercontinentalMatches = justPlayedMatches.filter(m => m.competition === 'Copa_Intercontinental');
     if (intercontinentalMatches.length > 0 && intercontinentalMatches.every(m => m.result !== undefined)) {
-        updatedCups.copaIntercontinental = advanceCupRound(updatedCups.copaIntercontinental, teams, newWeek, updatedSchedule);
+        updatedCups.copaIntercontinental = advanceCupRound(updatedCups.copaIntercontinental, teams, newWeek, updatedSchedule, season);
     }
 
     // 5b. Recopa Sudamericana (Final a Ida y Vuelta)
     if (updatedCups.recopaSudamericana && !updatedCups.recopaSudamericana.winnerId) {
         const recopaMatches = justPlayedMatches.filter(m => m.competition === 'Recopa_Sudamericana');
         if (recopaMatches.length > 0) {
-            updatedCups.recopaSudamericana = advanceCupRound(updatedCups.recopaSudamericana, teams, newWeek, updatedSchedule);
+            updatedCups.recopaSudamericana = advanceCupRound(updatedCups.recopaSudamericana, teams, newWeek, updatedSchedule, season);
         }
     }
 
@@ -534,7 +535,7 @@ export function handleCupProgression(
             };
             const nextCwcWeek = cwcWeekMap[cwcRoundsCount] || Math.min(35, Math.max(newWeek + 2, 27));
             const wasGroups = updatedCups.clubWorldCup.phase === 'groups';
-            const progressedCwc = progressInternationalCup(updatedCups.clubWorldCup, teams, nextCwcWeek, updatedSchedule);
+            const progressedCwc = progressInternationalCup(updatedCups.clubWorldCup, teams, nextCwcWeek, updatedSchedule, season);
             const nextRoundsCount = progressedCwc.rounds?.length || 0;
             const latestRoundName = (progressedCwc.rounds?.[nextRoundsCount - 1]?.name || '').toLowerCase();
             const enteringSemiFinals = !wasGroups && nextRoundsCount > cwcRoundsCount && latestRoundName.includes('semi');
@@ -595,7 +596,7 @@ export function handleCupProgression(
     if (updatedCups.aperturaPlayoffs?.rounds?.length && !updatedCups.aperturaPlayoffs.winnerId) {
         const prevRoundsCount = updatedCups.aperturaPlayoffs.rounds.length;
         const nextPlayoffWeek = Math.min(20, Math.max(17, simulatedWeek) + 1);
-        updatedCups.aperturaPlayoffs = advanceCupRound(updatedCups.aperturaPlayoffs, teams, nextPlayoffWeek, updatedSchedule);
+        updatedCups.aperturaPlayoffs = advanceCupRound(updatedCups.aperturaPlayoffs, teams, nextPlayoffWeek, updatedSchedule, season);
         if (updatedCups.aperturaPlayoffs.rounds.length > prevRoundsCount) {
             const nextRound = updatedCups.aperturaPlayoffs.rounds[updatedCups.aperturaPlayoffs.rounds.length - 1];
             pushToSchedule(...nextRound.fixtures);
@@ -636,7 +637,7 @@ export function handleCupProgression(
     if (updatedCups.clausuraPlayoffs?.rounds?.length && !updatedCups.clausuraPlayoffs.winnerId) {
         const prevRoundsCount = updatedCups.clausuraPlayoffs.rounds.length;
         const nextPlayoffWeek = Math.min(40, Math.max(37, simulatedWeek) + 1);
-        updatedCups.clausuraPlayoffs = advanceCupRound(updatedCups.clausuraPlayoffs, teams, nextPlayoffWeek, updatedSchedule);
+        updatedCups.clausuraPlayoffs = advanceCupRound(updatedCups.clausuraPlayoffs, teams, nextPlayoffWeek, updatedSchedule, season);
         if (updatedCups.clausuraPlayoffs.rounds.length > prevRoundsCount) {
             const nextRound = updatedCups.clausuraPlayoffs.rounds[updatedCups.clausuraPlayoffs.rounds.length - 1];
             pushToSchedule(...nextRound.fixtures);
@@ -725,7 +726,7 @@ export function handleCupProgression(
     if (updatedCups.nacionalReducido?.rounds?.length && updatedCups.nacionalReducido.rounds.length > 1 && !updatedCups.nacionalReducido.winnerId) {
         const prevRoundsCount = updatedCups.nacionalReducido.rounds.length;
         const nextReducidoWeek = Math.min(38, Math.max(36, simulatedWeek) + 1);
-        updatedCups.nacionalReducido = advanceCupRound(updatedCups.nacionalReducido, teams, nextReducidoWeek, updatedSchedule);
+        updatedCups.nacionalReducido = advanceCupRound(updatedCups.nacionalReducido, teams, nextReducidoWeek, updatedSchedule, season);
         if (updatedCups.nacionalReducido.rounds.length > prevRoundsCount) {
             const nextRound = updatedCups.nacionalReducido.rounds[updatedCups.nacionalReducido.rounds.length - 1];
             pushToSchedule(...nextRound.fixtures);

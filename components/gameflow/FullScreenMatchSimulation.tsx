@@ -15,6 +15,7 @@ import {
 import { MatchScoreboardHeader } from './match/MatchScoreboardHeader';
 import { MatchCommentaryTab } from './match/MatchCommentaryTab';
 import { MatchLiveStatsTab } from './match/MatchLiveStatsTab';
+import { PenaltyShootoutStage } from './match/PenaltyShootoutStage';
 
 interface FullScreenMatchSimulationProps {
     gameState: GameState;
@@ -61,7 +62,11 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
 
     const [minute, setMinute] = useState(0);
     const [displayScore, setDisplayScore] = useState({ home: 0, away: 0 });
+    const [showPenalties, setShowPenalties] = useState(false);
     const [isFinished, setIsFinished] = useState(false);
+    const hasPenalties = Boolean(
+        finalResult?.penalties && finalResult.penalties.home !== finalResult.penalties.away
+    );
     const [speedMultiplier, setSpeedMultiplier] = useState<1 | 2 | 4>(() => {
         try {
             const saved = localStorage.getItem('apex_match_speed');
@@ -146,21 +151,31 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
         setMinute(totalMatchMinutes);
         setDisplayScore({ home: finalResult.homeScore, away: finalResult.awayScore });
         setStats(targetStats);
-        setIsFinished(true);
+        if (hasPenalties && !showPenalties) {
+            setShowPenalties(true);
+            playWhistle();
+        } else {
+            setIsFinished(true);
+        }
 
         const allRemaining = allParsedEvents.filter((e) => !processedEventsRef.current.has(e.rawText));
         allRemaining.forEach((e) => processedEventsRef.current.add(e.rawText));
-        setCommentary((prev) => [
-            ...prev,
-            ...allRemaining,
-            {
-                minute: totalMatchMinutes,
-                type: 'whistle',
-                rawText: '__FT__',
-                cleanText: `Final del partido · ${homeTeam.name} ${finalResult.homeScore} - ${finalResult.awayScore} ${awayTeam.name}`,
-                isHome: false,
-            },
-        ]);
+        if (!processedEventsRef.current.has('__FT__')) {
+            processedEventsRef.current.add('__FT__');
+            setCommentary((prev) => [
+                ...prev,
+                ...allRemaining,
+                {
+                    minute: totalMatchMinutes,
+                    type: 'whistle',
+                    rawText: '__FT__',
+                    cleanText: hasPenalties
+                        ? `Fin del tiempo reglamentario · ${homeTeam.name} ${finalResult.homeScore} - ${finalResult.awayScore} ${awayTeam.name}. ¡Habrá definición por penales!`
+                        : `Final del partido · ${homeTeam.name} ${finalResult.homeScore} - ${finalResult.awayScore} ${awayTeam.name}`,
+                    isHome: false,
+                },
+            ]);
+        }
     };
 
     useEffect(() => {
@@ -304,19 +319,28 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                     setMinute(totalMatchMinutes);
                     setDisplayScore({ home: finalResult.homeScore, away: finalResult.awayScore });
                     setStats(targetStats);
-                    setIsFinished(true);
+                    if (hasPenalties) {
+                        setShowPenalties(true);
+                    } else {
+                        setIsFinished(true);
+                    }
                     playWhistle();
 
-                    setCommentary((prev) => [
-                        ...prev,
-                        {
-                            minute: totalMatchMinutes,
-                            type: 'whistle',
-                            rawText: '__FT__',
-                            cleanText: `Final del partido · ${homeTeam.name} ${finalResult.homeScore} - ${finalResult.awayScore} ${awayTeam.name}`,
-                            isHome: false,
-                        },
-                    ]);
+                    if (!processedEventsRef.current.has('__FT__')) {
+                        processedEventsRef.current.add('__FT__');
+                        setCommentary((prev) => [
+                            ...prev,
+                            {
+                                minute: totalMatchMinutes,
+                                type: 'whistle',
+                                rawText: '__FT__',
+                                cleanText: hasPenalties
+                                    ? `Fin del tiempo reglamentario · ${homeTeam.name} ${finalResult.homeScore} - ${finalResult.awayScore} ${awayTeam.name}. ¡Habrá definición por penales!`
+                                    : `Final del partido · ${homeTeam.name} ${finalResult.homeScore} - ${finalResult.awayScore} ${awayTeam.name}`,
+                                isHome: false,
+                            },
+                        ]);
+                    }
                 }
             }, interval);
         };
@@ -414,7 +438,22 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
             />
 
             {/* 3. MAIN BODY (Commentary Ticker & Live Stats) */}
-            <main className="relative z-10 flex-1 flex flex-col max-w-5xl w-full mx-auto px-4 sm:px-6 py-3 overflow-hidden min-h-0">
+            <main className="relative z-10 flex-1 flex flex-col max-w-5xl w-full mx-auto px-4 sm:px-6 py-3 overflow-hidden min-h-0 gap-3">
+                {showPenalties && finalResult?.penalties && (
+                    <div className="shrink-0">
+                        <PenaltyShootoutStage
+                            homeTeam={homeTeam}
+                            awayTeam={awayTeam}
+                            homeColor={homeColor}
+                            awayColor={awayColor}
+                            playerTeamId={gameState.team.id}
+                            finalPenalties={finalResult.penalties}
+                            matchSeed={(finalResult.week || 1) * 31 + homeTeam.id + awayTeam.id}
+                            onComplete={() => setIsFinished(true)}
+                        />
+                    </div>
+                )}
+
                 {/* Mobile Sliding Tab Switcher */}
                 <div
                     className="grid md:hidden grid-cols-2 p-1 rounded-2xl border border-white/10 bg-[#080D1B]/90 backdrop-blur-md mb-3 shrink-0"
@@ -487,6 +526,8 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                         <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[var(--apex-text-muted)]">
                             {isFinished
                                 ? 'Tiempo Cumplido'
+                                : showPenalties
+                                ? 'Tanda de Penales'
                                 : minute < 45
                                 ? 'Primer Tiempo'
                                 : minute === 45
@@ -498,6 +539,8 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                         <p className="text-xs font-bold text-white truncate">
                             {isFinished
                                 ? `${homeTeam.name} ${displayScore.home} - ${displayScore.away} ${awayTeam.name}`
+                                : showPenalties
+                                ? 'Definición por penales en directo'
                                 : targetStats?.stadiumAttendance
                                 ? `${ stadiumName } · ${targetStats.stadiumAttendance.toLocaleString()} espectadores`
                                 : stadiumName}

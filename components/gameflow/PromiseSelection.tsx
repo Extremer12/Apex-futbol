@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Team, ElectoralPromise } from '../../types';
 import { TeamLogo } from '../../data/teams/helpers';
-import { Trophy, TrendingUp, ArrowRightLeft, Landmark, Coins, Check, ShieldCheck, Sparkles } from 'lucide-react';
+import { Trophy, TrendingUp, ArrowRightLeft, Landmark, Coins, Check, ShieldCheck } from 'lucide-react';
 import type { ElectionResponse } from '../../services/gameLogic';
 import type { CampaignStance } from '../../services/electionDebate';
 
@@ -224,7 +224,7 @@ export const PromiseSelection: React.FC<PromiseSelectionProps> = ({
                                             </span>
                                             {aligned && (
                                                 <span className="inline-flex items-center gap-0.5 text-[9px] font-black text-[var(--apex-gold)] bg-[var(--apex-gold)]/10 px-1.5 py-0.2 rounded">
-                                                    <Sparkles className="w-2.5 h-2.5" />
+                                                    <Check className="w-2.5 h-2.5" />
                                                     Campaña
                                                 </span>
                                             )}

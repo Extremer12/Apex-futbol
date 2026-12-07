@@ -13,7 +13,6 @@ import {
     Copy,
     FileDown,
     Loader2,
-    Sparkles,
 } from 'lucide-react';
 import { useToast } from '../common/ToastProvider';
 
@@ -109,7 +108,6 @@ export const DossierExportModal: React.FC<DossierExportModalProps> = ({
                     </div>
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                            <Sparkles className="w-3.5 h-3.5 text-[var(--apex-gold)] shrink-0" />
                             <span className="text-[10px] font-black uppercase tracking-wider text-[var(--apex-gold)]">
                                 Listo para ChatGPT · Gemini · Claude
                             </span>

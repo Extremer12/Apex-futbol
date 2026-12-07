@@ -8,7 +8,6 @@ import {
     Mic,
     Radio,
     Shield,
-    Sparkles,
     TrendingDown,
     TrendingUp,
     Users,
@@ -162,7 +161,7 @@ export const ElectionPitch: React.FC<ElectionPitchProps> = ({ team, player, onSu
                         {/* Clima Electoral */}
                         <div className="apex-card p-5 space-y-3.5">
                             <div className="flex items-center gap-2 text-[var(--apex-gold)]">
-                                <Sparkles className="w-4 h-4" />
+                                <Vote className="w-4 h-4" />
                                 <h2 className="text-xs font-black uppercase tracking-widest">Clima del Padrón</h2>
                             </div>
                             <ul className="space-y-2 text-xs text-slate-200">

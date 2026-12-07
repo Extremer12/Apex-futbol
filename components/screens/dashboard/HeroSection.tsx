@@ -327,12 +327,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     const stageInfo = resolveMatchStageDetails(nextMatch, gameState);
 
     let playButtonText = 'Jugar Jornada';
-    if (stageInfo.isFinal) playButtonText = '🏆 Jugar Gran Final';
-    else if (stageInfo.isSemi) playButtonText = '⚔️ Jugar Semifinal';
-    else if (stageInfo.isQuarter) playButtonText = '⚔️ Jugar Cuartos de Final';
-    else if (stageInfo.isOctavos) playButtonText = '⚔️ Jugar Octavos de Final';
-    else if (stageInfo.isPlayoffOrCup) playButtonText = `⚔️ Jugar ${stageInfo.stage}`;
-    else playButtonText = `⚽ Jugar Fecha ${nextMatch.week}`;
+    if (stageInfo.isFinal) playButtonText = 'Jugar Gran Final';
+    else if (stageInfo.isSemi) playButtonText = 'Jugar Semifinal';
+    else if (stageInfo.isQuarter) playButtonText = 'Jugar Cuartos de Final';
+    else if (stageInfo.isOctavos) playButtonText = 'Jugar Octavos de Final';
+    else if (stageInfo.isPlayoffOrCup) playButtonText = `Jugar ${stageInfo.stage}`;
+    else playButtonText = `Jugar Fecha ${nextMatch.week}`;
 
     return (
         <div className="apex-hero p-5 sm:p-6 flex flex-col justify-between h-full" style={{ backgroundImage: `url("${stageInfo.isPlayoffOrCup ? HERO_BANNERS.tournaments : HERO_BANNERS.nextMatch}")` }}>

@@ -10,7 +10,10 @@ import { TrophyCabinetTab } from './trophies/TrophyCabinetTab';
 import { SeasonHistoryTab } from './trophies/SeasonHistoryTab';
 import { CompetitionPalmaresTab } from './trophies/CompetitionPalmaresTab';
 import { AchievementsTab } from './trophies/AchievementsTab';
-import { DossierExportModal } from '../ui/DossierExportModal';
+
+const DossierExportModal = React.lazy(() =>
+    import('../ui/DossierExportModal').then(m => ({ default: m.DossierExportModal }))
+);
 
 interface TrophyRoomScreenProps {
     gameState: GameState;
@@ -129,11 +132,15 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
             {activeTab === 'COMPETITIONS' && <CompetitionPalmaresTab gameState={gameState} />}
             {activeTab === 'ACHIEVEMENTS' && <AchievementsTab gameState={gameState} />}
 
-            <DossierExportModal
-                isOpen={showDossierModal}
-                gameState={gameState}
-                onClose={() => setShowDossierModal(false)}
-            />
+            {showDossierModal && (
+                <React.Suspense fallback={null}>
+                    <DossierExportModal
+                        isOpen={showDossierModal}
+                        gameState={gameState}
+                        onClose={() => setShowDossierModal(false)}
+                    />
+                </React.Suspense>
+            )}
         </div>
     );
 };

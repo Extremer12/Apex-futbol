@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { simulationWorker } from '../services/simulationWorker';
 import { findNextUserMatch } from '../services/matchdayHelpers';
+import { isSeasonCompleted } from '../services/seasonUtils';
 import { useGameStore } from '../state/gameStore';
 
 /**
@@ -21,7 +22,6 @@ export function useSimulation(
         const gameState = state.gameState;
         if (!gameState || state.isSimulating) return;
 
-        const { isSeasonCompleted } = await import('../services/seasonUtils');
         if (isSeasonCompleted(gameState)) {
             showNotification('La temporada ha finalizado. Inicia la nueva temporada desde el panel.', 'info');
             return;
@@ -73,7 +73,6 @@ export function useSimulation(
         const gameState = state.gameState;
         if (!gameState || state.isSimulating) return;
 
-        const { isSeasonCompleted } = await import('../services/seasonUtils');
         if (isSeasonCompleted(gameState)) {
             showNotification('La temporada ha finalizado. Inicia la nueva temporada desde el panel.', 'info');
             return;

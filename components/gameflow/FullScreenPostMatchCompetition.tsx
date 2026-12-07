@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { GameState, PendingSimulationResults, Team } from '../../types';
+import { GameState, PendingSimulationResults, Player, Team } from '../../types';
 import { TeamLogo } from '../../data/teams/helpers';
 import { ALL_COMPETITIONS } from '../screens/league/constants';
 import { LeagueTable } from '../screens/league/LeagueTable';
 import { CupView } from '../screens/league/CupView';
 import { resolvePostMatchCompetitionView } from '../../services/matchdayHelpers';
+import { calculateMatchdayRevenue } from '../../services/economy';
+import { formatCurrency } from '../../utils';
 import { resolveMatchColors } from './match/matchSimHelpers';
-import { CalendarDays, ChevronRight, Table as TableIcon, Trophy } from 'lucide-react';
+import { Activity, CalendarDays, ChevronRight, Coins, ShieldCheck, Table as TableIcon, Trophy } from 'lucide-react';
 
 interface FullScreenPostMatchCompetitionProps {
     gameState: GameState;
@@ -66,6 +68,58 @@ export const FullScreenPostMatchCompetition: React.FC<FullScreenPostMatchCompeti
 
     const targetCup = compContext.cupKey ? postGameState.cups?.[compContext.cupKey] : undefined;
     const isBracketMode = compContext.mode === 'CUP_BRACKET' || compContext.mode === 'ARG_PLAYOFF';
+
+    const impactSummary = useMemo(() => {
+        const isHomeMatch = Boolean(finalResult && finalResult.homeTeamId === gameState.team.id);
+        const leagueTable = postGameState.leagueTables?.[postGameState.team.leagueId] || [];
+        const leaguePos = leagueTable.find(r => r.teamId === gameState.team.id)?.position ?? 10;
+        const isCupMatch = compContext.mode !== 'LEAGUE';
+        const estimatedGateRevenue = (isHomeMatch && gameState.stadium)
+            ? calculateMatchdayRevenue(
+                gameState.stadium,
+                leaguePos,
+                isCupMatch,
+                gameState.finances?.ticketPolicy || 'standard',
+                finalResult?.stats?.stadiumAttendance,
+                gameState.membership?.activeMembers
+            )
+            : 0;
+
+        const preSquadMap = new Map<number, Player>(gameState.team.squad.map(p => [p.id, p]));
+        const casualties: Array<{ id: number; name: string; label: string; kind: 'injury' | 'suspension' }> = [];
+        for (const p of postGameState.team.squad) {
+            const prev = preSquadMap.get(p.id);
+            if (!prev?.isInjured && p.isInjured) {
+                casualties.push({
+                    id: p.id,
+                    name: p.name,
+                    label: `Lesión ${p.injuryWeeksRemaining || 1} sem.`,
+                    kind: 'injury',
+                });
+            } else if (!prev?.isSuspended && p.isSuspended) {
+                casualties.push({
+                    id: p.id,
+                    name: p.name,
+                    label: `Sanción ${p.suspensionWeeksRemaining || 1} p.`,
+                    kind: 'suspension',
+                });
+            }
+        }
+
+        const confidenceDelta = pendingResults.confidenceChange || 0;
+        const cupPrizeMoney = pendingResults.cupPrizeMoney || 0;
+        const cupPrizeNote = pendingResults.cupPrizeNotes?.[0];
+
+        return {
+            isHomeMatch,
+            estimatedGateRevenue,
+            cupPrizeMoney,
+            cupPrizeNote,
+            confidenceDelta,
+            casualties,
+            attendance: finalResult?.stats?.stadiumAttendance,
+        };
+    }, [finalResult, gameState, postGameState, compContext.mode, pendingResults.confidenceChange, pendingResults.cupPrizeMoney, pendingResults.cupPrizeNotes]);
 
     return (
         <div className="fixed inset-0 z-50 flex flex-col bg-[#04060E] text-white overflow-hidden select-none">
@@ -159,6 +213,77 @@ export const FullScreenPostMatchCompetition: React.FC<FullScreenPostMatchCompeti
                             )}
                         </div>
                     </div>
+
+                    {/* Post-Match Economic, Board & Medical Impact Strip */}
+                    {finalResult && (
+                        <div
+                            aria-live="polite"
+                            className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]"
+                        >
+                            {impactSummary.isHomeMatch && impactSummary.estimatedGateRevenue > 0 && (
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-emerald-200 font-bold tabular-nums">
+                                    <Coins className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                    <span>Taquilla: +{formatCurrency(impactSummary.estimatedGateRevenue)}</span>
+                                    {impactSummary.attendance ? (
+                                        <span className="text-[10px] text-emerald-300/80 hidden sm:inline">
+                                            ({impactSummary.attendance.toLocaleString()} esp.)
+                                        </span>
+                                    ) : null}
+                                </div>
+                            )}
+
+                            {!impactSummary.isHomeMatch && impactSummary.cupPrizeMoney === 0 && (
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/10 text-slate-300 font-semibold">
+                                    <Coins className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    <span>Visitante · Sin recaudación de local</span>
+                                </div>
+                            )}
+
+                            {impactSummary.cupPrizeMoney > 0 && (
+                                <div
+                                    title={impactSummary.cupPrizeNote}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 font-bold tabular-nums"
+                                >
+                                    <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                    <span>Premio Copa: +{formatCurrency(impactSummary.cupPrizeMoney)}</span>
+                                </div>
+                            )}
+
+                            <div
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-bold tabular-nums ${
+                                    impactSummary.confidenceDelta > 0
+                                        ? 'bg-cyan-500/10 border-cyan-400/30 text-cyan-200'
+                                        : impactSummary.confidenceDelta < 0
+                                        ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                                        : 'bg-white/[0.04] border-white/10 text-slate-300'
+                                }`}
+                            >
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                    Directiva: {impactSummary.confidenceDelta > 0 ? `+${impactSummary.confidenceDelta}%` : `${impactSummary.confidenceDelta}%`}
+                                </span>
+                            </div>
+
+                            <div
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-bold ${
+                                    impactSummary.casualties.length > 0
+                                        ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                                        : 'bg-white/[0.04] border-white/10 text-slate-300'
+                                }`}
+                            >
+                                <Activity className="w-3.5 h-3.5 shrink-0" />
+                                {impactSummary.casualties.length > 0 ? (
+                                    <span className="truncate max-w-[260px] sm:max-w-[380px]">
+                                        {impactSummary.casualties.length === 1
+                                            ? `Baja nueva: ${impactSummary.casualties[0].name} (${impactSummary.casualties[0].label})`
+                                            : `${impactSummary.casualties.length} bajas nuevas: ${impactSummary.casualties.map(c => c.name).join(', ')}`}
+                                    </span>
+                                ) : (
+                                    <span>Plantel sin bajas nuevas</span>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </header>
 

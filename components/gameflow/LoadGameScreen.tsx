@@ -6,7 +6,7 @@ import {
     exportSaveToFile,
     importSaveFromFile,
 } from '../../services/db';
-import { getCloudSaves, deleteCloudSave, CloudSaveSummary } from '../../services/cloudSave';
+import type { CloudSaveSummary } from '../../services/cloudSave';
 import { useAuth } from '../../contexts/AuthContext';
 import { getRegisteredTeams, loadTeamCatalog } from '../../services/teamCatalogRegistry';
 import { Team } from '../../types';
@@ -103,6 +103,7 @@ export const LoadGameScreen: React.FC<LoadGameScreenProps> = ({ onLoadGame, onBa
             const local = await getSavedGames();
             setLocalSaves(local);
             if (user) {
+                const { getCloudSaves } = await import('../../services/cloudSave');
                 const cloud = await getCloudSaves();
                 setCloudSaves(cloud);
             } else {
@@ -137,6 +138,7 @@ export const LoadGameScreen: React.FC<LoadGameScreenProps> = ({ onLoadGame, onBa
             if (deleteTarget.kind === 'local') {
                 await deleteGame(deleteTarget.id);
             } else {
+                const { deleteCloudSave } = await import('../../services/cloudSave');
                 await deleteCloudSave(deleteTarget.id);
             }
             setDeleteTarget(null);

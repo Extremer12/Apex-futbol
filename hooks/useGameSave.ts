@@ -8,7 +8,6 @@ import {
     saveQuickGame,
     SavedGameData
 } from '../services/db';
-import { uploadSaveToCloud, downloadCloudSave } from '../services/cloudSave';
 import { supabase } from '../services/supabase';
 
 /**
@@ -51,8 +50,9 @@ export function useGameSave(
         saveGame(initialSaveData)
             .then(() => {
                 setSaveState({ lastSaved: new Date() });
-                supabase.auth.getSession().then(({ data: { session } }) => {
+                supabase.auth.getSession().then(async ({ data: { session } }) => {
                     if (session?.user) {
+                        const { uploadSaveToCloud } = await import('../services/cloudSave');
                         uploadSaveToCloud(careerId, careerName, gameState, playerProfile).catch((err) => {
                             console.warn("[Apex Cloud] Initial cloud backup failed:", err);
                         });
@@ -85,8 +85,9 @@ export function useGameSave(
             await saveAutoGame({ ...gameState, careerId: saveId, playerProfile: effectiveProfile }, effectiveProfile);
             setSaveState({ lastSaved: new Date() });
 
-            supabase.auth.getSession().then(({ data: { session } }) => {
+            supabase.auth.getSession().then(async ({ data: { session } }) => {
                 if (session?.user) {
+                    const { uploadSaveToCloud } = await import('../services/cloudSave');
                     uploadSaveToCloud(saveId, saveName || `${gameState.team.name} (Autoguardado)`, gameState, effectiveProfile).catch((err) => {
                         console.warn("[Apex Cloud] Autosave cloud backup failed:", err);
                     });
@@ -155,6 +156,7 @@ export function useGameSave(
     const performLoadCloudGame = useCallback(async (slotId: string) => {
         const { dispatch } = useGameStore.getState();
         try {
+            const { downloadCloudSave } = await import('../services/cloudSave');
             const cloudData = await downloadCloudSave(slotId);
             if (cloudData) {
                 const careerId = cloudData.gameState.careerId || slotId;
@@ -224,8 +226,9 @@ export function useGameSave(
                 lastSaved: now
             });
 
-            supabase.auth.getSession().then(({ data: { session } }) => {
+            supabase.auth.getSession().then(async ({ data: { session } }) => {
                 if (session?.user) {
+                    const { uploadSaveToCloud } = await import('../services/cloudSave');
                     uploadSaveToCloud(saveId, saveName, gameState, effectiveProfile)
                         .then(() => {
                             showNotification("Partida guardada y sincronizada en la nube", 'success');

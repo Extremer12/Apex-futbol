@@ -3,7 +3,6 @@ import { GameState } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { HelpModal, AboutModal } from '../gameflow/PlaceholderModals';
 import { clearAllData, saveGame, SavedGameData } from '../../services/db';
-import { deleteAllUserDataFromCloud } from '../../services/cloudSave';
 import { PrivacyPolicyModal } from '../settings/PrivacyPolicyModal';
 import { CommunityPacksModal } from '../ui/CommunityPacksModal';
 import { PackManager } from '../../services/resources/PackManager';
@@ -199,6 +198,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         setIsDeleting(true);
         try {
             if (user && deleteCloudToo) {
+                const { deleteAllUserDataFromCloud } = await import('../../services/cloudSave');
                 await deleteAllUserDataFromCloud();
             }
             await clearAllData();

@@ -6,7 +6,6 @@ import {
     Crown,
     RotateCcw,
     Shield,
-    Sparkles,
     TrendingUp,
     XCircle,
     AlertTriangle,
@@ -149,7 +148,7 @@ export const ElectionResult: React.FC<ElectionResultProps> = ({
                                 </span>
                             </div>
                             <div className="rounded-xl bg-white/[0.03] border border-white/5 p-2.5 text-center">
-                                <Sparkles className="w-3.5 h-3.5 text-[var(--apex-gold)] mx-auto mb-1" />
+                                <Award className="w-3.5 h-3.5 text-[var(--apex-gold)] mx-auto mb-1" />
                                 <span className="text-[9px] font-bold uppercase text-slate-400 block">Perfil</span>
                                 <span className="text-xs font-black text-[var(--apex-gold)] truncate block">
                                     {result.suggestedStyle || 'Equilibrado'}

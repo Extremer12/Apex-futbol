@@ -927,7 +927,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
             newWeek,
             updatedLeagueTables,
             currentTurn,
-            effectivePlayerTeam.id
+            effectivePlayerTeam.id,
+            season
         );
         updatedCups = cupResult.updatedCups;
         const finalSchedule = cupResult.updatedSchedule;
