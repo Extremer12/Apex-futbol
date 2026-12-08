@@ -140,13 +140,16 @@ export class PackResolver {
         switch (type) {
             case 'player-face': {
                 if (!assets.players) return undefined;
-                if (assets.players[identifier]) return assets.players[identifier];
-                if (meta?.name) {
-                    const norm = meta.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+                const isGenerated = Boolean(meta?.isAcademyProduct) || (/^\d+$/.test(identifier) && Number(identifier) >= 1_000_000_000);
+                if (!isGenerated && assets.players[identifier]) return assets.players[identifier];
+                if (!isGenerated && meta?.name) {
+                    const rawName = meta.name.trim();
+                    const norm = rawName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
                     if (assets.players[norm]) return assets.players[norm];
-                    const parts = meta.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().split(/\s+/);
+                    const isAbbreviatedInitial = /^[A-ZÁÉÍÓÚÑÜ]\.\s+/.test(rawName);
+                    const parts = rawName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/);
                     const lastName = parts.length > 1 ? parts[parts.length - 1].replace(/[^a-z0-9]/g, '') : '';
-                    if (lastName && assets.players[lastName]) return assets.players[lastName];
+                    if (!isAbbreviatedInitial && lastName && assets.players[lastName]) return assets.players[lastName];
                 }
                 return undefined;
             }

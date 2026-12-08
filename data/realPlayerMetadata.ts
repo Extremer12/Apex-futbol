@@ -1214,6 +1214,7 @@ export const REAL_PLAYER_METADATA: Record<number, PlayerRealMeta> = {
     98206: { nationality: 'ARG' }, // Federico Carrizo
     98208: { nationality: 'ARG' }, // Diego Churín
     98301: { nationality: 'URU' }, // Martín Silva
+    70219: { age2026: 25, nationality: 'ARG' }, // Thiago Almada
 };
 
 /**

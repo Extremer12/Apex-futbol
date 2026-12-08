@@ -3,7 +3,7 @@
 import { GameState, Player } from '../types';
 import { getMoraleValue, getMoraleLabel } from './morale';
 import { generateYouthPlayer } from './simulation';
-import { getLeagueCountryCode } from './nationalityService';
+import { getClubCountryCode } from './nationalityService';
 import { getRegionalFinancialScale } from './economy';
 
 export interface GameEvent {
@@ -183,7 +183,8 @@ class EventEngine {
             updates.newYouthPlayer = generateYouthPlayer(
                 gameState.team.tier,
                 0,
-                getLeagueCountryCode(gameState.team.leagueId)
+                getClubCountryCode(gameState.team),
+                gameState.team.leagueId
             );
         }
 

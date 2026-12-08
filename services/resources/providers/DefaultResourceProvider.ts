@@ -184,12 +184,13 @@ export class DefaultResourceProvider {
      * Resolve Player Face
      * Serves through community pack CDN / real photos without third-party scraping.
      */
-    public static resolvePlayerFace(playerId: number | string, meta?: { name?: string; photo?: string }): ResourceResolution | null {
+    public static resolvePlayerFace(playerId: number | string, meta?: { name?: string; photo?: string; isAcademyProduct?: boolean }): ResourceResolution | null {
         this.ensurePlayerPhotosPreload();
         const numId = Number(playerId);
+        const isGenerated = Boolean(meta?.isAcademyProduct) || (!isNaN(numId) && numId >= 1_000_000_000);
 
-        // 1. Check playerPhotosById
-        if (!isNaN(numId) && numId > 0) {
+        // 1. Check playerPhotosById (only for catalog / non-generated IDs)
+        if (!isGenerated && !isNaN(numId) && numId > 0) {
             const photoById = playerPhotosById[numId] || (playerPhotosById as Record<string, string>)[String(numId)];
             if (photoById) {
                 return {
@@ -201,9 +202,13 @@ export class DefaultResourceProvider {
             }
         }
 
-        // 2. Check playerPhotosByName
-        if (meta?.name) {
-            const rawLower = meta.name.toLowerCase().trim();
+        // 2. Check playerPhotosByName — NEVER match generated regens/academy products,
+        // abbreviated initial names ("J. Silva"), or single-token nicknames by name collision.
+        const rawName = (meta?.name || '').trim();
+        const isAbbreviatedInitial = /^[A-ZÁÉÍÓÚÑÜ]\.\s+/.test(rawName);
+        const wordCount = rawName ? rawName.split(/\s+/).length : 0;
+        if (!isGenerated && rawName && !isAbbreviatedInitial && wordCount >= 2) {
+            const rawLower = rawName.toLowerCase();
             const cleanNorm = rawLower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
             const photoByName = playerPhotosByName[rawLower] || playerPhotosByName[cleanNorm];
             if (photoByName) {

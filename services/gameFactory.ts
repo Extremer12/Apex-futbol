@@ -17,7 +17,8 @@ import { calculateSquadPower } from './squadProgressionService';
 import { generateInitialClubStaff, generateStaffMarket, generateScoutMarket } from './staffService';
 import { generateInitialFreeAgents } from './freeAgentsService';
 import { getRegionalMediaSource } from './newsEngine';
-import { ensureSquadNationalities, getLeagueCountryCode } from './nationalityService';
+import { ensureSquadNationalities, getClubCountryCode } from './nationalityService';
+import { GENERIC_GENERATED_PLAYERS } from '../data/teams/squadHelpers';
 import type { ElectionResponse } from './gameLogic';
 import { createClubBaselineSnapshot } from './presidentialProgression';
 import { getClubHistoricalHonours } from '../data/historicalHonours';
@@ -41,17 +42,26 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     // Clone teams, assign authentic stadiums, ages, nationalities and coaches
     const allTeamsCopy = TEAMS.map(t => {
         const s = generateStadium(t);
-        const isGenericClub = t.squad.length > 0 && (t.squad[0].id === t.id * 100 || t.squad[0].id === t.id * 100 + 1 || t.squad[0].id === t.id);
-        const preparedSquad = ensureSquadNationalities(
-            t.squad.map(player => ({
+        const clubCountry = getClubCountryCode(t);
+        const genericCount = t.squad.filter(p => GENERIC_GENERATED_PLAYERS.has(p)).length;
+        const isGenericClub = t.squad.length > 0 && genericCount >= Math.ceil(t.squad.length * 0.5);
+        const clonedSquad = t.squad.map(player => {
+            const copy = {
                 ...player,
                 stats: { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 },
                 condition: 100,
                 isInjured: false,
                 isSuspended: false
-            })),
+            };
+            if (GENERIC_GENERATED_PLAYERS.has(player)) {
+                GENERIC_GENERATED_PLAYERS.add(copy);
+            }
+            return copy;
+        });
+        const preparedSquad = ensureSquadNationalities(
+            clonedSquad,
             t.leagueId,
-            { isGenericClub, seasonOffset: 0 }
+            { isGenericClub, clubCountry, seasonOffset: 0 }
         );
         const teamObj: Team = {
             ...t,
@@ -59,14 +69,14 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
             stadiumCapacity: s.capacity,
             city: s.city,
             squad: preparedSquad,
-            coach: t.coach ? { ...t.coach } : generateRandomCoach(t.tier)
+            coach: t.coach ? { ...t.coach } : generateRandomCoach(t.tier, t.leagueId, clubCountry)
         };
         teamObj.squadPower = calculateSquadPower(teamObj);
         return teamObj;
     });
 
     const playerTeamCopy = allTeamsCopy.find(t => t.id === selectedTeam.id)!;
-    const homeCountry = getLeagueCountryCode(playerTeamCopy.leagueId);
+    const homeCountry = getClubCountryCode(playerTeamCopy);
 
     // Create initial youth academy / reserve matching club's nation
     const initialYouthAcademy: Player[] = Array.from(
@@ -188,7 +198,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     // Build initial staff and coach
     const initialStaff = generateInitialClubStaff(playerTeamCopy.tier, playerTeamCopy.leagueId);
     if (!playerTeamCopy.coach) {
-        playerTeamCopy.coach = generateRandomCoach(playerTeamCopy.tier);
+        playerTeamCopy.coach = generateRandomCoach(playerTeamCopy.tier, playerTeamCopy.leagueId, homeCountry);
     }
     playerTeamCopy.clubStaff = initialStaff;
 

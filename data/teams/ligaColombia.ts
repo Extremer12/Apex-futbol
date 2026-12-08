@@ -44,7 +44,6 @@ export const colombianTeams: Team[] = [
         primaryColor: '#002B7F',
         secondaryColor: '#FFFFFF',
         squad: [
-            { id: 130201, name: 'Álvaro Montero', position: 'POR', rating: 77, potential: 79, age: 29, value: 3500000, wage: 28000, morale: 'Feliz', contractYears: 3 },
             { id: 130202, name: 'Juan Pablo Vargas', position: 'DEF', rating: 77, potential: 78, age: 29, value: 3200000, wage: 26000, morale: 'Feliz', contractYears: 3 },
             { id: 130203, name: 'Andrés Llinás', position: 'DEF', rating: 76, potential: 78, age: 27, value: 3000000, wage: 24000, morale: 'Feliz', contractYears: 3 },
             { id: 130204, name: 'Delvin Alfonzo', position: 'DEF', rating: 74, potential: 77, age: 23, value: 2000000, wage: 14000, morale: 'Contento', contractYears: 3 },
@@ -81,7 +80,6 @@ export const colombianTeams: Team[] = [
             { id: 130308, name: 'Josen Escobar', position: 'CEN', rating: 74, potential: 83, age: 19, value: 3000000, wage: 12000, morale: 'Feliz', contractYears: 4 },
             { id: 130309, name: 'Cristian Barrios', position: 'DEL', rating: 76, potential: 78, age: 26, value: 3200000, wage: 20000, morale: 'Feliz', contractYears: 3 },
             { id: 130310, name: 'Adrián Ramos', position: 'DEL', rating: 77, potential: 77, age: 38, value: 1000000, wage: 30000, morale: 'Feliz', contractYears: 1 },
-            { id: 130311, name: 'Duván Vergara', position: 'DEL', rating: 78, potential: 79, age: 28, value: 4500000, wage: 35000, morale: 'Feliz', contractYears: 3 },
             { id: 130312, name: 'Rodrigo Holgado', position: 'DEL', rating: 76, potential: 77, age: 29, value: 2800000, wage: 22000, morale: 'Contento', contractYears: 2 }
         ]
     },
@@ -98,7 +96,6 @@ export const colombianTeams: Team[] = [
         primaryColor: '#C8102E',
         secondaryColor: '#002B7F',
         squad: [
-            { id: 130401, name: 'Santiago Mele', position: 'POR', rating: 77, potential: 80, age: 27, value: 3800000, wage: 26000, morale: 'Feliz', contractYears: 3 },
             { id: 130402, name: 'Emmanuel Olivera', position: 'DEF', rating: 75, potential: 75, age: 34, value: 1200000, wage: 20000, morale: 'Feliz', contractYears: 2 },
             { id: 130403, name: 'Jermein Peña', position: 'DEF', rating: 75, potential: 77, age: 25, value: 2400000, wage: 16000, morale: 'Feliz', contractYears: 3 },
             { id: 130404, name: 'Edwin Herrera', position: 'DEF', rating: 74, potential: 76, age: 26, value: 1800000, wage: 15000, morale: 'Contento', contractYears: 2 },

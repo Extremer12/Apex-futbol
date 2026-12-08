@@ -27,6 +27,7 @@ import {
     generatePlayerContractNegotiationResponse,
     getEstimatedClubDemand
 } from '../../../services/gameLogic';
+import { computeSuggestedLoanTerms, evaluateLoanProposal } from '../../../services/loanService';
 
 interface TransferNegotiationModalProps {
     negotiatingPlayer: Player;
@@ -44,6 +45,12 @@ interface TransferNegotiationModalProps {
         contractYears: number;
         role: SquadRole;
         signingBonus: number;
+    }) => void;
+    onFinalizeLoan?: (payload: {
+        player: Player;
+        loanFee: number;
+        wageSharePct: number;
+        optionToBuyFee?: number;
     }) => void;
     onClose: () => void;
 }
@@ -65,6 +72,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     wageBudget,
     committedWages = 0,
     onFinalizeSigning,
+    onFinalizeLoan,
     onClose
 }) => {
     // Normalization
@@ -81,6 +89,24 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
         if (isFreeAgent) return 0;
         return getEstimatedClubDemand(negotiatingPlayer, myTeam);
     }, [negotiatingPlayer, myTeam, isFreeAgent]);
+
+    // Mode: Transfer purchase vs 1-season Loan
+    const [dealMode, setDealMode] = useState<'transfer' | 'loan'>('transfer');
+    const loanTerms = useMemo(
+        () => computeSuggestedLoanTerms(negotiatingPlayer, myTeam, sellingTeam),
+        [negotiatingPlayer, myTeam, sellingTeam]
+    );
+    const [loanFee, setLoanFee] = useState<number>(() => loanTerms.recommendedLoanFee);
+    const [wageSharePct, setWageSharePct] = useState<number>(() => loanTerms.recommendedWageSharePct);
+    const [includeOptionClause, setIncludeOptionClause] = useState<boolean>(false);
+    const [optionBuyFee, setOptionBuyFee] = useState<number>(() => loanTerms.recommendedOptionFee);
+    const [loanFeedback, setLoanFeedback] = useState<{
+        status: 'idle' | 'accepted' | 'counter' | 'rejected';
+        message: string;
+        counterLoanFee?: number;
+        counterWageSharePct?: number;
+        counterOptionFee?: number;
+    }>({ status: 'idle', message: '' });
 
     // Stage: 1 = Club Fee, 2 = Player Contract, 3 = Final Confirmation
     const [step, setStep] = useState<1 | 2 | 3>(() => (isFreeAgent ? 2 : 1));
@@ -209,6 +235,39 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
         setStep(3);
     };
 
+    // Handle Loan Proposal Submission
+    const handleSendLoanOffer = () => {
+        if (!sellingTeam) return;
+        const res = evaluateLoanProposal(
+            negotiatingPlayer,
+            myTeam,
+            sellingTeam,
+            {
+                loanFee,
+                wageSharePct,
+                optionToBuyFee: includeOptionClause ? optionBuyFee : undefined
+            },
+            gameMode
+        );
+        setLoanFeedback({
+            status: res.decision,
+            message: res.message,
+            counterLoanFee: res.counterLoanFee,
+            counterWageSharePct: res.counterWageSharePct,
+            counterOptionFee: res.counterOptionFee,
+        });
+    };
+
+    const handleConfirmLoan = (feeVal = loanFee, shareVal = wageSharePct, optVal = includeOptionClause ? optionBuyFee : undefined) => {
+        if (!onFinalizeLoan) return;
+        onFinalizeLoan({
+            player: negotiatingPlayer,
+            loanFee: feeVal,
+            wageSharePct: shareVal,
+            optionToBuyFee: optVal,
+        });
+    };
+
     // Finalize
     const handleExecuteSigning = () => {
         if (agreedFee === null) return;
@@ -323,6 +382,194 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
 
                 {/* 3. STEP CONTENT */}
                 <div className="p-4 sm:p-6 space-y-4">
+                    {/* Deal Mode Switcher (Transfer vs 1-season Loan) */}
+                    {!isFreeAgent && onFinalizeLoan && (
+                        <fieldset className="p-1 rounded-xl bg-white/5 border border-white/10 grid grid-cols-2 gap-1">
+                            <legend className="sr-only">Modalidad de negociación</legend>
+                            <button
+                                type="button"
+                                onClick={() => setDealMode('transfer')}
+                                aria-pressed={dealMode === 'transfer'}
+                                className={`h-9 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer transition-colors ${
+                                    dealMode === 'transfer'
+                                        ? 'bg-white text-slate-950'
+                                        : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                Compra Definitiva
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setDealMode('loan')}
+                                aria-pressed={dealMode === 'loan'}
+                                className={`h-9 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer transition-colors ${
+                                    dealMode === 'loan'
+                                        ? 'bg-[var(--apex-gold)] text-slate-950'
+                                        : 'text-slate-400 hover:text-white'
+                                }`}
+                            >
+                                Pedir Cesión (1 Temp.)
+                            </button>
+                        </fieldset>
+                    )}
+
+                    {/* LOAN PROPOSAL VIEW */}
+                    {!isFreeAgent && dealMode === 'loan' ? (
+                        <div className="space-y-4">
+                            {!loanTerms.isLoanEligible ? (
+                                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3">
+                                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
+                                    <p className="text-xs text-amber-200 font-semibold">{loanTerms.reason}</p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
+                                        <div>
+                                            <span className="text-[10px] text-slate-500 font-semibold uppercase block">Cargo Sugerido</span>
+                                            <span className="text-xs font-bold text-white">{formatCurrency(loanTerms.recommendedLoanFee)}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-slate-500 font-semibold uppercase block">Salario Sem. (100%)</span>
+                                            <span className="text-xs font-bold text-emerald-400">{formatWeeklyWage(negotiatingPlayer.wage || 10_000)}</span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-slate-500 font-semibold uppercase block">Opción Sugerida</span>
+                                            <span className="text-xs font-bold text-[var(--apex-gold)]">{formatTransferFee(loanTerms.recommendedOptionFee)}</span>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-4">
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1.5">
+                                                <label htmlFor="loan-fee-range" className="text-xs font-bold text-slate-300">Cargo por Cesión:</label>
+                                                <span className="text-sm font-black text-[var(--apex-gold)]">{formatCurrency(loanFee)}</span>
+                                            </div>
+                                            <input
+                                                id="loan-fee-range"
+                                                type="range"
+                                                min={0}
+                                                max={Math.max(1_000_000, loanTerms.recommendedLoanFee * 3)}
+                                                step={50_000}
+                                                value={loanFee}
+                                                onChange={(e) => setLoanFee(Number(e.target.value))}
+                                                className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <span className="text-xs font-bold text-slate-300 block mb-2">Porcentaje de Salario Asumido:</span>
+                                            <div className="grid grid-cols-3 gap-2">
+                                                {[50, 75, 100].map(pct => (
+                                                    <button
+                                                        key={pct}
+                                                        type="button"
+                                                        onClick={() => setWageSharePct(pct)}
+                                                        className={`h-9 rounded-xl text-xs font-black border cursor-pointer ${
+                                                            wageSharePct === pct
+                                                                ? 'bg-[var(--apex-gold)]/20 border-[var(--apex-gold)] text-[var(--apex-gold)]'
+                                                                : 'bg-white/5 border-white/10 text-slate-300'
+                                                        }`}
+                                                    >
+                                                        {pct}% ({formatWeeklyWage(Math.round(((negotiatingPlayer.wage || 10_000) * pct) / 100))})
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="pt-2 border-t border-white/10 space-y-2">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        id="loan-buy-opt"
+                                                        type="checkbox"
+                                                        checked={includeOptionClause}
+                                                        onChange={(e) => setIncludeOptionClause(e.target.checked)}
+                                                        className="w-4 h-4 accent-[var(--apex-gold)] cursor-pointer"
+                                                    />
+                                                    <label htmlFor="loan-buy-opt" className="text-xs font-bold text-slate-200 cursor-pointer">
+                                                        Incluir Opción de Compra
+                                                    </label>
+                                                </div>
+                                                {includeOptionClause && (
+                                                    <span className="text-xs font-black text-emerald-400">{formatTransferFee(optionBuyFee)}</span>
+                                                )}
+                                            </div>
+                                            {includeOptionClause && (
+                                                <input
+                                                    id="loan-option-range"
+                                                    aria-label="Valor de opción de compra"
+                                                    type="range"
+                                                    min={Math.max(250_000, Math.round(normPlayerValue * 0.7))}
+                                                    max={Math.max(2_000_000, Math.round(normPlayerValue * 1.8))}
+                                                    step={100_000}
+                                                    value={optionBuyFee}
+                                                    onChange={(e) => setOptionBuyFee(Number(e.target.value))}
+                                                    className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {loanFeedback.status === 'accepted' && (
+                                        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3">
+                                            <p className="text-xs text-emerald-300 font-bold">{loanFeedback.message}</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleConfirmLoan()}
+                                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase shrink-0 cursor-pointer"
+                                            >
+                                                Confirmar Cesión
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {loanFeedback.status === 'counter' && (
+                                        <div className="p-3.5 rounded-2xl bg-yellow-500/10 border border-yellow-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <p className="text-xs text-yellow-200">{loanFeedback.message}</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const cFee = loanFeedback.counterLoanFee ?? loanFee;
+                                                    const cWage = loanFeedback.counterWageSharePct ?? wageSharePct;
+                                                    const cOpt = loanFeedback.counterOptionFee;
+                                                    setLoanFee(cFee);
+                                                    setWageSharePct(cWage);
+                                                    if (cOpt) {
+                                                        setIncludeOptionClause(true);
+                                                        setOptionBuyFee(cOpt);
+                                                    }
+                                                    handleConfirmLoan(cFee, cWage, cOpt);
+                                                }}
+                                                className="px-3.5 py-2 rounded-xl bg-[var(--apex-gold)] hover:bg-yellow-400 text-black font-black text-xs uppercase shrink-0 cursor-pointer"
+                                            >
+                                                Aceptar y Ceder
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {loanFeedback.status === 'rejected' && (
+                                        <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2.5">
+                                            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+                                            <p className="text-xs text-rose-300 font-semibold">{loanFeedback.message}</p>
+                                        </div>
+                                    )}
+
+                                    {loanFeedback.status !== 'accepted' && (
+                                        <button
+                                            type="button"
+                                            onClick={handleSendLoanOffer}
+                                            disabled={!isFreeMode && (loanFee > normBalance || loanFee > normBudget)}
+                                            className="w-full py-3 bg-[var(--apex-gold)] hover:bg-yellow-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl disabled:opacity-40 cursor-pointer flex items-center justify-center gap-2"
+                                        >
+                                            <Building2 className="w-4 h-4" />
+                                            <span>Solicitar Cesión de {negotiatingPlayer.name}</span>
+                                        </button>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    ) : (
+                    <>
                     {/* STEP 1: TRASPASO CLUB */}
                     {step === 1 && (
                         <div className="space-y-4">
@@ -701,7 +948,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                                 <PenTool className="w-4 h-4" />
                                 <span>
                                     {canAffordTotal
-                                        ? '👑 Estampar Firma Presidencial y Fichar'
+                                        ? 'Firmar e Incorporar Jugador'
                                         : !withinTransferCap
                                             ? 'Supera Presupuesto de Fichajes'
                                             : !withinWageCap
@@ -710,6 +957,8 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                                 </span>
                             </button>
                         </div>
+                    )}
+                    </>
                     )}
                 </div>
             </div>

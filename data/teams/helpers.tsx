@@ -178,7 +178,7 @@ export const TeamLogo: React.FC<{
 });
 
 // Player Photo Component (Zero-subscription, single-pass render)
-export const PlayerPhoto: React.FC<{ player?: { id?: number | string; name: string; photo?: string; position?: string }; className?: string; primaryColor?: string }> = React.memo(({ player, className = "w-10 h-10" }) => {
+export const PlayerPhoto: React.FC<{ player?: { id?: number | string; name: string; photo?: string; position?: string; isAcademyProduct?: boolean }; className?: string; primaryColor?: string }> = React.memo(({ player, className = "w-10 h-10" }) => {
   const [hasError, setHasError] = React.useState(false);
   const packsVersion = React.useSyncExternalStore(subscribeToPackChanges, getPacksVersionSnapshot, getPacksVersionSnapshot);
 

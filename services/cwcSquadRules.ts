@@ -1,6 +1,6 @@
 import { Player, Team } from '../types';
 import { CWC_SQUAD_LIMITS } from './cwcCalendar';
-import { generateNameByNationality, getLeagueCountryCode } from './nationalityService';
+import { generateNameByNationality, getClubCountryCode } from './nationalityService';
 
 export interface CwcSquadRegistrationResult {
     team: Team;
@@ -23,7 +23,7 @@ export function ensureCwcSquadListCompliance(
     const usedIds = new Set(squad.map(p => p.id));
     let wasAdjustedForFifa = false;
 
-    const leagueCountry = getLeagueCountryCode(team.leagueId);
+    const leagueCountry = getClubCountryCode(team);
     const baseRating = team.squadPower?.overall
         ?? (squad.length ? Math.round(squad.reduce((s, p) => s + p.rating, 0) / squad.length) : 72);
 

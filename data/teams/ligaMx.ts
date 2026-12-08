@@ -175,7 +175,6 @@ export const ligaMxTeams: Team[] = [
         secondaryColor: '#C49A45',
         squad: [
             { id: 110701, name: 'Julio González', position: 'POR', rating: 78, potential: 78, age: 33, value: 3000000, wage: 30000, morale: 'Feliz', contractYears: 2 },
-            { id: 110702, name: 'Lisandro Magallán', position: 'DEF', rating: 77, potential: 77, age: 30, value: 3500000, wage: 30000, morale: 'Feliz', contractYears: 2 },
             { id: 110703, name: 'Nathan Silva', position: 'DEF', rating: 78, potential: 80, age: 27, value: 5000000, wage: 32000, morale: 'Feliz', contractYears: 3 },
             { id: 110704, name: 'Pablo Bennevendo', position: 'DEF', rating: 75, potential: 78, age: 24, value: 2500000, wage: 18000, morale: 'Contento', contractYears: 3 },
             { id: 110705, name: 'José Caicedo', position: 'CEN', rating: 77, potential: 82, age: 22, value: 4500000, wage: 24000, morale: 'Feliz', contractYears: 4 },
@@ -183,8 +182,7 @@ export const ligaMxTeams: Team[] = [
             { id: 110707, name: 'Ulises Rivas', position: 'CEN', rating: 76, potential: 77, age: 28, value: 3000000, wage: 24000, morale: 'Contento', contractYears: 2 },
             { id: 110708, name: 'César Huerta (Chino)', position: 'DEL', rating: 81, potential: 84, age: 23, value: 9500000, wage: 45000, morale: 'Feliz', contractYears: 3 },
             { id: 110709, name: 'Jorge Ruvalcaba', position: 'DEL', rating: 76, potential: 82, age: 23, value: 3500000, wage: 20000, morale: 'Feliz', contractYears: 3 },
-            { id: 110710, name: 'Guillermo Martínez', position: 'DEL', rating: 78, potential: 79, age: 29, value: 4800000, wage: 32000, morale: 'Feliz', contractYears: 3 },
-            { id: 110711, name: 'Ignacio Pussetto', position: 'DEL', rating: 78, potential: 78, age: 28, value: 4500000, wage: 35000, morale: 'Feliz', contractYears: 3 }
+            { id: 110710, name: 'Guillermo Martínez', position: 'DEL', rating: 78, potential: 79, age: 29, value: 4800000, wage: 32000, morale: 'Feliz', contractYears: 3 }
         ]
     },
     {

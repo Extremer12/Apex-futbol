@@ -131,6 +131,51 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
         setNegotiatingPlayer({ ...player, value: normValue });
     };
 
+    // Finalize Loan In from Negotiation Modal
+    const handleFinalizeLoan = (payload: {
+        player: Player;
+        loanFee: number;
+        wageSharePct: number;
+        optionToBuyFee?: number;
+    }) => {
+        const isFreeMode = gameState.gameMode === 'FREE';
+        const borrowerWage = Math.max(500, Math.round(((payload.player.wage || 10_000) * payload.wageSharePct) / 100));
+
+        if (!isFreeMode && ffpEmbargoActive && payload.loanFee > 0) {
+            showToast('Embargo FFP activo: no puedes abonar cargos de cesión.', 'error');
+            return;
+        }
+        if (payload.loanFee > normBalance || (!isFreeMode && payload.loanFee > normBudget)) {
+            showToast('Fondos o presupuesto insuficientes para el cargo de cesión.', 'error');
+            return;
+        }
+        const regCheck = canRegisterInFirstTeam(
+            myTeam.squad,
+            reservePlayers,
+            payload.player,
+            myTeam.leagueId,
+            gameState.gameMode
+        );
+        if (!regCheck.allowed) {
+            showToast(regCheck.reason || 'Sin cupos disponibles en Primer Equipo ni Reserva.', 'error');
+            return;
+        }
+        if (!isFreeMode && regCheck.target !== 'RESERVE' && committedWages + borrowerWage > normWageBudget) {
+            showToast('El porcentaje salarial asumido supera tu tope salarial semanal.', 'error');
+            return;
+        }
+
+        dispatch({
+            type: 'LOAN_IN_PLAYER',
+            payload: {
+                ...payload,
+                forceReserve: regCheck.target === 'RESERVE',
+            },
+        });
+        showToast(`¡${payload.player.name} llega cedido por 1 temporada!`, 'success');
+        setNegotiatingPlayer(null);
+    };
+
     // Finalize Signing from Negotiation Modal
     const handleFinalizeSigning = (payload: {
         player: Player;
@@ -425,6 +470,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     wageBudget={normWageBudget}
                     committedWages={committedWages}
                     onFinalizeSigning={handleFinalizeSigning}
+                    onFinalizeLoan={handleFinalizeLoan}
                     onClose={() => setNegotiatingPlayer(null)}
                 />
             )}

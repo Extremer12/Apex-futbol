@@ -55,7 +55,6 @@ export const brasileiraoTeams: Team[] = [
             { id: 80206, name: 'Joaquín Piquerez', position: 'DEF', rating: 82, potential: 84, age: 26, value: 14000000, wage: 60000, morale: 'Feliz', contractYears: 3 },
             { id: 80207, name: 'Agustín Giay', position: 'DEF', rating: 78, potential: 85, age: 20, value: 8000000, wage: 30000, morale: 'Feliz', contractYears: 4 },
             { id: 80208, name: 'Caio Paulista', position: 'DEF', rating: 77, potential: 78, age: 26, value: 4500000, wage: 35000, morale: 'Normal', contractYears: 3 },
-            { id: 80209, name: 'Aníbal Moreno', position: 'CEN', rating: 81, potential: 83, age: 25, value: 12000000, wage: 55000, morale: 'Feliz', contractYears: 4 },
             { id: 80210, name: 'Zé Rafael', position: 'CEN', rating: 80, potential: 80, age: 31, value: 7000000, wage: 55000, morale: 'Normal', contractYears: 2 },
             { id: 80211, name: 'Richard Ríos', position: 'CEN', rating: 81, potential: 84, age: 24, value: 14000000, wage: 50000, morale: 'Feliz', contractYears: 4 },
             { id: 80212, name: 'Maurício', position: 'CEN', rating: 80, potential: 84, age: 23, value: 12000000, wage: 45000, morale: 'Feliz', contractYears: 4 },
@@ -121,7 +120,6 @@ export const brasileiraoTeams: Team[] = [
             { id: 80410, name: 'André Carrillo', position: 'CEN', rating: 80, potential: 80, age: 33, value: 3000000, wage: 60000, morale: 'Feliz', contractYears: 2 },
             { id: 80411, name: 'Alex Santana', position: 'CEN', rating: 78, potential: 78, age: 29, value: 4000000, wage: 35000, morale: 'Normal', contractYears: 3 },
             { id: 80412, name: 'Rodrigo Garro', position: 'CEN', rating: 83, potential: 85, age: 26, value: 15000000, wage: 75000, morale: 'Feliz', contractYears: 4 },
-            { id: 80413, name: 'Ángel Romero', position: 'DEL', rating: 78, potential: 78, age: 32, value: 3000000, wage: 45000, morale: 'Contento', contractYears: 2 },
             { id: 80414, name: 'Talles Magno', position: 'DEL', rating: 79, potential: 83, age: 22, value: 9000000, wage: 45000, morale: 'Feliz', contractYears: 4 },
             { id: 80415, name: 'Yuri Alberto', position: 'DEL', rating: 82, potential: 85, age: 23, value: 16000000, wage: 70000, morale: 'Feliz', contractYears: 4 },
             { id: 80416, name: 'Memphis Depay', position: 'DEL', rating: 84, potential: 84, age: 30, value: 18000000, wage: 120000, morale: 'Feliz', contractYears: 3 }
@@ -166,7 +164,6 @@ export const brasileiraoTeams: Team[] = [
         primaryColor: '#003DA5',
         secondaryColor: '#000000',
         squad: [
-            { id: 80601, name: 'Agustín Marchesín', position: 'POR', rating: 79, potential: 79, age: 36, value: 2000000, wage: 45000, morale: 'Normal', contractYears: 2 },
             { id: 80602, name: 'Caíque', position: 'POR', rating: 75, potential: 77, age: 27, value: 1500000, wage: 18000, morale: 'Normal', contractYears: 2 },
             { id: 80603, name: 'Walter Kannemann', position: 'DEF', rating: 80, potential: 80, age: 33, value: 3000000, wage: 55000, morale: 'Feliz', contractYears: 2 },
             { id: 80604, name: 'Pedro Geromel', position: 'DEF', rating: 78, potential: 78, age: 38, value: 800000, wage: 40000, morale: 'Feliz', contractYears: 1 },
@@ -175,7 +172,6 @@ export const brasileiraoTeams: Team[] = [
             { id: 80607, name: 'João Pedro', position: 'DEF', rating: 78, potential: 79, age: 27, value: 4000000, wage: 35000, morale: 'Contento', contractYears: 3 },
             { id: 80608, name: 'Mathías Villasanti', position: 'CEN', rating: 81, potential: 82, age: 27, value: 10000000, wage: 55000, morale: 'Feliz', contractYears: 3 },
             { id: 80609, name: 'Dodi', position: 'CEN', rating: 77, potential: 77, age: 28, value: 3500000, wage: 30000, morale: 'Normal', contractYears: 2 },
-            { id: 80610, name: 'Franco Cristaldo', position: 'CEN', rating: 81, potential: 82, age: 28, value: 9000000, wage: 55000, morale: 'Feliz', contractYears: 3 },
             { id: 80611, name: 'Edenílson', position: 'CEN', rating: 78, potential: 78, age: 34, value: 2000000, wage: 45000, morale: 'Normal', contractYears: 2 },
             { id: 80612, name: 'Yeferson Soteldo', position: 'DEL', rating: 82, potential: 82, age: 27, value: 10000000, wage: 65000, morale: 'Feliz', contractYears: 2 },
             { id: 80613, name: 'Cristian Pavón', position: 'DEL', rating: 79, potential: 79, age: 28, value: 6500000, wage: 50000, morale: 'Contento', contractYears: 3 },
@@ -207,10 +203,7 @@ export const brasileiraoTeams: Team[] = [
             { id: 80710, name: 'Bruno Henrique', position: 'CEN', rating: 79, potential: 79, age: 34, value: 2500000, wage: 45000, morale: 'Normal', contractYears: 2 },
             { id: 80711, name: 'Alan Patrick', position: 'CEN', rating: 83, potential: 83, age: 33, value: 7000000, wage: 80000, morale: 'Feliz', contractYears: 2 },
             { id: 80712, name: 'Gabriel Carvalho', position: 'CEN', rating: 77, potential: 88, age: 17, value: 12000000, wage: 20000, morale: 'Feliz', contractYears: 5 },
-            { id: 80713, name: 'Wesley', position: 'DEL', rating: 80, potential: 82, age: 25, value: 8000000, wage: 45000, morale: 'Feliz', contractYears: 4 },
-            { id: 80714, name: 'Rafael Borré', position: 'DEL', rating: 82, potential: 82, age: 29, value: 12000000, wage: 85000, morale: 'Feliz', contractYears: 3 },
-            { id: 80715, name: 'Enner Valencia', position: 'DEL', rating: 81, potential: 81, age: 34, value: 4000000, wage: 80000, morale: 'Contento', contractYears: 2 },
-            { id: 80716, name: 'Lucas Alario', position: 'DEL', rating: 78, potential: 78, age: 32, value: 3500000, wage: 55000, morale: 'Normal', contractYears: 2 }
+            { id: 80713, name: 'Wesley', position: 'DEL', rating: 80, potential: 82, age: 25, value: 8000000, wage: 45000, morale: 'Feliz', contractYears: 4 }
         ]
     },
     {
@@ -228,12 +221,10 @@ export const brasileiraoTeams: Team[] = [
             { id: 80801, name: 'Everson', position: 'POR', rating: 81, potential: 81, age: 34, value: 3000000, wage: 55000, morale: 'Feliz', contractYears: 2 },
             { id: 80802, name: 'Matheus Mendes', position: 'POR', rating: 75, potential: 78, age: 25, value: 1800000, wage: 18000, morale: 'Normal', contractYears: 3 },
             { id: 80803, name: 'Renzo Saravia', position: 'DEF', rating: 78, potential: 78, age: 31, value: 3000000, wage: 40000, morale: 'Normal', contractYears: 2 },
-            { id: 80804, name: 'Rodrigo Battaglia', position: 'DEF', rating: 80, potential: 80, age: 33, value: 3500000, wage: 50000, morale: 'Contento', contractYears: 2 },
             { id: 80805, name: 'Junior Alonso', position: 'DEF', rating: 80, potential: 80, age: 31, value: 6000000, wage: 55000, morale: 'Feliz', contractYears: 3 },
             { id: 80806, name: 'Guilherme Arana', position: 'DEF', rating: 82, potential: 83, age: 27, value: 14000000, wage: 65000, morale: 'Feliz', contractYears: 4 },
             { id: 80807, name: 'Lyanco', position: 'DEF', rating: 79, potential: 80, age: 27, value: 6500000, wage: 45000, morale: 'Contento', contractYears: 3 },
             { id: 80808, name: 'Otávio', position: 'CEN', rating: 79, potential: 79, age: 30, value: 6000000, wage: 45000, morale: 'Normal', contractYears: 2 },
-            { id: 80809, name: 'Fausto Vera', position: 'CEN', rating: 79, potential: 83, age: 24, value: 8000000, wage: 45000, morale: 'Contento', contractYears: 4 },
             { id: 80810, name: 'Alan Franco', position: 'CEN', rating: 79, potential: 80, age: 26, value: 6000000, wage: 40000, morale: 'Contento', contractYears: 3 },
             { id: 80811, name: 'Gustavo Scarpa', position: 'CEN', rating: 82, potential: 82, age: 30, value: 10000000, wage: 70000, morale: 'Feliz', contractYears: 3 },
             { id: 80812, name: 'Bernard', position: 'DEL', rating: 79, potential: 79, age: 32, value: 4500000, wage: 55000, morale: 'Contento', contractYears: 2 },
@@ -293,7 +284,6 @@ export const brasileiraoTeams: Team[] = [
             { id: 81007, name: 'Cuiabano', position: 'DEF', rating: 78, potential: 83, age: 21, value: 6000000, wage: 30000, morale: 'Feliz', contractYears: 4 },
             { id: 81008, name: 'Gregore', position: 'CEN', rating: 80, potential: 80, age: 30, value: 5000000, wage: 50000, morale: 'Contento', contractYears: 3 },
             { id: 81009, name: 'Marlon Freitas', position: 'CEN', rating: 81, potential: 81, age: 29, value: 6500000, wage: 55000, morale: 'Feliz', contractYears: 3 },
-            { id: 81010, name: 'Thiago Almada', position: 'CEN', rating: 83, potential: 88, age: 23, value: 28000000, wage: 80000, morale: 'Feliz', contractYears: 4 },
             { id: 81011, name: 'Eduardo', position: 'CEN', rating: 79, potential: 79, age: 34, value: 3000000, wage: 50000, morale: 'Contento', contractYears: 2 },
             { id: 81012, name: 'Luiz Henrique', position: 'DEL', rating: 83, potential: 87, age: 23, value: 25000000, wage: 80000, morale: 'Feliz', contractYears: 5 },
             { id: 81013, name: 'Jefferson Savarino', position: 'DEL', rating: 81, potential: 81, age: 27, value: 9000000, wage: 60000, morale: 'Feliz', contractYears: 3 },

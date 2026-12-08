@@ -31,7 +31,7 @@ import { buildSeasonCompetitions } from './competitionFactory';
 import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
 import { processFullSeasonSquadProgression, calculateSquadPower } from './squadProgressionService';
 import { processSeasonContractExpirations } from './freeAgentsService';
-import { getLeagueCountryCode } from './nationalityService';
+import { getClubCountryCode } from './nationalityService';
 import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
 import { advanceCwcCycleAtSeasonEnd } from './cwcCycleTracker';
 import { getCwcHostConfig, isClubWorldCupSeason } from './cwcCalendar';
@@ -67,7 +67,15 @@ export function startNewSeason(currentState: GameState): GameState {
         updatedUserReserve: rawUpdatedReserve,
         retiredLegends,
         notableTransfers,
-    } = processFullSeasonSquadProgression(currentState.allTeams, currentState.team.id, currentState.youthAcademy || []);
+    } = processFullSeasonSquadProgression(
+        currentState.allTeams,
+        currentState.team.id,
+        currentState.youthAcademy || [],
+        {
+            leagueTables: currentState.leagueTables,
+            userFacilityLevel: currentState.stadium?.facilityLevel
+        }
+    );
 
     // 1b. Contract Expirations -> Free Agents
     const {
@@ -90,7 +98,7 @@ export function startNewSeason(currentState: GameState): GameState {
     );
 
     const updatedPlayerTeam = processedTeams.find(t => t.id === currentState.team.id)!;
-    const homeCountry = getLeagueCountryCode(updatedPlayerTeam.leagueId);
+    const homeCountry = getClubCountryCode(updatedPlayerTeam);
 
     // 2. Refresh Reserve & Academy with domestic prospects up to capacity
     const updatedAcademy: Player[] = postExpiryReserve.slice(0, MAX_RESERVE_SIZE);

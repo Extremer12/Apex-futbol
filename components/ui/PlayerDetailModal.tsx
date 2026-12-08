@@ -14,7 +14,7 @@ import {
     getTierBadge,
     getPlayerReleaseClause
 } from '../../utils/playerUtils';
-import { getCountryMeta, resolvePlayerNationality } from '../../services/nationalityService';
+import { getClubCountryCode, getCountryMeta, resolvePlayerNationality } from '../../services/nationalityService';
 import {
     canMoveToReserve,
     canPromoteToFirstTeam
@@ -30,6 +30,7 @@ import {
     Shield,
     Tag,
     Trash2,
+    TrendingDown,
     TrendingUp,
     Zap
 } from 'lucide-react';
@@ -133,7 +134,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
     const releaseClause = getPlayerReleaseClause(player);
     const condition = Math.round(player.condition ?? 100);
 
-    const nationalityCode = resolvePlayerNationality(player, ownerTeam?.leagueId || userTeam?.leagueId);
+    const refTeam = ownerTeam || userTeam;
+    const nationalityCode = resolvePlayerNationality(player, refTeam?.leagueId, {
+        clubCountry: refTeam ? getClubCountryCode(refTeam) : undefined
+    });
     const countryMeta = getCountryMeta(nationalityCode);
 
     const canRenew = !hasRenewed && player.contractYears <= 3;
@@ -193,13 +197,46 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                 <div className="grid grid-cols-4 gap-2 text-center bg-white/[0.02] p-3 rounded-2xl border border-white/10">
                     <div>
                         <p className="text-[10px] text-slate-500 uppercase font-bold">Media</p>
-                        <p className="text-xl font-black text-sky-400 mt-0.5 tabular-nums">{player.rating}</p>
+                        <div className="flex items-center justify-center gap-1 mt-0.5">
+                            <p className="text-xl font-black text-sky-400 tabular-nums">{player.rating}</p>
+                            {typeof player.lastSeasonDelta === 'number' && player.lastSeasonDelta !== 0 && (
+                                <span
+                                    title="Evolución en la última temporada"
+                                    className={`inline-flex items-center gap-0.5 text-[10px] font-black px-1.5 py-0.5 rounded-full tabular-nums ${
+                                        player.lastSeasonDelta > 0
+                                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                            : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                                    }`}
+                                >
+                                    {player.lastSeasonDelta > 0 ? `+${player.lastSeasonDelta}` : player.lastSeasonDelta}
+                                </span>
+                            )}
+                        </div>
                     </div>
                     <div>
                         <p className="text-[10px] text-slate-500 uppercase font-bold">Potencial</p>
-                        <p className="text-xl font-black text-[var(--apex-gold)] mt-0.5 flex items-center justify-center gap-1 tabular-nums">
-                            {potential} <TrendingUp className="w-3.5 h-3.5 inline" />
-                        </p>
+                        <div className="flex items-center justify-center gap-1 mt-0.5">
+                            <p className="text-xl font-black text-[var(--apex-gold)] flex items-center gap-1 tabular-nums">
+                                {potential}
+                                {(player.lastPotentialDelta ?? 0) < 0 ? (
+                                    <TrendingDown className="w-3.5 h-3.5 text-rose-400 inline" />
+                                ) : (
+                                    <TrendingUp className="w-3.5 h-3.5 inline" />
+                                )}
+                            </p>
+                            {typeof player.lastPotentialDelta === 'number' && player.lastPotentialDelta !== 0 && (
+                                <span
+                                    title="Cambio de potencial dinámico"
+                                    className={`text-[10px] font-black px-1.5 py-0.5 rounded-full tabular-nums ${
+                                        player.lastPotentialDelta > 0
+                                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                            : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                                    }`}
+                                >
+                                    {player.lastPotentialDelta > 0 ? `+${player.lastPotentialDelta}` : player.lastPotentialDelta}
+                                </span>
+                            )}
+                        </div>
                     </div>
                     <div>
                         <p className="text-[10px] text-slate-500 uppercase font-bold">Valor</p>
@@ -233,6 +270,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                             {(player.contractYears || 0) <= 1 && isUserPlayer ? ' · ¡Último año!' : ''}
                         </span>
                     </div>
+                    {player.loan && (
+                        <div className="flex justify-between">
+                            <span className="text-slate-400">Cesión:</span>
+                            <span className="font-black text-sky-300">
+                                De {player.loan.parentTeamName} ({player.loan.wageSharePct}% sal.
+                                {player.loan.optionToBuyFee ? ` · Opción ${formatTransferFee(player.loan.optionToBuyFee)}` : ''})
+                            </span>
+                        </div>
+                    )}
                     <div className="flex justify-between">
                         <span className="text-slate-400">Cláusula de Rescisión:</span>
                         <span className="font-black text-[var(--apex-gold)]">{formatCurrency(releaseClause)}</span>
@@ -336,7 +382,20 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                             </div>
                         )}
 
-                        {/* Market Actions */}
+                        {/* Loan Purchase Option if borrowed player has optionToBuyFee */}
+                        {player.loan?.optionToBuyFee ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    dispatch({ type: 'EXERCISE_LOAN_OPTION', payload: { playerId: player.id } });
+                                    showToast(`Opción de compra ejecutada por ${player.name}.`, 'success');
+                                    onClose();
+                                }}
+                                className="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:brightness-110 text-slate-950 font-black text-xs uppercase cursor-pointer"
+                            >
+                                Ejercer Opción de Compra ({formatTransferFee(player.loan.optionToBuyFee)})
+                            </button>
+                        ) : (
                         <div className="grid grid-cols-3 gap-2">
                             <button
                                 type="button"
@@ -373,6 +432,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                                 <span>{player.isUntouchable ? 'Intransfer.' : 'Blindar'}</span>
                             </button>
                         </div>
+                        )}
                     </div>
                 ) : (
                     <div className="pt-1 text-center py-2.5 bg-white/[0.02] border border-white/10 rounded-xl flex items-center justify-center gap-2">

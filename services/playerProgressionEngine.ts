@@ -1,0 +1,383 @@
+import { LeagueId, Player, Team } from '../types';
+import { calculateIntrinsicPlayerValue } from './marketValuation';
+
+export interface PlayerProgressionContext {
+    teamTier?: Team['tier'];
+    leagueId?: string;
+    leaguePosition?: number;
+    leagueSize?: number;
+    coachYouthDevelopment?: number;
+    youthCoachPower?: number;
+    facilityLevel?: number;
+    teamMorale?: Team['teamMorale'];
+    inReserve?: boolean;
+}
+
+const ELITE_OR_STRONG_LEAGUES = new Set<string>([
+    LeagueId.PREMIER_LEAGUE,
+    LeagueId.LA_LIGA,
+    LeagueId.BUNDESLIGA,
+    LeagueId.SERIE_A,
+    LeagueId.LIGUE_1,
+    LeagueId.PRIMEIRA_LIGA,
+    LeagueId.EREDIVISIE,
+    LeagueId.BRASILEIRAO,
+    LeagueId.LIGA_ARGENTINA,
+]);
+
+const LOWER_DIVISION_LEAGUES = new Set<string>([
+    LeagueId.CHAMPIONSHIP,
+    LeagueId.SEGUNDA_DIVISION_ESP,
+    LeagueId.ZWEITE_BUNDESLIGA,
+    LeagueId.SERIE_B_ITA,
+    LeagueId.LIGUE_2,
+    LeagueId.PRIMERA_NACIONAL,
+    LeagueId.SERIE_B_BR,
+    LeagueId.LIGA_EXPANSION_MX,
+    LeagueId.PRIMERA_B_CHILE,
+    LeagueId.PRIMERA_B_COLOMBIA,
+]);
+
+const MORALE_BONUS: Record<Player['morale'], number> = {
+    Feliz: 0.10,
+    Contento: 0.04,
+    Normal: 0,
+    Descontento: -0.10,
+    Enojado: -0.22,
+};
+
+/**
+ * Evaluates a player's seasonal output score (-0.4 to +1.35) adjusted for position,
+ * playing time, discipline, club standing, coaching environment and morale.
+ */
+function evaluateSeasonMerit(
+    player: Player,
+    context?: PlayerProgressionContext
+): {
+    hasTrackedStats: boolean;
+    minutes: number;
+    appearances: number;
+    minutesRatio: number;
+    perfScore: number;
+    envScore: number;
+    meritScore: number;
+} {
+    const stats = player.stats;
+    const hasTrackedStats = stats !== undefined;
+    const minutes = stats?.minutes ?? 0;
+    const appearances = stats?.appearances ?? 0;
+    const goals = stats?.goals ?? 0;
+    const assists = stats?.assists ?? 0;
+    const cleanSheets = stats?.cleanSheets ?? 0;
+    const redCards = stats?.redCards ?? 0;
+
+    // Fallback baseline when unit tests invoke processPlayerAgingAndProgression(mock) without season stats
+    const baselineMinutes = context?.inReserve ? 1150 : 1850;
+    const effectiveMinutes = hasTrackedStats ? minutes : 1550;
+    const effectiveApps = hasTrackedStats ? appearances : 20;
+    const minutesRatio = Math.max(0, Math.min(1.25, effectiveMinutes / baselineMinutes));
+
+    let posPerformance = 0;
+    if (effectiveApps >= 5) {
+        const appDenom = Math.max(8, effectiveApps);
+        if (player.position === 'DEL') {
+            const contribPerMatch = (goals + assists * 0.65) / appDenom;
+            if (contribPerMatch >= 0.72) posPerformance = 0.55;
+            else if (contribPerMatch >= 0.50) posPerformance = 0.38;
+            else if (contribPerMatch >= 0.30) posPerformance = 0.18;
+            else if (contribPerMatch < 0.14 && effectiveApps >= 16) posPerformance = -0.14;
+        } else if (player.position === 'CEN') {
+            const contribPerMatch = (goals * 0.9 + assists * 1.15) / appDenom;
+            if (contribPerMatch >= 0.52) posPerformance = 0.50;
+            else if (contribPerMatch >= 0.34) posPerformance = 0.32;
+            else if (contribPerMatch >= 0.18) posPerformance = 0.16;
+            else if (minutesRatio >= 0.85) posPerformance = 0.10;
+        } else if (player.position === 'DEF') {
+            const csRate = cleanSheets / appDenom;
+            const attackBonus = Math.min(0.18, (goals + assists) * 0.035);
+            if (csRate >= 0.42) posPerformance = 0.42 + attackBonus;
+            else if (csRate >= 0.28) posPerformance = 0.24 + attackBonus;
+            else if (minutesRatio >= 0.85) posPerformance = 0.12 + attackBonus;
+        } else {
+            // POR
+            const csRate = cleanSheets / appDenom;
+            if (csRate >= 0.44) posPerformance = 0.48;
+            else if (csRate >= 0.30) posPerformance = 0.28;
+            else if (minutesRatio >= 0.90) posPerformance = 0.14;
+        }
+    }
+
+    // Club placement bonus (chasing titles / promotion)
+    let standingBonus = 0;
+    if (context?.leaguePosition && context?.leagueSize && effectiveApps >= 10) {
+        const topCut = Math.max(2, Math.ceil(context.leagueSize * 0.30));
+        if (context.leaguePosition === 1) standingBonus = 0.14;
+        else if (context.leaguePosition <= topCut) standingBonus = 0.08;
+        else if (context.leaguePosition > Math.floor(context.leagueSize * 0.85)) standingBonus = -0.06;
+    }
+
+    const redCardPenalty = redCards >= 2 ? Math.min(0.25, (redCards - 1) * 0.10) : 0;
+    const perfScore = Math.max(-0.40, Math.min(0.85, posPerformance + standingBonus - redCardPenalty));
+
+    // Staff, coach, facilities & morale environment
+    const youthCoachPower = context?.youthCoachPower ?? 62;
+    const coachYouth = context?.coachYouthDevelopment ?? 62;
+    const facilityLevel = context?.facilityLevel ?? (context?.teamTier === 'Top' ? 4 : context?.teamTier === 'Mid' ? 3 : 2);
+    const youthBoost = ((youthCoachPower - 55) / 110) + ((coachYouth - 55) / 140);
+    const facilityBonus = (facilityLevel - 2) * 0.07;
+    const moraleAdj = MORALE_BONUS[player.morale] ?? 0;
+    const leagueBonus = context?.leagueId
+        ? (ELITE_OR_STRONG_LEAGUES.has(context.leagueId) ? 0.08 : LOWER_DIVISION_LEAGUES.has(context.leagueId) ? -0.08 : 0)
+        : 0;
+
+    const envScore = Math.max(-0.30, Math.min(0.60, youthBoost * 0.55 + facilityBonus + moraleAdj + leagueBonus));
+    const meritScore = minutesRatio * 0.65 + perfScore + envScore;
+
+    return {
+        hasTrackedStats,
+        minutes: effectiveMinutes,
+        appearances: effectiveApps,
+        minutesRatio,
+        perfScore,
+        envScore,
+        meritScore,
+    };
+}
+
+/**
+ * Evolves a single player by one full season using minutes played, positional output,
+ * staff/facilities, morale, age curve & positional longevity, plus Dynamic Potential.
+ */
+export function evolvePlayerSeason(
+    player: Player,
+    context?: PlayerProgressionContext
+): { updatedPlayer: Player; retired: boolean } {
+    const oldRating = player.rating;
+    const age = (player.age || 24) + 1;
+    let rating = player.rating;
+    const inferredPotential = rating + (
+        age <= 21
+            ? (rating >= 80 ? 3 : rating >= 74 ? 5 : 7)
+            : age <= 25
+                ? (rating >= 82 ? 1 : 2)
+                : 0
+    );
+    let potential = player.potential || Math.min(95, inferredPotential);
+    const oldPotential = potential;
+    let retired = false;
+
+    const {
+        hasTrackedStats,
+        minutes,
+        appearances,
+        minutesRatio,
+        perfScore,
+        envScore,
+        meritScore,
+    } = evaluateSeasonMerit(player, context);
+
+    const headroom = Math.max(0, potential - rating);
+    const inReserve = Boolean(context?.inReserve);
+    const benchStagnant = hasTrackedStats && minutes < 240 && appearances < 4;
+
+    // -------------------------------------------------------------------------
+    // 1. Dynamic Potential evolution (EA FC / Football Manager style)
+    // -------------------------------------------------------------------------
+    const isLowerDiv = Boolean(context?.leagueId && LOWER_DIVISION_LEAGUES.has(context.leagueId));
+    const dynCap = isLowerDiv ? 83 : ELITE_OR_STRONG_LEAGUES.has(context?.leagueId || '') ? 95 : 89;
+    let potentialDelta = 0;
+    if (age <= 25) {
+        const eliteBreakout =
+            !inReserve &&
+            hasTrackedStats &&
+            minutes >= 1950 &&
+            appearances >= 22 &&
+            perfScore >= 0.45 &&
+            meritScore >= 1.32;
+
+        if (eliteBreakout && potential < dynCap) {
+            const upgradeChance = age <= 22 ? 0.55 : 0.30;
+            if (Math.random() < upgradeChance) {
+                const topGemRoll = age <= 22 && meritScore >= 1.50 && Math.random() < 0.25;
+                const extraordinaryRoll = age <= 21 && meritScore >= 1.70 && Math.random() < 0.12;
+                const bump = extraordinaryRoll ? 3 : topGemRoll ? 2 : 1;
+                potential = Math.min(dynCap, potential + bump);
+                potentialDelta = potential - oldPotential;
+            }
+        } else if (
+            hasTrackedStats &&
+            age >= 20 &&
+            ((inReserve && age >= 21) || (minutes < 360 && appearances < 6)) &&
+            potential > rating + 2
+        ) {
+            // Unplayed prospects lose ceiling over wasted years
+            const drop = (age >= 22 || appearances <= 1) ? 2 : 1;
+            potential = Math.max(rating + 1, potential - drop);
+            potentialDelta = potential - oldPotential;
+        }
+    } else if (potential < rating) {
+        potential = rating;
+    }
+
+    // Competition-level growth brake: lower divisions rarely develop players past 80 OVR
+    const compSoftCeiling = isLowerDiv ? 80 : 99;
+    const effectiveCap = Math.min(potential, Math.max(rating, compSoftCeiling));
+
+    // -------------------------------------------------------------------------
+    // 2. Merit-based OVR growth / stability / decline by age & position
+    // -------------------------------------------------------------------------
+    if (age <= 21) {
+        if (inReserve && age <= 19) {
+            // U19 academy prospects develop under youth coach & facilities without forcing senior minutes
+            const academyChance = Math.min(0.95, 0.55 + Math.max(0, envScore));
+            let gain = 0;
+            if (headroom > 0) {
+                gain = Math.random() < academyChance ? (headroom >= 12 && envScore >= 0.25 ? 2 : 1) : 0;
+            }
+            rating = Math.min(potential, rating + gain);
+        } else if (benchStagnant) {
+            // Benchwarmers with <240 mins do NOT magically grow +1..+4
+            const teenTrickle = age <= 18 && headroom >= 8 && envScore >= 0.28 && Math.random() < 0.35 ? 1 : 0;
+            rating = Math.min(potential, rating + teenTrickle);
+        } else {
+            // Played minutes: scale +1 to +4 strictly by merit & headroom
+            let baseGrowth = 0;
+            if (minutesRatio >= 0.90 && meritScore >= 1.30 && headroom >= 10) {
+                baseGrowth = Math.random() < 0.45 ? 4 : 3;
+            } else if (minutesRatio >= 0.65 && meritScore >= 0.85 && headroom >= 6) {
+                baseGrowth = Math.random() < 0.55 ? 3 : 2;
+            } else if (minutesRatio >= 0.35 || !hasTrackedStats) {
+                baseGrowth = headroom >= 3 ? (meritScore >= 0.70 ? 2 : 1) : (headroom > 0 ? 1 : 0);
+            } else if (headroom > 0 && Math.random() < 0.5) {
+                baseGrowth = 1;
+            }
+            rating = Math.min(effectiveCap, rating + Math.max(0, baseGrowth));
+        }
+    } else if (age <= 25) {
+        if (benchStagnant && !inReserve) {
+            // Frozen on bench at 22-25: stagnates or dips if angry
+            const angryDip = player.morale === 'Enojado' && Math.random() < 0.35 ? -1 : 0;
+            rating = Math.max(50, rating + angryDip);
+        } else if (rating < effectiveCap) {
+            let growth = 0;
+            if (minutesRatio >= 0.85 && perfScore >= 0.40 && headroom >= 4) {
+                growth = meritScore >= 1.35 && Math.random() < 0.35 ? 2 : 1;
+            } else if (minutesRatio >= 0.45 || !hasTrackedStats) {
+                growth = meritScore >= 0.65 ? (Math.random() < 0.20 && headroom >= 4 ? 2 : 1) : (Math.random() < 0.55 ? 1 : 0);
+            } else if (Math.random() < 0.25) {
+                growth = 1;
+            }
+            rating = Math.min(effectiveCap, rating + growth);
+        } else if (rating === potential && potentialDelta > 0) {
+            // Dynamic potential unlocked extra OVR room from a breakout campaign
+            rating = Math.min(effectiveCap, rating + 1);
+        }
+    } else if (age <= 29) {
+        // Peak Prime years
+        if (hasTrackedStats && benchStagnant) {
+            const rustDrop = Math.random() < 0.45 ? -1 : 0;
+            rating = Math.max(55, rating + rustDrop);
+        } else if (minutesRatio >= 0.85 && perfScore >= 0.42 && (rating < potential || (!isLowerDiv && age <= 28 && rating <= 82)) && Math.random() < 0.16) {
+            // Selective late bloomer / peak form bump
+            potential = Math.max(potential, Math.min(90, rating + 1));
+            rating = Math.min(potential, rating + 1);
+        }
+    } else if (age <= 32) {
+        // Maturity with positional longevity: POR and DEF hold peak longer than DEL
+        const isLongevityPos = player.position === 'POR' || player.position === 'DEF';
+        const activeKeeperOrDef = isLongevityPos && age <= 31 && minutesRatio >= 0.70 && perfScore >= 0.15;
+        if (!activeKeeperOrDef) {
+            const dropProb = player.position === 'DEL'
+                ? (benchStagnant ? 0.90 : 0.65)
+                : (isLongevityPos ? (benchStagnant ? 0.65 : 0.35) : (benchStagnant ? 0.80 : 0.50));
+            if (Math.random() < dropProb) {
+                rating = Math.max(48, rating - 1);
+            }
+        }
+    } else if (age <= 35) {
+        // Veteran years
+        let decline = 0;
+        if (player.position === 'POR') {
+            decline = (minutesRatio >= 0.70 && perfScore >= 0.20) ? (Math.random() < 0.35 ? 1 : 0) : 1;
+        } else if (player.position === 'DEF') {
+            decline = (minutesRatio >= 0.75 && perfScore >= 0.20) ? 1 : (Math.random() < 0.45 ? 2 : 1);
+        } else if (player.position === 'CEN') {
+            decline = (minutesRatio >= 0.75 && perfScore >= 0.25) ? 1 : (Math.random() < 0.60 ? 2 : 1);
+        } else {
+            // DEL drops faster without pace-compensation form
+            decline = (minutesRatio >= 0.75 && perfScore >= 0.35) ? 1 : (Math.floor(Math.random() * 2) + 1);
+        }
+        rating = Math.max(42, rating - decline);
+
+        const baseRetireProb = player.position === 'POR'
+            ? (age === 35 ? 0.05 : 0.01)
+            : (age === 33 ? 0.06 : age === 34 ? 0.14 : 0.26);
+        const keyStarterShield = rating >= 80 && appearances >= 22 ? 0.5 : 1.0;
+        if (Math.random() < baseRetireProb * keyStarterShield) {
+            retired = true;
+        }
+    } else {
+        // 36+: Elder twilight
+        const isGK = player.position === 'POR';
+        const decline = isGK
+            ? (Math.random() < 0.55 ? 1 : 2)
+            : (Math.floor(Math.random() * 2) + 2);
+        rating = Math.max(38, rating - decline);
+
+        let retireProb = isGK
+            ? (age >= 41 ? 0.96 : age === 40 ? 0.72 : age === 39 ? 0.48 : age === 38 ? 0.28 : 0.14)
+            : (age >= 39 ? 0.96 : age === 38 ? 0.75 : age === 37 ? 0.50 : 0.28);
+
+        if (rating >= 81 && appearances >= 20 && age <= 38) {
+            retireProb *= 0.65;
+        }
+        if (Math.random() < retireProb || rating < 66) {
+            retired = true;
+        }
+    }
+
+    const ratingDelta = rating - oldRating;
+    potentialDelta = potential - oldPotential;
+
+    // -------------------------------------------------------------------------
+    // 3. Recompute intrinsic Transfermarkt-style market value from new OVR, age, potential & league
+    // -------------------------------------------------------------------------
+    const nextContractYears = Math.max(0, player.contractYears - 1);
+    const value = calculateIntrinsicPlayerValue(
+        {
+            rating,
+            potential,
+            age,
+            position: player.position,
+            contractYears: nextContractYears,
+            stats: player.stats,
+            value: player.value,
+        },
+        {
+            leagueId: context?.leagueId,
+            teamTier: context?.teamTier,
+            contractYears: nextContractYears,
+        }
+    );
+
+    const updatedPlayer: Player = {
+        ...player,
+        age,
+        rating,
+        potential,
+        value,
+        lastSeasonDelta: ratingDelta,
+        lastPotentialDelta: potentialDelta,
+        contractYears: nextContractYears,
+        condition: 100,
+        isInjured: false,
+        isSuspended: false,
+        injuryWeeksRemaining: 0,
+        suspensionWeeksRemaining: 0,
+        stats: player.stats
+            ? { ...player.stats }
+            : { goals: 0, assists: 0, minutes: 0, appearances: 0, cleanSheets: 0, yellowCards: 0, redCards: 0 }
+    };
+
+    return { updatedPlayer, retired };
+}

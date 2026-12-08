@@ -1,4 +1,8 @@
-import { Player } from '../../types';
+import { Player, PlayerNationality } from '../../types';
+import { pickCulturalName } from '../nationalityNames';
+
+/** Tracks procedurally generated filler players so catalog startup & save loaders can localize them without altering bespoke stars. */
+export const GENERIC_GENERATED_PLAYERS = new WeakSet<Player>();
 
 export const getTeamInitials = (name?: string): string => {
   if (!name) return 'FC';
@@ -41,7 +45,8 @@ export function createGenericSquad(
   _teamName: string,
   avgRating: number = 70,
   _primaryColor?: string,
-  _secondaryColor?: string
+  _secondaryColor?: string,
+  country: PlayerNationality = 'ARG'
 ): Player[] {
   const positions: { pos: 'POR' | 'DEF' | 'CEN' | 'DEL', count: number }[] = [
     { pos: 'POR', count: 2 },
@@ -55,15 +60,16 @@ export function createGenericSquad(
 
   positions.forEach(({ pos, count }) => {
     for (let i = 0; i < count; i++) {
-      const first = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-      const last = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+      const id = idCounter++;
+      const picked = pickCulturalName(country, { seed: id, abbreviated: true });
       const rating = Math.max(55, Math.min(88, Math.floor(avgRating - 4 + Math.random() * 9)));
       const value = Math.max(500000, Math.floor((rating - 55) * 450000 + Math.random() * 500000));
       const wage = Math.max(3000, Math.floor((rating - 55) * 800 + Math.random() * 2000));
 
-      squad.push({
-        id: idCounter++,
-        name: `${first[0]}. ${last}`,
+      const player: Player = {
+        id,
+        name: picked.displayName,
+        nationality: country,
         position: pos,
         rating,
         value,
@@ -71,11 +77,40 @@ export function createGenericSquad(
         morale: 'Normal',
         contractYears: Math.floor(1 + Math.random() * 3),
         age: Math.floor(18 + Math.random() * 15)
-      });
+      };
+      GENERIC_GENERATED_PLAYERS.add(player);
+      squad.push(player);
     }
   });
 
   return squad;
+}
+
+/**
+ * Localizes procedurally generated filler players to their club's cultural & regional pools.
+ * Preserves identity in GENERIC_GENERATED_PLAYERS on returned player objects.
+ */
+export function localizeGenericSquad(
+  squad: Player[],
+  clubCountry: PlayerNationality,
+  teamId: number,
+  resolvePlayerNat?: (country: PlayerNationality, seed: number) => PlayerNationality
+): Player[] {
+  return squad.map((player, idx) => {
+    if (!GENERIC_GENERATED_PLAYERS.has(player)) {
+      return player;
+    }
+    const seed = ((player.id || (teamId * 100 + idx + 1)) * 37 + idx * 13 + teamId * 7) >>> 0;
+    const nat = resolvePlayerNat ? resolvePlayerNat(clubCountry, seed) : clubCountry;
+    const picked = pickCulturalName(nat, { seed, abbreviated: true });
+    const localized: Player = {
+      ...player,
+      name: picked.displayName,
+      nationality: nat
+    };
+    GENERIC_GENERATED_PLAYERS.add(localized);
+    return localized;
+  });
 }
 
 /**
@@ -86,7 +121,8 @@ export function ensureMinimumSquadDepth(
   squad: Player[],
   teamId: number,
   avgRating: number = 70,
-  minSize: number = 18
+  minSize: number = 18,
+  clubCountry: PlayerNationality = 'ARG'
 ): Player[] {
   if (squad.length >= minSize) return squad;
 
@@ -100,8 +136,7 @@ export function ensureMinimumSquadDepth(
   while (result.length < minSize) {
     while (usedIds.has(nextId)) nextId++;
     const seed = (teamId * 31 + rotIdx * 17) >>> 0;
-    const first = FIRST_NAMES[seed % FIRST_NAMES.length];
-    const last = LAST_NAMES[(seed * 7 + rotIdx) % LAST_NAMES.length];
+    const picked = pickCulturalName(clubCountry, { seed, abbreviated: true });
     const hasTwoKeepers = result.filter(p => p.position === 'POR').length >= 2;
     let pos = rotPositions[rotIdx % rotPositions.length];
     if (pos === 'POR' && hasTwoKeepers) pos = 'CEN';
@@ -110,9 +145,10 @@ export function ensureMinimumSquadDepth(
     const value = Math.max(300000, Math.floor((rating - 55) * 350000));
     const wage = Math.max(2500, Math.floor((rating - 55) * 650));
 
-    result.push({
+    const filler: Player = {
       id: nextId,
-      name: `${first[0]}. ${last}`,
+      name: picked.displayName,
+      nationality: clubCountry,
       position: pos,
       rating,
       potential,
@@ -121,7 +157,9 @@ export function ensureMinimumSquadDepth(
       morale: 'Normal',
       contractYears: 2 + (seed % 3),
       age: 19 + (seed % 9)
-    });
+    };
+    GENERIC_GENERATED_PLAYERS.add(filler);
+    result.push(filler);
     usedIds.add(nextId);
     nextId++;
     rotIdx++;

@@ -7,13 +7,14 @@ const buildSquad = (
     avgRating: number,
     primaryColor: string,
     secondaryColor: string,
-    stars: Omit<Player, 'id'>[]
+    stars: (Omit<Player, 'id'> & { id?: number })[]
 ): Player[] => {
     const base = stars.map((s, idx) => ({
-        id: teamId * 100 + idx + 1,
+        id: s.id ?? (teamId * 100 + idx + 1),
         ...s,
     }));
-    const fill = createGenericSquad(teamId * 100 + stars.length + 1, teamName, avgRating, primaryColor, secondaryColor);
+    const maxOffset = Math.max(stars.length, ...base.map(b => b.id - teamId * 100));
+    const fill = createGenericSquad(teamId * 100 + maxOffset + 1, teamName, avgRating, primaryColor, secondaryColor);
     const needed = Math.max(0, 18 - base.length);
     return [...base, ...fill.slice(0, needed)];
 };
@@ -24,14 +25,12 @@ export const primeiraLigaTeams: Team[] = [
         budget: 95000000, transferBudget: 35000000, tier: 'Top', teamMorale: 'Feliz',
         primaryColor: '#E83030', secondaryColor: '#FFFFFF',
         squad: buildSquad(2001, 'Benfica', 79, '#E83030', '#FFFFFF', [
-            { name: 'Á. Di María', position: 'DEL', rating: 83, value: 14000000, wage: 95000, morale: 'Feliz', contractYears: 1, age: 36 },
-            { name: 'V. Pavlidis', position: 'DEL', rating: 81, value: 26000000, wage: 65000, morale: 'Feliz', contractYears: 4, age: 26 },
-            { name: 'O. Kökçü', position: 'CEN', rating: 82, value: 30000000, wage: 75000, morale: 'Feliz', contractYears: 4, age: 23 },
-            { name: 'N. Otamendi', position: 'DEF', rating: 81, value: 5000000, wage: 80000, morale: 'Feliz', contractYears: 1, age: 36 },
-            { name: 'António Silva', position: 'DEF', rating: 81, value: 40000000, wage: 55000, morale: 'Feliz', contractYears: 4, age: 21 },
-            { name: 'A. Trubin', position: 'POR', rating: 82, value: 28000000, wage: 60000, morale: 'Feliz', contractYears: 4, age: 23 },
-            { name: 'F. Aursnes', position: 'CEN', rating: 80, value: 22000000, wage: 58000, morale: 'Contento', contractYears: 4, age: 28 },
-            { name: 'K. Aktürkoğlu', position: 'DEL', rating: 80, value: 24000000, wage: 55000, morale: 'Feliz', contractYears: 4, age: 26 },
+            { id: 200102, name: 'V. Pavlidis', position: 'DEL', rating: 81, value: 26000000, wage: 65000, morale: 'Feliz', contractYears: 4, age: 26 },
+            { id: 200103, name: 'O. Kökçü', position: 'CEN', rating: 82, value: 30000000, wage: 75000, morale: 'Feliz', contractYears: 4, age: 23 },
+            { id: 200105, name: 'António Silva', position: 'DEF', rating: 81, value: 40000000, wage: 55000, morale: 'Feliz', contractYears: 4, age: 21 },
+            { id: 200106, name: 'A. Trubin', position: 'POR', rating: 82, value: 28000000, wage: 60000, morale: 'Feliz', contractYears: 4, age: 23 },
+            { id: 200107, name: 'F. Aursnes', position: 'CEN', rating: 80, value: 22000000, wage: 58000, morale: 'Contento', contractYears: 4, age: 28 },
+            { id: 200108, name: 'K. Aktürkoğlu', position: 'DEL', rating: 80, value: 24000000, wage: 55000, morale: 'Feliz', contractYears: 4, age: 26 },
         ])
     },
     {
@@ -99,8 +98,7 @@ export const eredivisieTeams: Team[] = [
             { name: 'D. Hancko', position: 'DEF', rating: 82, value: 35000000, wage: 60000, morale: 'Feliz', contractYears: 4, age: 26 },
             { name: 'Q. Timber', position: 'CEN', rating: 81, value: 32000000, wage: 55000, morale: 'Feliz', contractYears: 3, age: 23 },
             { name: 'I. Paixão', position: 'DEL', rating: 79, value: 20000000, wage: 45000, morale: 'Feliz', contractYears: 4, age: 24 },
-            { name: 'L. Geertruida', position: 'DEF', rating: 80, value: 28000000, wage: 55000, morale: 'Contento', contractYears: 3, age: 24 },
-            { name: 'T. Wellenreuther', position: 'POR', rating: 78, value: 10000000, wage: 38000, morale: 'Contento', contractYears: 3, age: 28 },
+            { id: 210206, name: 'T. Wellenreuther', position: 'POR', rating: 78, value: 10000000, wage: 38000, morale: 'Contento', contractYears: 3, age: 28 },
         ])
     },
     {

@@ -9,7 +9,7 @@ import {
 import { resolvePlayerNationality } from '../../services/nationalityService';
 import { applyMembershipEventBoost, generateClubMembership } from '../../services/membership';
 import { calculateFanApproval } from '../../services/political';
-import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
+import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, evaluateClubFfpSnapshot, appendLedgerEntry, calculateIntrinsicPlayerValue } from '../../services/economy';
 import { calculateSquadPower } from '../../services/squadProgressionService';
 import type { GameAction } from '../reducer';
 
@@ -24,6 +24,9 @@ type TransferAction = Extract<GameAction,
     | { type: 'COUNTER_OFFER' }
     | { type: 'UPDATE_OFFER' }
     | { type: 'SIGN_PLAYER' }
+    | { type: 'LOAN_IN_PLAYER' }
+    | { type: 'LOAN_OUT_PLAYER' }
+    | { type: 'EXERCISE_LOAN_OPTION' }
     | { type: 'TOGGLE_TRANSFER_LIST' }
     | { type: 'TOGGLE_UNTOUCHABLE' }
     | { type: 'OFFER_PLAYER_TO_CLUBS' }
@@ -78,7 +81,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const inFirstTeam = state.team.squad.find(p => p.id === offer.playerId);
             const inReserve = (state.youthAcademy || []).find(p => p.id === offer.playerId);
             const player = inFirstTeam || inReserve;
-            if (!player) return state;
+            if (!player || player.loan) return state;
 
             const offeringTeam = state.allTeams.find(t => t.id === offer.offeringTeamId);
             const finalFee = normalizeMonetaryValue(offer.counterOfferValue || offer.offerValue);
@@ -302,16 +305,22 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             }
 
             const resolvedNat = resolvePlayerNationality(player, sellingClub?.leagueId || state.team.leagueId);
+            const buyerIntrinsicValue = calculateIntrinsicPlayerValue(
+                { ...player, contractYears: negotiatedYears },
+                { leagueId: state.team.leagueId, teamTier: state.team.tier, contractYears: negotiatedYears }
+            );
 
             const playerToAdd: Player = {
                 ...player,
                 nationality: resolvedNat,
+                value: buyerIntrinsicValue,
                 morale: 'Contento',
                 contractYears: negotiatedYears,
                 wage: negotiatedWage,
                 preferredRole: role || player.preferredRole || 'FirstTeam',
                 isTransferListed: false,
-                isUntouchable: false
+                isUntouchable: false,
+                loan: undefined
             };
 
             const newWages = sendToReserve
@@ -446,6 +455,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
 
         case 'TOGGLE_TRANSFER_LIST': {
             const playerToToggle = action.payload;
+            if (playerToToggle.loan) return state;
             const toggle = (p: Player): Player =>
                 p.id === playerToToggle.id
                     ? {
@@ -501,7 +511,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
         case 'OFFER_PLAYER_TO_CLUBS': {
             const { playerId } = action.payload;
             const player = state.team.squad.find(p => p.id === playerId) || (state.youthAcademy || []).find(p => p.id === playerId);
-            if (!player) return state;
+            if (!player || player.loan) return state;
 
             // Marcar jugador como transferible y quitar intransferible
             const markListed = (p: Player): Player =>
@@ -581,6 +591,297 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 allTeams: newAllTeams,
                 youthAcademy: newReserve,
                 incomingOffers: combinedOffers,
+                newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
+            };
+        }
+
+        case 'LOAN_IN_PLAYER': {
+            const { player, loanFee, wageSharePct, optionToBuyFee, forceReserve } = action.payload;
+            const lenderClub = state.allTeams.find(t => t.squad.some(p => p.id === player.id));
+            if (!lenderClub || lenderClub.id === state.team.id || player.loan) return state;
+
+            const regCheck = canRegisterInFirstTeam(
+                state.team.squad,
+                state.youthAcademy || [],
+                player,
+                state.team.leagueId,
+                state.gameMode
+            );
+            if (!regCheck.allowed) return state;
+            const sendToReserve = Boolean(forceReserve) || regCheck.target === 'RESERVE';
+
+            const normLoanFee = Math.max(0, normalizeMonetaryValue(loanFee, 0));
+            const sharePct = Math.max(0, Math.min(100, Math.round(wageSharePct)));
+            const origWage = player.wage || 10_000;
+            const borrowerWage = Math.max(500, Math.round((origWage * sharePct) / 100));
+
+            const curBudget = normalizeMonetaryValue(state.finances.transferBudget);
+            const curBalance = normalizeMonetaryValue(state.finances.balance);
+            const isFreeMode = state.gameMode === 'FREE';
+            if (!isFreeMode) {
+                if (state.finances.ffp?.embargoActive && normLoanFee > 0) return state;
+                if (normLoanFee > curBalance || normLoanFee > curBudget) return state;
+                if (!sendToReserve && state.finances.wageBudget !== undefined) {
+                    const currentSquadWages = state.team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+                    if (currentSquadWages + borrowerWage > state.finances.wageBudget) return state;
+                }
+            }
+
+            const loanedPlayer: Player = {
+                ...player,
+                wage: borrowerWage,
+                morale: 'Contento',
+                isTransferListed: false,
+                isUntouchable: false,
+                loan: {
+                    parentTeamId: lenderClub.id,
+                    parentTeamName: lenderClub.name,
+                    loanedToTeamId: state.team.id,
+                    loanedToTeamName: state.team.name,
+                    seasonsRemaining: 1,
+                    wageSharePct: sharePct,
+                    originalWage: origWage,
+                    loanFee: normLoanFee,
+                    optionToBuyFee: optionToBuyFee && optionToBuyFee > 0 ? normalizeMonetaryValue(optionToBuyFee) : undefined,
+                },
+            };
+
+            const nextBalance = curBalance - normLoanFee;
+            const nextTransferBudget = Math.max(0, curBudget - normLoanFee);
+            const nextWages = sendToReserve ? state.finances.weeklyWages : state.finances.weeklyWages + borrowerWage;
+
+            const updatedAllTeams = state.allTeams.map(t => {
+                if (t.id === lenderClub.id) {
+                    const nextLender = {
+                        ...t,
+                        squad: t.squad.filter(p => p.id !== player.id),
+                        budget: normalizeMonetaryValue(t.budget, 0) + normLoanFee,
+                    };
+                    return { ...nextLender, squadPower: calculateSquadPower(nextLender) };
+                }
+                if (t.id === state.team.id && !sendToReserve) {
+                    const nextMe = { ...t, squad: [...t.squad, loanedPlayer] };
+                    return { ...nextMe, squadPower: calculateSquadPower(nextMe) };
+                }
+                return t;
+            });
+
+            const updatedMyTeam = updatedAllTeams.find(t => t.id === state.team.id)!;
+            const updatedReserve = sendToReserve
+                ? [loanedPlayer, ...(state.youthAcademy || [])]
+                : state.youthAcademy;
+
+            const newsItem: NewsItem = {
+                id: `news_loan_in_${Date.now()}_${player.id}`,
+                headline: `¡CESIÓN OFICIAL! ${player.name} llega cedido al ${state.team.name}`,
+                body: `${player.name} arriba cedido por 1 temporada desde ${lenderClub.name} (${sharePct}% salario${optionToBuyFee ? `, opción de compra de ${formatCurrency(optionToBuyFee)}` : ''}).`,
+                date: formatDate(state.currentDate),
+                type: 'transfer',
+                sourceName: 'Comunicado Oficial',
+                playerId: player.id,
+                playerName: player.name,
+                playerPhoto: player.photo,
+            };
+
+            const ledger = normLoanFee > 0
+                ? appendLedgerEntry(state.finances.ledger, {
+                    id: `led_loan_in_${Date.now()}_${player.id}`,
+                    week: state.currentWeek,
+                    date: formatDate(state.currentDate),
+                    category: 'transfer_in',
+                    label: `Cesión de ${player.name} (${lenderClub.name})`,
+                    amount: -normLoanFee,
+                    balanceAfter: nextBalance,
+                })
+                : state.finances.ledger;
+
+            return {
+                ...state,
+                team: updatedMyTeam,
+                allTeams: updatedAllTeams,
+                youthAcademy: updatedReserve,
+                finances: {
+                    ...state.finances,
+                    balance: nextBalance,
+                    transferBudget: nextTransferBudget,
+                    weeklyWages: nextWages,
+                    balanceHistory: [...(state.finances.balanceHistory || []), nextBalance],
+                    ledger,
+                },
+                newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
+            };
+        }
+
+        case 'LOAN_OUT_PLAYER': {
+            const { playerId, targetTeamId, loanFee, wageSharePct, optionToBuyFee } = action.payload;
+            const inFirstTeam = state.team.squad.find(p => p.id === playerId);
+            const inReserve = (state.youthAcademy || []).find(p => p.id === playerId);
+            const player = inFirstTeam || inReserve;
+            if (!player || player.loan) return state;
+
+            const borrower = state.allTeams.find(t => t.id === targetTeamId);
+            if (!borrower || borrower.id === state.team.id) return state;
+
+            const normLoanFee = Math.max(0, normalizeMonetaryValue(loanFee, 0));
+            const sharePct = Math.max(50, Math.min(100, Math.round(wageSharePct)));
+            const origWage = player.wage || 5_000;
+            const borrowerWage = Math.max(500, Math.round((origWage * sharePct) / 100));
+
+            const curBalance = normalizeMonetaryValue(state.finances.balance);
+            const curBudget = normalizeMonetaryValue(state.finances.transferBudget);
+            const nextBalance = curBalance + normLoanFee;
+            const nextBudget = curBudget + Math.round(normLoanFee * 0.80);
+            const nextWages = inFirstTeam
+                ? Math.max(0, state.finances.weeklyWages - origWage)
+                : state.finances.weeklyWages;
+
+            const loanedPlayer: Player = {
+                ...player,
+                wage: borrowerWage,
+                isTransferListed: false,
+                isUntouchable: false,
+                loan: {
+                    parentTeamId: state.team.id,
+                    parentTeamName: state.team.name,
+                    loanedToTeamId: borrower.id,
+                    loanedToTeamName: borrower.name,
+                    seasonsRemaining: 1,
+                    wageSharePct: sharePct,
+                    originalWage: origWage,
+                    loanFee: normLoanFee,
+                    optionToBuyFee: optionToBuyFee && optionToBuyFee > 0 ? normalizeMonetaryValue(optionToBuyFee) : undefined,
+                },
+            };
+
+            const nextSquad = inFirstTeam ? state.team.squad.filter(p => p.id !== playerId) : state.team.squad;
+            const nextReserve = inReserve ? state.youthAcademy.filter(p => p.id !== playerId) : state.youthAcademy;
+            const nextLineup = state.team.customLineup
+                ? {
+                    ...state.team.customLineup,
+                    starterIds: state.team.customLineup.starterIds.filter(id => id !== playerId),
+                    benchIds: state.team.customLineup.benchIds?.filter(id => id !== playerId),
+                }
+                : undefined;
+
+            const updatedMyTeam = calculateSquadPower({ ...state.team, squad: nextSquad, customLineup: nextLineup });
+            const myTeamWithPower = { ...state.team, squad: nextSquad, customLineup: nextLineup, squadPower: updatedMyTeam };
+
+            const updatedAllTeams = state.allTeams.map(t => {
+                if (t.id === state.team.id) return myTeamWithPower;
+                if (t.id === borrower.id) {
+                    const nextBorrower = { ...t, squad: [...t.squad, loanedPlayer] };
+                    return { ...nextBorrower, squadPower: calculateSquadPower(nextBorrower) };
+                }
+                return t;
+            });
+
+            const newsItem: NewsItem = {
+                id: `news_loan_out_${Date.now()}_${player.id}`,
+                headline: `Cesión cerrada: ${player.name} pasa al ${borrower.name}`,
+                body: `${player.name} jugará a préstamo esta temporada en ${borrower.name} para sumar minutos competitivos.`,
+                date: formatDate(state.currentDate),
+                type: 'transfer',
+                sourceName: 'Comunicado Oficial',
+                playerId: player.id,
+                playerName: player.name,
+                playerPhoto: player.photo,
+            };
+
+            return {
+                ...state,
+                team: myTeamWithPower,
+                allTeams: updatedAllTeams,
+                youthAcademy: nextReserve,
+                finances: {
+                    ...state.finances,
+                    balance: nextBalance,
+                    transferBudget: nextBudget,
+                    weeklyWages: nextWages,
+                    balanceHistory: [...(state.finances.balanceHistory || []), nextBalance],
+                },
+                incomingOffers: state.incomingOffers.filter(o => o.playerId !== playerId),
+                newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
+            };
+        }
+
+        case 'EXERCISE_LOAN_OPTION': {
+            const { playerId } = action.payload;
+            const inFirstTeam = state.team.squad.find(p => p.id === playerId);
+            const inReserve = (state.youthAcademy || []).find(p => p.id === playerId);
+            const player = inFirstTeam || inReserve;
+            if (!player || !player.loan?.optionToBuyFee) return state;
+
+            const buyFee = normalizeMonetaryValue(player.loan.optionToBuyFee);
+            const curBalance = normalizeMonetaryValue(state.finances.balance);
+            const curBudget = normalizeMonetaryValue(state.finances.transferBudget);
+            const isFreeMode = state.gameMode === 'FREE';
+            if (!isFreeMode && (state.finances.ffp?.embargoActive || buyFee > curBalance || buyFee > curBudget)) {
+                return state;
+            }
+
+            const parentId = player.loan.parentTeamId;
+            const parentName = player.loan.parentTeamName;
+            const restoredWage = player.loan.originalWage || player.wage;
+            const permanentPlayer: Player = {
+                ...player,
+                wage: restoredWage,
+                contractYears: 3,
+                morale: 'Feliz',
+                value: calculateIntrinsicPlayerValue(
+                    { ...player, contractYears: 3 },
+                    { leagueId: state.team.leagueId, teamTier: state.team.tier, contractYears: 3 }
+                ),
+                loan: undefined,
+            };
+
+            const replaceInList = (arr: Player[]) => arr.map(p => (p.id === playerId ? permanentPlayer : p));
+            const nextSquad = inFirstTeam ? replaceInList(state.team.squad) : state.team.squad;
+            const nextReserve = inReserve ? replaceInList(state.youthAcademy) : state.youthAcademy;
+            const nextTeam = { ...state.team, squad: nextSquad, squadPower: calculateSquadPower({ ...state.team, squad: nextSquad }) };
+
+            const nextAllTeams = state.allTeams.map(t => {
+                if (t.id === state.team.id) return nextTeam;
+                if (t.id === parentId) return { ...t, budget: normalizeMonetaryValue(t.budget, 0) + buyFee };
+                return t;
+            });
+
+            const nextBalance = curBalance - buyFee;
+            const nextBudget = Math.max(0, curBudget - buyFee);
+            const wageDelta = inFirstTeam ? (restoredWage - player.wage) : 0;
+
+            const newsItem: NewsItem = {
+                id: `news_loan_buy_${Date.now()}_${player.id}`,
+                headline: `¡OPCIÓN DE COMPRA EJERCIDA! ${player.name} ya es del ${state.team.name}`,
+                body: `El club ejecutó la cláusula de compra de ${formatCurrency(buyFee)} acordada con ${parentName} por el pase definitivo de ${player.name}.`,
+                date: formatDate(state.currentDate),
+                type: 'transfer',
+                sourceName: 'Comunicado Oficial',
+                playerId: player.id,
+                playerName: player.name,
+                playerPhoto: player.photo,
+            };
+
+            return {
+                ...state,
+                team: nextTeam,
+                allTeams: nextAllTeams,
+                youthAcademy: nextReserve,
+                finances: {
+                    ...state.finances,
+                    balance: nextBalance,
+                    transferBudget: nextBudget,
+                    weeklyWages: Math.max(0, state.finances.weeklyWages + wageDelta),
+                    balanceHistory: [...(state.finances.balanceHistory || []), nextBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_loan_opt_${Date.now()}_${player.id}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'transfer_in',
+                        label: `Opción de compra: ${player.name} (${parentName})`,
+                        amount: -buyFee,
+                        balanceAfter: nextBalance,
+                    }),
+                },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
             };
         }

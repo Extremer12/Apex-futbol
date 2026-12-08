@@ -87,7 +87,6 @@ export const segundaDivisionTeams: Team[] = [
         id: 911, name: 'UD Almería', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 20000000, transferBudget: 7000000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFFFFF',
         squad: [
             { id: 91101, name: 'Luís Maximiano', position: 'POR', rating: 78, potential: 81, age: 25, value: 6500000, wage: 35000, morale: 'Feliz', contractYears: 4 },
-            { id: 91102, name: 'Lucas Robertone', position: 'CEN', rating: 79, potential: 81, age: 27, value: 8000000, wage: 40000, morale: 'Feliz', contractYears: 4 },
             { id: 91103, name: 'Marc Pubill', position: 'DEF', rating: 78, potential: 84, age: 21, value: 7500000, wage: 25000, morale: 'Feliz', contractYears: 5 },
             { id: 91104, name: 'Alejandro Pozo', position: 'DEF', rating: 76, potential: 77, age: 25, value: 3500000, wage: 22000, morale: 'Contento', contractYears: 3 },
             { id: 91105, name: 'Iddrisu Baba', position: 'CEN', rating: 76, potential: 77, age: 28, value: 3500000, wage: 25000, morale: 'Normal', contractYears: 3 },
@@ -239,7 +238,6 @@ export const zweiteBundesligaTeams: Team[] = [
             { id: 93807, name: 'I. Maza', position: 'CEN', rating: 76, potential: 86, age: 18, value: 6500000, wage: 16000, morale: 'Feliz', contractYears: 5 },
             { id: 93808, name: 'F. Reese', position: 'DEL', rating: 79, potential: 81, age: 26, value: 8500000, wage: 42000, morale: 'Feliz', contractYears: 4 },
             { id: 93809, name: 'P. Dárdai', position: 'DEL', rating: 75, potential: 79, age: 25, value: 3000000, wage: 22000, morale: 'Contento', contractYears: 3 },
-            { id: 93810, name: 'H. Tabaković', position: 'DEL', rating: 77, potential: 77, age: 30, value: 4000000, wage: 32000, morale: 'Feliz', contractYears: 2 },
             { id: 93811, name: 'L. Schuler', position: 'DEL', rating: 74, potential: 77, age: 25, value: 2200000, wage: 18000, morale: 'Normal', contractYears: 3 }
         ]
     },

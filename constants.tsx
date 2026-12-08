@@ -1,6 +1,7 @@
 import { Team } from './types';
-import { getRegionalWageScale } from './services/economy';
-import { ensureMinimumSquadDepth } from './data/teams/squadHelpers';
+import { calculateIntrinsicPlayerValue, getRegionalWageScale } from './services/economy';
+import { ensureMinimumSquadDepth, GENERIC_GENERATED_PLAYERS, localizeGenericSquad } from './data/teams/squadHelpers';
+import { getClubCountryCode, resolveForeignNationalityForClub } from './services/nationalityService';
 import { registerTeamCatalog } from './services/teamCatalogRegistry';
 import { premierLeagueTeams } from './data/teams/premierLeague';
 import { championshipTeams } from './data/teams/championship';
@@ -55,18 +56,38 @@ const rawTeams: Team[] = [
 
 export const TEAMS: Team[] = rawTeams.map(team => {
   const wageScale = getRegionalWageScale(team.leagueId, team.tier);
-  const rawSquad = ensureMinimumSquadDepth(team.squad || [], team.id);
+  const clubCountry = getClubCountryCode(team);
+  const rawSquad = ensureMinimumSquadDepth(team.squad || [], team.id, 70, 18, clubCountry);
+  const normalizedSquad = rawSquad.map(player => {
+    const isGeneric = GENERIC_GENERATED_PLAYERS.has(player);
+    const normalizedVal = player.value && player.value < 10_000 ? player.value * 1_000_000 : (player.value || 1_000_000);
+    const resolvedValue = isGeneric
+      ? calculateIntrinsicPlayerValue(
+          { ...player, value: normalizedVal },
+          { leagueId: team.leagueId, teamTier: team.tier, contractYears: player.contractYears }
+        )
+      : normalizedVal;
+    const updated = {
+      ...player,
+      value: resolvedValue,
+      wage: wageScale !== 1.0
+        ? Math.max(1_000, Math.round((player.wage * wageScale) / 250) * 250)
+        : player.wage
+    };
+    return updated;
+  });
+  // Preserve WeakSet generic tag if rawSquad item was generated filler
+  rawSquad.forEach((orig, idx) => {
+    if (GENERIC_GENERATED_PLAYERS.has(orig)) {
+      GENERIC_GENERATED_PLAYERS.add(normalizedSquad[idx]);
+    }
+  });
+  const localizedSquad = localizeGenericSquad(normalizedSquad, clubCountry, team.id, resolveForeignNationalityForClub);
   return {
     ...team,
     budget: team.budget && team.budget < 10_000 ? team.budget * 1_000_000 : (team.budget || 10_000_000),
     transferBudget: team.transferBudget && team.transferBudget < 10_000 ? team.transferBudget * 1_000_000 : (team.transferBudget || 5_000_000),
-    squad: rawSquad.map(player => ({
-      ...player,
-      value: player.value && player.value < 10_000 ? player.value * 1_000_000 : (player.value || 1_000_000),
-      wage: wageScale !== 1.0
-        ? Math.max(1_000, Math.round((player.wage * wageScale) / 250) * 250)
-        : player.wage
-    }))
+    squad: localizedSquad
   };
 });
 

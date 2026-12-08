@@ -3,6 +3,7 @@ import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
 import { getTacticalMatchup } from '../coaching';
 import { getCoachEffect, getDoctorEffect, getFitnessEffect } from '../staffService';
 import { getRegionalFinancialScale, getRegionalWageScale } from '../economy';
+import { calculateIntrinsicPlayerValue } from '../marketValuation';
 import { generateRandomName } from '../../utils';
 import { generateNameByNationality } from '../nationalityService';
 import { checkDerbyMatch } from './derbyRegistry';
@@ -54,16 +55,30 @@ export const generateYouthPlayer = (
     const positions: Player['position'][] = ['POR', 'DEF', 'CEN', 'DEL'];
     const position = positions[Math.floor(Math.random() * positions.length)];
 
-    let baseRating = 55;
-    if (tier === 'Mid') baseRating = 60;
-    if (tier === 'Top') baseRating = 64;
+    let baseRating = 53;
+    if (tier === 'Mid') baseRating = 57;
+    if (tier === 'Top') baseRating = 61;
 
-    const bonus = Math.max(0, Math.min(15, youthCoachBonus));
-    const rating = Math.min(88, Math.max(45, baseRating + bonus + Math.floor(Math.random() * 13) - 5));
-    const potential = Math.min(94, Math.max(rating + 6, rating + 8 + Math.floor(Math.random() * 10)));
-    const rawMillions = Math.max(0.2, Math.round((rating * rating * rating) / 8000) / 10);
-    const regionFactor = leagueId ? Math.max(0.30, getRegionalFinancialScale(leagueId)) : 1.0;
-    const value = Math.max(150_000, Math.round((rawMillions * 1_000_000 * regionFactor) / 50_000) * 50_000);
+    // Calibrated academy development curve: youthCoach adds up to +7 OVR without flooding 80+ teenagers
+    const bonus = Math.max(0, Math.min(8, Math.round(youthCoachBonus * 0.55)));
+    const variance = Math.floor(Math.random() * 9) - 4;
+    const rating = Math.min(76, Math.max(46, baseRating + bonus + variance));
+
+    // Realistic bell curve for potential (only rare gems break 86+)
+    const baseCeiling = tier === 'Top' ? 76 : tier === 'Mid' ? 72 : 68;
+    const coachCeilingBonus = Math.min(4, Math.floor(bonus / 2));
+    const gemRoll = Math.random();
+    const gemBoost = gemRoll < 0.06 && tier === 'Top'
+        ? 8 + Math.floor(Math.random() * 6) // Rare wonderkid (88-92)
+        : gemRoll < 0.025 && tier === 'Mid'
+            ? 7 + Math.floor(Math.random() * 5)
+            : Math.floor(Math.random() * 9);
+    const potential = Math.min(93, Math.max(rating + 4, baseCeiling + coachCeilingBonus + gemBoost));
+    const age = 16 + Math.floor(Math.random() * 3);
+    const value = calculateIntrinsicPlayerValue(
+        { rating, potential, age, position, contractYears: 3, value: 300_000 },
+        { leagueId, teamTier: tier, contractYears: 3 }
+    );
     const wageScale = leagueId ? getRegionalWageScale(leagueId, tier) : 1.0;
     const wage = Math.max(1_000, Math.round(((value * 0.0028 * wageScale) + 500) / 500) * 500);
     const resolvedNat: PlayerNationality = nationality || 'ARG';
@@ -78,7 +93,7 @@ export const generateYouthPlayer = (
         wage,
         morale: 'Contento',
         contractYears: 3,
-        age: 16 + Math.floor(Math.random() * 3),
+        age,
         nationality: resolvedNat,
         isAcademyProduct: true,
         isTransferListed: false,

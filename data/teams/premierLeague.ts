@@ -29,7 +29,6 @@ export const premierLeagueTeams: Team[] = [
     primaryColor: '#670E36', secondaryColor: '#95BFE5',
     squad: [
       { id: 201, name: 'O. Watkins', position: 'DEL', rating: 85, value: 65, wage: 130000, morale: 'Feliz', contractYears: 4 },
-      { id: 202, name: 'Douglas Luiz', position: 'CEN', rating: 83, value: 60, wage: 75000, morale: 'Contento', contractYears: 3 },
       { id: 203, name: 'E. Martínez', position: 'POR', rating: 85, value: 30, wage: 100000, morale: 'Feliz', contractYears: 4 },
       { id: 204, name: 'M. Diaby', position: 'DEL', rating: 84, value: 65, wage: 130000, morale: 'Contento', contractYears: 5 },
       { id: 205, name: 'Pau Torres', position: 'DEF', rating: 83, value: 50, wage: 100000, morale: 'Feliz', contractYears: 5 },
@@ -176,7 +175,6 @@ export const premierLeagueTeams: Team[] = [
       { id: 811, name: 'P. M. Sarr', position: 'CEN', rating: 78, value: 40, wage: 30000, morale: 'Contento', contractYears: 5 },
       { id: 812, name: 'B. Johnson', position: 'DEL', rating: 78, value: 40, wage: 70000, morale: 'Normal', contractYears: 5 },
       { id: 813, name: 'R. Bentancur', position: 'CEN', rating: 82, value: 40, wage: 75000, morale: 'Contento', contractYears: 3 },
-      { id: 814, name: 'G. Lo Celso', position: 'CEN', rating: 80, value: 25, wage: 70000, morale: 'Descontento', contractYears: 2 },
       { id: 815, name: 'F. Forster', position: 'POR', rating: 74, value: 2, wage: 35000, morale: 'Normal', contractYears: 1 },
       { id: 816, name: 'B. Davies', position: 'DEF', rating: 78, value: 15, wage: 80000, morale: 'Contento', contractYears: 2 },
     ],
@@ -192,7 +190,6 @@ export const premierLeagueTeams: Team[] = [
       { id: 905, name: 'A. Areola', position: 'POR', rating: 81, value: 20, wage: 120000, morale: 'Contento', contractYears: 3 },
       { id: 906, name: 'K. Zouma', position: 'DEF', rating: 80, value: 20, wage: 125000, morale: 'Normal', contractYears: 2 },
       { id: 907, name: 'E. Álvarez', position: 'CEN', rating: 80, value: 35, wage: 100000, morale: 'Contento', contractYears: 4 },
-      { id: 908, name: 'N. Aguerd', position: 'DEF', rating: 79, value: 30, wage: 50000, morale: 'Normal', contractYears: 4 },
       { id: 909, name: 'Emerson', position: 'DEF', rating: 78, value: 18, wage: 95000, morale: 'Contento', contractYears: 3 },
       { id: 910, name: 'V. Coufal', position: 'DEF', rating: 78, value: 15, wage: 65000, morale: 'Contento', contractYears: 2 },
       { id: 911, name: 'T. Soucek', position: 'CEN', rating: 79, value: 30, wage: 65000, morale: 'Normal', contractYears: 3 },
@@ -211,7 +208,6 @@ export const premierLeagueTeams: Team[] = [
       { id: 1002, name: 'João Pedro', position: 'DEL', rating: 79, value: 45, wage: 65000, morale: 'Contento', contractYears: 4 },
       { id: 1003, name: 'P. Estupiñán', position: 'DEF', rating: 80, value: 35, wage: 70000, morale: 'Normal', contractYears: 4 },
       { id: 1004, name: 'L. Dunk', position: 'DEF', rating: 81, value: 25, wage: 80000, morale: 'Feliz', contractYears: 3 },
-      { id: 1005, name: 'P. Groß', position: 'CEN', rating: 82, value: 20, wage: 65000, morale: 'Contento', contractYears: 2 },
       { id: 1006, name: 'S. March', position: 'CEN', rating: 80, value: 30, wage: 50000, morale: 'Normal', contractYears: 3 },
       { id: 1007, name: 'E. Ferguson', position: 'DEL', rating: 76, value: 60, wage: 40000, morale: 'Contento', contractYears: 5 },
       { id: 1008, name: 'B. Verbruggen', position: 'POR', rating: 76, value: 20, wage: 25000, morale: 'Contento', contractYears: 5 },
@@ -229,7 +225,6 @@ export const premierLeagueTeams: Team[] = [
     id: 11, name: 'Fulham', logo: createTeamLogo(TEAM_LOGOS['Fulham'], 'Fulham'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 110, transferBudget: 30, tier: 'Lower', teamMorale: 'Normal',
     primaryColor: '#000000', secondaryColor: '#CC0000',
     squad: [
-      { id: 1101, name: 'J. Palhinha', position: 'CEN', rating: 83, value: 55, wage: 90000, morale: 'Contento', contractYears: 3 },
       { id: 1102, name: 'A. Pereira', position: 'CEN', rating: 79, value: 30, wage: 65000, morale: 'Contento', contractYears: 3 },
       { id: 1103, name: 'B. Leno', position: 'POR', rating: 80, value: 15, wage: 80000, morale: 'Contento', contractYears: 2 },
       { id: 1104, name: 'Willian', position: 'DEL', rating: 79, value: 8, wage: 90000, morale: 'Contento', contractYears: 1 },
@@ -252,7 +247,6 @@ export const premierLeagueTeams: Team[] = [
     primaryColor: '#1B458F', secondaryColor: '#C4122E',
     squad: [
       { id: 1201, name: 'E. Eze', position: 'CEN', rating: 81, value: 55, wage: 100000, morale: 'Feliz', contractYears: 4 },
-      { id: 1202, name: 'M. Olise', position: 'DEL', rating: 80, value: 60, wage: 100000, morale: 'Feliz', contractYears: 4 },
       { id: 1203, name: 'M. Guéhi', position: 'DEF', rating: 80, value: 40, wage: 80000, morale: 'Contento', contractYears: 3 },
       { id: 1204, name: 'C. Doucouré', position: 'CEN', rating: 81, value: 35, wage: 65000, morale: 'Contento', contractYears: 4 },
       { id: 1205, name: 'S. Johnstone', position: 'POR', rating: 79, value: 15, wage: 40000, morale: 'Contento', contractYears: 3 },
@@ -273,7 +267,6 @@ export const premierLeagueTeams: Team[] = [
     id: 13, name: 'Brentford', logo: createTeamLogo(TEAM_LOGOS['Brentford'], 'Brentford'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 100, transferBudget: 30, tier: 'Lower', teamMorale: 'Normal',
     primaryColor: '#E30613', secondaryColor: '#F9F9F9',
     squad: [
-      { id: 1301, name: 'I. Toney', position: 'DEL', rating: 80, value: 50, wage: 100000, morale: 'Normal', contractYears: 1 },
       { id: 1302, name: 'B. Mbeumo', position: 'DEL', rating: 79, value: 40, wage: 70000, morale: 'Contento', contractYears: 3 },
       { id: 1303, name: 'R. Henry', position: 'DEF', rating: 77, value: 25, wage: 50000, morale: 'Normal', contractYears: 4 },
       { id: 1304, name: 'M. Flekken', position: 'POR', rating: 79, value: 18, wage: 35000, morale: 'Contento', contractYears: 4 },
@@ -361,7 +354,6 @@ export const premierLeagueTeams: Team[] = [
     id: 17, name: 'Wolves', logo: createTeamLogo(TEAM_LOGOS['Wolverhampton'], 'Wolverhampton'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 100, transferBudget: 30, tier: 'Lower', teamMorale: 'Normal',
     primaryColor: '#FDB913', secondaryColor: '#231F20',
     squad: [
-      { id: 1701, name: 'P. Neto', position: 'DEL', rating: 80, value: 45, wage: 90000, morale: 'Normal', contractYears: 3 },
       { id: 1702, name: 'M. Cunha', position: 'DEL', rating: 81, value: 55, wage: 100000, morale: 'Contento', contractYears: 4 },
       { id: 1703, name: 'C. Dawson', position: 'DEF', rating: 78, value: 5, wage: 55000, morale: 'Normal', contractYears: 1 },
       { id: 1704, name: 'José Sá', position: 'POR', rating: 81, value: 20, wage: 40000, morale: 'Contento', contractYears: 3 },

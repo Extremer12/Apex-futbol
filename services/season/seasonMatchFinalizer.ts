@@ -300,14 +300,6 @@ export const processEndOfSeasonAwardsAndReset = (params: {
     const allPlayers = processedTeams.flatMap(t => t.squad);
     allPlayers.forEach(p => {
         if (!p.stats) return;
-
-        const performanceBonus = (p.stats.goals * 0.4) + (p.stats.assists * 0.2);
-        if (performanceBonus > 0) {
-            const curVal = normalizeMonetaryValue(p.value, 300_000);
-            const pctBoost = Math.min(0.22, performanceBonus * 0.012);
-            p.value = Math.max(100_000, Math.round((curVal * (1 + pctBoost)) / 50_000) * 50_000);
-        }
-
         p.stats = { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
     });
 

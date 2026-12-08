@@ -152,8 +152,21 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
     const ovrText = (p: Player) => {
         const lvl = scoutLevel(p);
         if (lvl >= 100) return String(p.rating);
-        const r = Math.max(1, Math.ceil(5 * (1 - lvl / 100)));
-        return `${Math.max(1, p.rating - r)}-${Math.min(99, p.rating + r)}`;
+        const spread = Math.max(1, Math.ceil(5 * (1 - lvl / 100)));
+        // Asymmetric deterministic window offset so unscouted 82 vs 85 targets don't share identical center ranges
+        const leftOffset = Math.abs((p.id * 7 + p.name.length * 3) % (spread + 1));
+        const minOvr = Math.max(40, p.rating - Math.max(1, spread - Math.floor(leftOffset / 2)));
+        const maxOvr = Math.min(99, minOvr + spread * 2);
+        return `${minOvr}-${maxOvr}`;
+    };
+
+    const potentialLabel = (p: Player) => {
+        const lvl = scoutLevel(p);
+        if (lvl < 50) return '? (Ojea 50%+)';
+        const pot = getPlayerPotential(p);
+        if (lvl >= 100) return `${pot}`;
+        const spread = lvl >= 75 ? 2 : 4;
+        return `${Math.max(p.rating, pot - spread)}-${Math.min(99, pot + spread)}`;
     };
 
     const selectedTeam = selected ? playerTeamMap.get(selected.id) : undefined;
@@ -237,6 +250,9 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
                                         <div className="flex items-center gap-1.5">
                                             <p className="text-sm font-bold text-white truncate">{player.name}</p>
                                             <span title={meta.name} className="shrink-0">{meta.flag}</span>
+                                            {player.loan && (
+                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-sky-500/15 text-sky-300 shrink-0">Cedido</span>
+                                            )}
                                         </div>
                                         <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 min-w-0">
                                             <span className="font-bold text-slate-300">{positionLabel[player.position]}</span>
@@ -380,7 +396,7 @@ export const TransfersMarketTab: React.FC<TransfersMarketTabProps> = React.memo(
                             <StatCell label="Edad" value={`${getPlayerAge(selected)}`} />
                             <StatCell label="Contrato" value={`${selected.contractYears} años`} />
                             <StatCell label="Valor" value={formatTransferFee(selected.value)} accent="text-emerald-400" />
-                            <StatCell label="Salario est." value={formatWeeklyWage(getExpectedWage(selected, myTeam.tier, 'FirstTeam'))} />
+                            <StatCell label="Potencial" value={potentialLabel(selected)} accent={scoutLevel(selected) >= 50 ? 'text-[var(--apex-gold)]' : 'text-slate-400'} />
                             <StatCell label="Ojeo" value={`${scoutLevel(selected)}%`} accent={scoutLevel(selected) >= 100 ? 'text-emerald-400' : 'text-amber-400'} />
                         </div>
 

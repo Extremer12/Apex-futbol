@@ -1,0 +1,157 @@
+import { LeagueId, Player, Team } from '../types';
+import { normalizeMonetaryValue } from '../utils';
+
+const MARKET_VALUE_LEAGUE_SCALES: Record<string, number> = {
+    // Big 5 European Leagues
+    [LeagueId.PREMIER_LEAGUE]: 1.00,
+    [LeagueId.LA_LIGA]: 0.90,
+    [LeagueId.BUNDESLIGA]: 0.90,
+    [LeagueId.SERIE_A]: 0.90,
+    [LeagueId.LIGUE_1]: 0.88,
+
+    // Tier-2 European Export & Major Americas
+    [LeagueId.PRIMEIRA_LIGA]: 0.68,
+    [LeagueId.EREDIVISIE]: 0.66,
+    [LeagueId.CHAMPIONSHIP]: 0.58,
+    [LeagueId.BRASILEIRAO]: 0.55,
+    [LeagueId.LIGA_MX]: 0.50,
+    [LeagueId.MLS]: 0.48,
+    [LeagueId.LIGA_ARGENTINA]: 0.42,
+
+    // European Second Divisions
+    [LeagueId.SEGUNDA_DIVISION_ESP]: 0.36,
+    [LeagueId.ZWEITE_BUNDESLIGA]: 0.36,
+    [LeagueId.SERIE_B_ITA]: 0.35,
+    [LeagueId.LIGUE_2]: 0.34,
+
+    // Other South American First Divisions
+    [LeagueId.PRIMERA_A_COLOMBIA]: 0.30,
+    [LeagueId.PRIMERA_DIVISION_CHILE]: 0.30,
+    [LeagueId.COPA_DE_PRIMERA]: 0.28,
+    [LeagueId.LIGA_URUGUAYA]: 0.28,
+    [LeagueId.LIGA_ECUADOR]: 0.30,
+
+    // Second Tiers & Lower Confederations
+    [LeagueId.PRIMERA_NACIONAL]: 0.20,
+    [LeagueId.SERIE_B_BR]: 0.22,
+    [LeagueId.LIGA_EXPANSION_MX]: 0.22,
+    [LeagueId.PRIMERA_B_CHILE]: 0.16,
+    [LeagueId.PRIMERA_B_COLOMBIA]: 0.16,
+
+    // Guest CWC Confederations
+    AFC: 0.52,
+    CAF: 0.22,
+    OFC: 0.10,
+    CONMEBOL: 0.28,
+};
+
+/**
+ * Returns regional market liquidity / valuation multiplier for a club's competition.
+ */
+export function getLeagueMarketValueScale(leagueId?: string, teamTier?: Team['tier']): number {
+    if (!leagueId) return 0.75;
+    if (leagueId === 'AFC') {
+        return teamTier === 'Top' ? 0.62 : 0.38;
+    }
+    return MARKET_VALUE_LEAGUE_SCALES[leagueId] ?? 0.65;
+}
+
+/**
+ * Non-linear European Big-5 baseline valuation curve by OVR (EUR).
+ */
+function getBaseOvrMarketValue(rating: number): number {
+    const r = Math.max(45, Math.min(99, rating));
+    if (r >= 91) return 165_000_000 + (r - 91) * 18_000_000;
+    if (r >= 88) return 115_000_000 + (r - 88) * 16_500_000;
+    if (r >= 85) return 70_000_000 + (r - 85) * 15_000_000;
+    if (r >= 82) return 38_000_000 + (r - 82) * 10_500_000;
+    if (r >= 79) return 19_000_000 + (r - 79) * 6_200_000;
+    if (r >= 75) return 8_500_000 + (r - 75) * 2_600_000;
+    if (r >= 70) return 3_000_000 + (r - 70) * 1_100_000;
+    if (r >= 64) return 900_000 + (r - 64) * 350_000;
+    return 180_000 + Math.max(0, r - 45) * 38_000;
+}
+
+export interface IntrinsicValueContext {
+    leagueId?: string;
+    teamTier?: Team['tier'];
+    contractYears?: number;
+}
+
+/**
+ * Computes realistic Transfermarkt / EA FC intrinsic market value in EUR integers
+ * from OVR, Age, Potential headroom, Position, Contract length, Season Form and League Prestige.
+ */
+export function calculateIntrinsicPlayerValue(
+    player: Pick<Player, 'rating' | 'potential' | 'age' | 'position' | 'contractYears' | 'stats' | 'value'>,
+    context?: IntrinsicValueContext
+): number {
+    const rating = Math.max(45, Math.min(99, player.rating || 68));
+    const age = player.age ?? 25;
+    const potential = Math.max(rating, player.potential ?? (age <= 21 ? rating + 6 : age <= 25 ? rating + 2 : rating));
+    const headroom = Math.max(0, potential - rating);
+    const contractYears = context?.contractYears ?? player.contractYears ?? 3;
+
+    const baseVal = getBaseOvrMarketValue(rating);
+
+    // 1. Age & upside multiplier
+    let ageMult = 1.0;
+    if (age <= 20) {
+        ageMult = Math.min(1.58, 1.12 + headroom * 0.032);
+    } else if (age <= 24) {
+        ageMult = Math.min(1.34, 1.08 + headroom * 0.022);
+    } else if (age <= 27) {
+        ageMult = 1.00 + Math.min(0.10, headroom * 0.012);
+    } else if (age <= 29) {
+        ageMult = 0.85;
+    } else if (age <= 31) {
+        ageMult = 0.60;
+    } else if (age <= 33) {
+        ageMult = 0.38;
+    } else if (age <= 35) {
+        ageMult = 0.22;
+    } else {
+        ageMult = 0.13;
+    }
+
+    // 2. Positional market premium
+    const posMult = player.position === 'DEL'
+        ? 1.06
+        : player.position === 'CEN'
+            ? 1.02
+            : player.position === 'DEF'
+                ? 0.94
+                : 0.84; // POR
+
+    // 3. Contract leverage multiplier (Bosman discount on <=1y left)
+    const contractMult = contractYears <= 0
+        ? 0.70
+        : contractYears === 1
+            ? 0.76
+            : contractYears === 2
+                ? 0.93
+                : contractYears >= 4
+                    ? 1.05
+                    : 1.00;
+
+    // 4. Recent seasonal output factor (bounded, never compounds year-over-year)
+    let formMult = 1.0;
+    if (player.stats && (player.stats.appearances || 0) >= 8) {
+        const apps = Math.max(8, player.stats.appearances);
+        const contrib = player.position === 'DEL' || player.position === 'CEN'
+            ? (player.stats.goals + player.stats.assists * 0.7) / apps
+            : (player.stats.cleanSheets || 0) / apps;
+        if (contrib >= 0.55) formMult = 1.12;
+        else if (contrib >= 0.35) formMult = 1.06;
+        else if (contrib < 0.12 && apps >= 18 && player.position === 'DEL') formMult = 0.92;
+    }
+
+    // 5. League market liquidity scale
+    const leagueScale = getLeagueMarketValueScale(context?.leagueId, context?.teamTier);
+
+    const raw = baseVal * ageMult * posMult * contractMult * formMult * leagueScale;
+    const rounded = Math.round(raw / 50_000) * 50_000;
+    const fallbackSanitized = normalizeMonetaryValue(player.value, 150_000);
+    if (!Number.isFinite(rounded) || rounded <= 0) return fallbackSanitized;
+    return Math.max(150_000, rounded);
+}

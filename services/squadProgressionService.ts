@@ -1,14 +1,18 @@
-import { Team, Player, SquadPower, CountryCode, PlayerNationality } from '../types';
+import { Team, Player, SquadPower, CountryCode, PlayerNationality, LeagueTableRow } from '../types';
 import { generateYouthPlayer, generatePlayerId } from './simulation';
 import { isTransferWindowOpen, normalizeMonetaryValue } from '../utils';
-import { getRegionalFinancialScale, getRegionalWageScale } from './economy';
+import { getBaseWeeklyIncome, getRegionalFinancialScale, getRegionalWageScale } from './economy';
+import { calculateIntrinsicPlayerValue } from './marketValuation';
+import { processSeasonLoans } from './loanService';
 import {
     ensureSquadNationalities,
     generateNameByNationality,
+    getClubCountryCode,
     getLeagueCountryCode,
     getRegenDestinationCountries,
     resolvePlayerNationality
 } from './nationalityService';
+import { evolvePlayerSeason, PlayerProgressionContext } from './playerProgressionEngine';
 import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
 
 export { isTransferWindowOpen };
@@ -90,78 +94,18 @@ export function calculateSquadPower(team: Team): SquadPower {
  * Realistic player aging, progression, and retirement curve.
  * Youngsters grow towards potential; prime players consolidate; veterans experience gradual, then accelerated decline.
  */
-export function processPlayerAgingAndProgression(player: Player): {
+/**
+ * Evolves a player's age, OVR, market value and dynamic potential across one season
+ * based on minutes played, positional output, staff, facilities and morale.
+ */
+export function processPlayerAgingAndProgression(
+    player: Player,
+    context?: PlayerProgressionContext
+): {
     updatedPlayer: Player;
     retired: boolean;
 } {
-    const age = (player.age || 24) + 1;
-    let rating = player.rating;
-    let value = normalizeMonetaryValue(player.value, 300_000);
-    const potential = player.potential || Math.min(99, rating + (age <= 21 ? 8 : age <= 25 ? 4 : 1));
-
-    let retired = false;
-
-    if (age <= 21) {
-        // High Youth Growth: +1 to +4 OVR per year (bounded by potential)
-        const growth = Math.floor(Math.random() * 4) + 1;
-        rating = Math.min(potential, rating + growth);
-        value = Math.max(150_000, Math.round((value * 1.35 + 250_000) / 50_000) * 50_000);
-    } else if (age <= 25) {
-        // Developing Prime: +1 to +2 OVR per year towards potential
-        if (rating < potential) {
-            const growth = Math.floor(Math.random() * 2) + 1;
-            rating = Math.min(potential, rating + growth);
-        }
-        value = Math.max(150_000, Math.round((value * 1.15 + 150_000) / 50_000) * 50_000);
-    } else if (age <= 29) {
-        // Absolute Peak / Prime: stability, +/- 1 fluctuation
-        const delta = Math.floor(Math.random() * 3) - 1; // -1, 0, or +1
-        rating = Math.max(50, Math.min(potential, rating + delta));
-    } else if (age <= 32) {
-        // Early Veteran: slight plateau/minor decline (-0 to -1 OVR)
-        const decline = Math.random() < 0.65 ? 1 : 0;
-        rating = Math.max(45, rating - decline);
-        value = Math.max(150_000, Math.round((value * 0.80) / 50_000) * 50_000);
-    } else if (age <= 35) {
-        // Veteran Decline: -1 to -3 OVR per year, lower market value
-        const decline = Math.floor(Math.random() * 3) + 1;
-        rating = Math.max(40, rating - decline);
-        value = Math.max(100_000, Math.round((value * 0.60) / 50_000) * 50_000);
-
-        // Retirement chance starts (10% at 33, 20% at 34, 30% at 35)
-        const retireProb = age === 33 ? 0.10 : age === 34 ? 0.20 : 0.30;
-        if (Math.random() < retireProb) {
-            retired = true;
-        }
-    } else {
-        // Elder Decline (36+): -2 to -5 OVR per year, high retirement rate
-        const decline = Math.floor(Math.random() * 4) + 2;
-        rating = Math.max(38, rating - decline);
-        value = Math.max(100_000, Math.round((value * 0.40) / 50_000) * 50_000);
-
-        // Escalating retirement chance
-        const retireProb = age === 36 ? 0.45 : age === 37 ? 0.65 : age === 38 ? 0.85 : 0.98;
-        if (Math.random() < retireProb || rating < 68) {
-            retired = true;
-        }
-    }
-
-    const updatedPlayer: Player = {
-        ...player,
-        age,
-        rating,
-        potential,
-        value,
-        contractYears: Math.max(0, player.contractYears - 1),
-        condition: 100,
-        isInjured: false,
-        isSuspended: false,
-        injuryWeeksRemaining: 0,
-        suspensionWeeksRemaining: 0,
-        stats: player.stats ? { ...player.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 }
-    };
-
-    return { updatedPlayer, retired };
+    return evolvePlayerSeason(player, context);
 }
 
 /**
@@ -182,18 +126,24 @@ export function generateRegenPlayer(
 
     const nationality: PlayerNationality = retiredPlayer.nationality || fallbackNationality;
 
-    // Initial rating is modest (60-73), so they must develop over seasons
-    const baseInitial = teamTier === 'Top' ? 67 : teamTier === 'Mid' ? 63 : 59;
-    const rating = Math.max(55, Math.min(73, baseInitial + Math.floor(Math.random() * 9) - 4));
+    // Initial rating starts modest (55-70) so regens earn minutes to realize ceiling
+    const baseInitial = teamTier === 'Top' ? 66 : teamTier === 'Mid' ? 62 : 58;
+    const rating = Math.max(55, Math.min(70, baseInitial + Math.floor(Math.random() * 7) - 3));
 
-    // Potential is proportional to the retired player's legacy (up to 88-94 for superstars)
-    const retiredLegacy = retiredPlayer.potential || (retiredPlayer.rating + 10);
-    const potential = Math.max(rating + 8, Math.min(94, Math.round(retiredLegacy * 0.95 + (Math.random() * 6 - 3))));
+    // Potential reflects retired star legacy without causing 90+ OVR inflation over 5 seasons
+    const retiredLegacy = retiredPlayer.potential || (retiredPlayer.rating + 6);
+    const tierCap = teamTier === 'Top' ? 93 : teamTier === 'Mid' ? 88 : 83;
+    const variance = Math.floor(Math.random() * 7) - 4;
+    const rawPot = retiredLegacy >= 88
+        ? Math.round(retiredLegacy * 0.93 + variance)
+        : Math.round(retiredLegacy * 0.90 + variance);
+    const potential = Math.max(rating + 6, Math.min(tierCap, rawPot));
 
     const age = 17 + Math.floor(Math.random() * 3); // 17, 18, or 19
-    const rawMillions = Math.max(0.3, Math.round((rating * rating * rating) / 7500) / 10);
-    const regionFactor = leagueId ? Math.max(0.30, getRegionalFinancialScale(leagueId)) : 1.0;
-    const value = Math.max(150_000, Math.round((rawMillions * 1_000_000 * regionFactor) / 50_000) * 50_000);
+    const value = calculateIntrinsicPlayerValue(
+        { rating, potential, age, position, contractYears: 4, value: 300_000 },
+        { leagueId, teamTier, contractYears: 4 }
+    );
     const wageScale = leagueId ? getRegionalWageScale(leagueId, teamTier) : 1.0;
     const wage = Math.max(1_000, Math.round(((value * 0.0028 * wageScale) + 400) / 500) * 500);
 
@@ -218,12 +168,52 @@ export function generateRegenPlayer(
     };
 }
 
+/**
+ * Replenishes annual budgets for AI clubs based on league broadcast rights, tier & final table standing
+ * so AI teams remain competitive buyers across 10+ seasons without deadlocking or hoarding billions.
+ */
+export function replenishAIClubBudgets(
+    teams: Team[],
+    userTeamId: number,
+    standingsMap?: Map<number, { position: number; total: number }>
+): Team[] {
+    return teams.map(team => {
+        if (team.id === userTeamId) return team;
+
+        const weeklyBase = getBaseWeeklyIncome(team.leagueId || '');
+        const tierMult = team.tier === 'Top' ? 1.45 : team.tier === 'Mid' ? 0.90 : 0.48;
+        const standing = standingsMap?.get(team.id);
+        const prizeMult = standing
+            ? (standing.position === 1 ? 1.42 : standing.position <= 4 ? 1.20 : 1.0)
+            : 1.0;
+
+        const annualPool = Math.round(weeklyBase * 18 * tierMult * prizeMult);
+        const minFloor = Math.max(400_000, Math.round(weeklyBase * 3.5));
+        const maxCap = Math.round(weeklyBase * (team.tier === 'Top' ? 120 : team.tier === 'Mid' ? 75 : 42));
+
+        const curBudget = normalizeMonetaryValue(team.budget, minFloor);
+        const nextBudget = Math.min(maxCap, Math.max(minFloor, Math.round(curBudget * 0.65 + annualPool)));
+        const nextTransferBudget = Math.min(
+            Math.round(nextBudget * 0.65),
+            Math.max(Math.round(minFloor * 0.45), Math.round(annualPool * 0.62))
+        );
+
+        return {
+            ...team,
+            budget: nextBudget,
+            transferBudget: nextTransferBudget,
+        };
+    });
+}
+
 export interface NotableTransferRecord {
     playerName: string;
     fromTeam: string;
     toTeam: string;
     fee: number;
     rating: number;
+    position?: string;
+    season?: number;
 }
 
 /**
@@ -299,6 +289,7 @@ export function simulateAITransferWindow(
 
         // Safe floor >= 17 unlocks Benfica/Ajax/Feyenoord/Chelsea/PSG while protecting 16-player clubs
         const isEligibleCandidate = (p: Player, seller: Team): boolean => {
+            if (p.loan) return false;
             if (p.position !== targetPos) return false;
             if (p.position === 'POR' && seller.squad.filter(x => x.position === 'POR').length <= 2) return false;
             const age = p.age || 25;
@@ -338,6 +329,7 @@ export function simulateAITransferWindow(
         let candidates = seller.squad.filter(p => isEligibleCandidate(p, seller));
         if (candidates.length === 0 && isMarqueeSlot) {
             candidates = seller.squad.filter(p =>
+                !p.loan &&
                 p.position === targetPos &&
                 p.rating >= 74 &&
                 (p.age || 25) <= 29 &&
@@ -371,12 +363,24 @@ export function simulateAITransferWindow(
         seller.budget = sellerBudget + fee;
         seller.transferBudget = normalizeMonetaryValue(seller.transferBudget, 0) + Math.round(fee * 0.75);
 
-        // Move player
+        // Move player & re-value according to the buyer's league market scale
         seller.squad = seller.squad.filter(p => p.id !== playerToBuy.id);
+        const nextContract = 3 + Math.floor(Math.random() * 2);
+        const revaluedAtBuyer = calculateIntrinsicPlayerValue(
+            { ...playerToBuy, contractYears: nextContract },
+            { leagueId: buyer.leagueId, teamTier: buyer.tier, contractYears: nextContract }
+        );
+        const buyerWageScale = getRegionalWageScale(buyer.leagueId, buyer.tier);
+        const sellerWageScale = Math.max(0.15, getRegionalWageScale(seller.leagueId, seller.tier));
+        const adjustedWage = Math.max(
+            1_000,
+            Math.round(((playerToBuy.wage || 10_000) * (buyerWageScale / sellerWageScale)) / 500) * 500
+        );
         const playerInNewClub: Player = {
             ...playerToBuy,
-            value: normalizedVal,
-            contractYears: 3 + Math.floor(Math.random() * 2),
+            value: revaluedAtBuyer,
+            wage: adjustedWage,
+            contractYears: nextContract,
             morale: 'Contento',
             isTransferListed: false
         };
@@ -427,7 +431,11 @@ export function simulateWeeklyAITransfers(
 export function processFullSeasonSquadProgression(
     allTeams: Team[],
     userTeamId: number,
-    userReserve: Player[] = []
+    userReserve: Player[] = [],
+    options?: {
+        leagueTables?: Record<string, LeagueTableRow[]>;
+        userFacilityLevel?: number;
+    }
 ): {
     updatedTeams: Team[];
     updatedUserReserve: Player[];
@@ -439,16 +447,48 @@ export function processFullSeasonSquadProgression(
     const regensPool: { regen: Player; sourceTeamId: number }[] = [];
     let regensCount = 0;
 
-    // 1. Process aging, growth, decline and retirements across ALL teams
+    // Precompute club league placement lookup
+    const standingsMap = new Map<number, { position: number; total: number }>();
+    if (options?.leagueTables) {
+        Object.values(options.leagueTables).forEach(entries => {
+            if (!Array.isArray(entries)) return;
+            entries.forEach((entry, idx) => {
+                standingsMap.set(entry.teamId, { position: idx + 1, total: entries.length });
+            });
+        });
+    }
+
+    const buildTeamProgressionCtx = (team: Team, inReserve: boolean = false): PlayerProgressionContext => {
+        const standing = standingsMap.get(team.id);
+        const coachYouthDev = team.coach?.youthDevelopment ?? team.coach?.prestige ?? 62;
+        const youthCoachPower = team.clubStaff?.youthCoach?.power ?? (team.tier === 'Top' ? 76 : team.tier === 'Mid' ? 65 : 55);
+        const facilityLevel = team.id === userTeamId
+            ? (options?.userFacilityLevel ?? 2)
+            : (team.tier === 'Top' ? 4 : team.tier === 'Mid' ? 3 : 2);
+        return {
+            teamTier: team.tier,
+            leagueId: team.leagueId,
+            leaguePosition: standing?.position,
+            leagueSize: standing?.total,
+            coachYouthDevelopment: coachYouthDev,
+            youthCoachPower,
+            facilityLevel,
+            teamMorale: team.teamMorale,
+            inReserve
+        };
+    };
+
+    // 1. Process aging, merit growth, dynamic potential, decline and retirements across ALL teams
     const teamsAfterAging = allTeams.map(team => {
-        const homeCountry = getLeagueCountryCode(team.leagueId);
-        const squadWithNats = ensureSquadNationalities(team.squad, team.leagueId);
+        const homeCountry = getClubCountryCode(team);
+        const squadWithNats = ensureSquadNationalities(team.squad, team.leagueId, { clubCountry: homeCountry });
         const remainingSquad: Player[] = [];
+        const ctx = buildTeamProgressionCtx(team, false);
 
         for (const player of squadWithNats) {
-            const { updatedPlayer, retired } = processPlayerAgingAndProgression(player);
+            const { updatedPlayer, retired } = processPlayerAgingAndProgression(player, ctx);
             if (retired) {
-                const nat = resolvePlayerNationality(player, team.leagueId);
+                const nat = resolvePlayerNationality(player, team.leagueId, { clubCountry: homeCountry });
                 if (player.rating >= 76) {
                     retiredLegends.push({
                         name: player.name,
@@ -476,13 +516,14 @@ export function processFullSeasonSquadProgression(
 
     // 1b. Also age and develop players in User's Reserve/Cantera
     const userTeamRef = teamsAfterAging.find(t => t.id === userTeamId);
-    const userHomeCountry = getLeagueCountryCode(userTeamRef?.leagueId);
+    const userHomeCountry = userTeamRef ? getClubCountryCode(userTeamRef) : getLeagueCountryCode(undefined);
+    const userReserveCtx = userTeamRef ? buildTeamProgressionCtx(userTeamRef, true) : { inReserve: true };
     const updatedUserReserve: Player[] = [];
 
-    for (const rPlayer of ensureSquadNationalities(userReserve, userTeamRef?.leagueId)) {
-        const { updatedPlayer, retired } = processPlayerAgingAndProgression(rPlayer);
+    for (const rPlayer of ensureSquadNationalities(userReserve, userTeamRef?.leagueId, { clubCountry: userHomeCountry })) {
+        const { updatedPlayer, retired } = processPlayerAgingAndProgression(rPlayer, userReserveCtx);
         if (retired) {
-            const nat = resolvePlayerNationality(rPlayer, userTeamRef?.leagueId);
+            const nat = resolvePlayerNationality(rPlayer, userTeamRef?.leagueId, { clubCountry: userHomeCountry });
             const regen = generateRegenPlayer({ ...rPlayer, nationality: nat }, userTeamRef?.tier || 'Mid', userHomeCountry, userTeamRef?.leagueId);
             regensPool.push({ regen, sourceTeamId: userTeamId });
             regensCount++;
@@ -492,24 +533,30 @@ export function processFullSeasonSquadProgression(
     }
 
     // 2. Route 1:1 Regens to clubs matching their nationality without overflowing any squad
-    const teamsByCountry = new Map<CountryCode, Team[]>();
+    const teamsByExactCountry = new Map<PlayerNationality, Team[]>();
+    const teamsByPlayableLeagueCountry = new Map<CountryCode, Team[]>();
     for (const team of teamsAfterAging) {
-        const c = getLeagueCountryCode(team.leagueId);
-        const list = teamsByCountry.get(c) || [];
-        list.push(team);
-        teamsByCountry.set(c, list);
+        const exact = getClubCountryCode(team);
+        const exactList = teamsByExactCountry.get(exact) || [];
+        exactList.push(team);
+        teamsByExactCountry.set(exact, exactList);
+
+        const leagueC = getLeagueCountryCode(team.leagueId);
+        const leagueList = teamsByPlayableLeagueCountry.get(leagueC) || [];
+        leagueList.push(team);
+        teamsByPlayableLeagueCountry.set(leagueC, leagueList);
     }
 
     for (const { regen, sourceTeamId } of regensPool) {
         const nat = regen.nationality || 'ARG';
         const candidateCountries = getRegenDestinationCountries(nat);
 
-        // If user's club is from the regen's country and Reserve has room, prioritize routing some domestic regens to user academy
-        const userInCountry = candidateCountries.includes(userHomeCountry);
+        // If user's club matches regen nation (exact or league) and Reserve has room, route domestic talent to user academy
+        const userMatches = nat === userHomeCountry || candidateCountries.includes(userHomeCountry as CountryCode);
         const userFirstTeamFull = (userTeamRef?.squad.length || 0) >= MAX_FIRST_TEAM_SIZE;
         const userReserveHasRoom = updatedUserReserve.length < MAX_RESERVE_SIZE;
 
-        if (userInCountry && userReserveHasRoom && !(userFirstTeamFull && !userReserveHasRoom)) {
+        if (userMatches && userReserveHasRoom && !(userFirstTeamFull && !userReserveHasRoom)) {
             const isFromUserClub = sourceTeamId === userTeamId;
             if (isFromUserClub || Math.random() < 0.20) {
                 updatedUserReserve.push(regen);
@@ -517,11 +564,15 @@ export function processFullSeasonSquadProgression(
             }
         }
 
-        // Gather AI clubs matching the nationality country (prefer clubs below 28 players, max 31)
-        let matchingClubs: Team[] = [];
-        for (const c of candidateCountries) {
-            const cTeams = teamsByCountry.get(c) || [];
-            matchingClubs.push(...cTeams.filter(t => t.id !== userTeamId && t.squad.length < MAX_FIRST_TEAM_SIZE));
+        // Prefer exact member association match first (keeps TUN/JPN/WAL/CAN regens local!)
+        let matchingClubs: Team[] = (teamsByExactCountry.get(nat) || [])
+            .filter(t => t.id !== userTeamId && t.squad.length < MAX_FIRST_TEAM_SIZE);
+
+        if (matchingClubs.length === 0) {
+            for (const c of candidateCountries) {
+                const cTeams = teamsByPlayableLeagueCountry.get(c) || [];
+                matchingClubs.push(...cTeams.filter(t => t.id !== userTeamId && t.squad.length < MAX_FIRST_TEAM_SIZE));
+            }
         }
 
         if (matchingClubs.length === 0) {
@@ -540,7 +591,7 @@ export function processFullSeasonSquadProgression(
     // 3. Safety floor for AI clubs only (minimum 18 players so every club can field an XI)
     for (const team of teamsAfterAging) {
         const isUserTeam = team.id === userTeamId;
-        const homeCountry = getLeagueCountryCode(team.leagueId);
+        const homeCountry = getClubCountryCode(team);
         if (!isUserTeam) {
             const youthCoach = team.clubStaff?.youthCoach;
             const youthBonus = youthCoach ? Math.max(0, Math.min(12, Math.round(((youthCoach.power - 50) / 50) * 10))) : 0;
@@ -554,8 +605,16 @@ export function processFullSeasonSquadProgression(
         }
     }
 
-    // 4. Simulate AI-to-AI transfer market
-    const { updatedTeams: teamsAfterTransfers, notableTransfers } = simulateAITransferWindow(teamsAfterAging, userTeamId);
+    // 3b. Settle expired loans (return loaned players back to parent club after evolving on loan)
+    const { updatedTeams: teamsAfterLoans, updatedUserReserve: reserveAfterLoans } = processSeasonLoans(
+        teamsAfterAging,
+        userTeamId,
+        updatedUserReserve
+    );
+
+    // 3c. Replenish AI club budgets & simulate active AI-to-AI transfer market
+    const teamsWithReplenishedBudgets = replenishAIClubBudgets(teamsAfterLoans, userTeamId, standingsMap);
+    const { updatedTeams: teamsAfterTransfers, notableTransfers } = simulateAITransferWindow(teamsWithReplenishedBudgets, userTeamId);
 
     // 5. Recalculate dynamic squad power for every club
     const finalTeams = teamsAfterTransfers.map(team => ({
@@ -565,7 +624,7 @@ export function processFullSeasonSquadProgression(
 
     return {
         updatedTeams: finalTeams,
-        updatedUserReserve,
+        updatedUserReserve: reserveAfterLoans,
         retiredLegends,
         notableTransfers,
         regensCount

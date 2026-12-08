@@ -1,15 +1,7 @@
-import { StaffMember, StaffRole, ClubStaff, Coach, LeagueId, Scout } from '../types';
+import { StaffMember, StaffRole, ClubStaff, Coach, LeagueId, Scout, PlayerNationality } from '../types';
 import { getRegionalFinancialScale, isSouthAmericanClubLeague, isNorthAmericanClubLeague } from './economy';
-
-const FIRST_NAMES = [
-    'Alejandro', 'Mateo', 'Carlos', 'Guillermo', 'Lucas', 'Julian', 'Marco', 'Andrea', 'Hans', 'Jürgen',
-    'Pierre', 'Antoine', 'David', 'Arthur', 'Rodrigo', 'Thiago', 'Facundo', 'Mariano', 'Sebastián', 'Enrique'
-];
-
-const LAST_NAMES = [
-    'Navarro', 'Benítez', 'Santoro', 'Mancini', 'Kaufmann', 'Dupont', 'Fischer', 'Albuquerque', 'Silva',
-    'Herrera', 'Villalba', 'Fontana', 'Rossi', 'Méndez', 'Castillo', 'Bauer', 'Moreno', 'Lombardi', 'Pérez'
-];
+import { getCoachNationalityForClub, getCountryMeta } from './nationalityService';
+import { pickCulturalName } from '../data/nationalityNames';
 
 const SCOUT_SPECIALTIES: Scout['specialty'][] = ['POR', 'DEF', 'CEN', 'DEL', 'Youth', undefined];
 
@@ -60,7 +52,8 @@ const YOUTH_COACH_SPECIALTIES = [
 export const generateStaffMember = (
     role: StaffRole,
     tier: 'Top' | 'Mid' | 'Lower',
-    leagueId?: string
+    leagueId?: string,
+    clubCountry?: PlayerNationality
 ): StaffMember => {
     const { regionScale, isSouthAm } = getStaffRegionScale(leagueId);
 
@@ -82,8 +75,9 @@ export const generateStaffMember = (
     const salary = Math.floor(baseSalary * (power / 75) * regionScale * (0.85 + Math.random() * 0.3));
     const hiringFee = Math.floor(salary * 5 + (power * (isSouthAm ? 600 : 2500)));
 
-    const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-    const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+    const natCode = getCoachNationalityForClub(leagueId, clubCountry);
+    const { fullName } = pickCulturalName(natCode);
+    const nationality = getCountryMeta(natCode).name;
 
     let specialty = 'Generalista';
     if (role === 'doctor') specialty = DOCTOR_SPECIALTIES[Math.floor(Math.random() * DOCTOR_SPECIALTIES.length)];
@@ -93,21 +87,22 @@ export const generateStaffMember = (
 
     return {
         id: `staff_${role}_${Date.now()}_${Math.random().toString(36).substr(2, 7)}`,
-        name: `${firstName} ${lastName}`,
+        name: fullName,
         role,
         power,
         salary,
         hiringFee,
         specialty,
         age: Math.floor(36 + Math.random() * 26),
-        nationality: isSouthAm ? (Math.random() > 0.5 ? 'Argentina' : 'Brasil') : (Math.random() > 0.5 ? 'España' : 'Italia')
+        nationality
     };
 };
 
 export const generateScout = (
     tier: 'Top' | 'Mid' | 'Lower',
     leagueId?: string,
-    forcedSpecialty?: Scout['specialty']
+    forcedSpecialty?: Scout['specialty'],
+    clubCountry?: PlayerNationality
 ): Scout => {
     const { regionScale, isSouthAm } = getStaffRegionScale(leagueId);
 
@@ -131,15 +126,15 @@ export const generateScout = (
     const salary = Math.max(1500, Math.floor(baseSalary * (avgQuality / 80) * regionScale * (0.85 + Math.random() * 0.3)));
     const hiringFee = Math.floor(salary * 4 + (avgQuality * (isSouthAm ? 350 : 1200)));
 
-    const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-    const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+    const natCode = getCoachNationalityForClub(leagueId, clubCountry);
+    const { fullName } = pickCulturalName(natCode);
     const specialty = forcedSpecialty !== undefined
         ? forcedSpecialty
         : SCOUT_SPECIALTIES[Math.floor(Math.random() * SCOUT_SPECIALTIES.length)];
 
     return {
         id: `scout_${Date.now()}_${Math.random().toString(36).substr(2, 7)}`,
-        name: `${firstName} ${lastName}`,
+        name: fullName,
         efficiency,
         accuracy,
         specialty,

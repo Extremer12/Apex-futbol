@@ -1,5 +1,8 @@
 import { CountryCode, GuestConfederationLeagueId, LEAGUE_COUNTRY, LeagueId, Player, PlayerNationality } from '../types';
 import { LEAGUES_2024_AGE_BASELINE, REAL_PLAYER_METADATA } from '../data/realPlayerMetadata';
+import { pickCulturalName } from '../data/nationalityNames';
+import { getTeamConfederationAndCountry } from '../data/teams/worldCwcClubs';
+import { GENERIC_GENERATED_PLAYERS } from '../data/teams/squadHelpers';
 
 export interface CountryMetadata {
     code: PlayerNationality;
@@ -92,91 +95,82 @@ export const COUNTRY_META: Record<PlayerNationality, CountryMetadata> = {
     OTHER: { code: 'OTHER', name: 'Internacional', flag: '🌍', shortCode: 'INT' },
 };
 
-const LEAGUE_FOREIGN_POOLS: Partial<Record<CountryCode, PlayerNationality[]>> = {
+const LEAGUE_FOREIGN_POOLS: Partial<Record<PlayerNationality, PlayerNationality[]>> = {
     ARG: ['URU', 'COL', 'PAR', 'CHI', 'PER', 'ECU', 'BRA'],
     BRA: ['ARG', 'URU', 'COL', 'PAR', 'CHI', 'ECU'],
     ESP: ['ARG', 'BRA', 'FRA', 'URU', 'POR', 'ENG', 'GER'],
     ENG: ['FRA', 'BRA', 'ESP', 'ARG', 'POR', 'NED', 'BEL'],
-    GER: ['FRA', 'NED', 'BEL', 'CRO', 'ESP', 'ARG', 'BRA'],
+    GER: ['FRA', 'NED', 'BEL', 'CRO', 'ESP', 'AUT', 'SUI'],
     ITA: ['ARG', 'BRA', 'FRA', 'NED', 'CRO', 'ESP', 'POR'],
-    FRA: ['BRA', 'ARG', 'ESP', 'POR', 'BEL', 'ITA'],
+    FRA: ['BRA', 'ALG', 'MAR', 'SEN', 'CIV', 'BEL', 'POR'],
     MEX: ['ARG', 'COL', 'URU', 'CHI', 'BRA', 'USA', 'ECU'],
     PAR: ['ARG', 'URU', 'BRA', 'COL'],
     CHI: ['ARG', 'URU', 'COL', 'PAR', 'PER'],
-    COL: ['ARG', 'URU', 'BRA', 'PAR', 'ECU'],
-    POR: ['BRA', 'ESP', 'ARG', 'URU', 'FRA'],
+    COL: ['ARG', 'URU', 'BRA', 'PAR', 'ECU', 'VEN'],
+    POR: ['BRA', 'ESP', 'ARG', 'ANG', 'FRA'],
     NED: ['BEL', 'GER', 'MAR', 'DEN', 'NOR'],
     URU: ['ARG', 'BRA', 'PAR', 'CHI'],
     ECU: ['COL', 'ARG', 'URU', 'PAR', 'BRA'],
-    USA: ['ARG', 'MEX', 'CAN', 'BRA', 'COL'],
+    PER: ['ARG', 'COL', 'ECU', 'URU', 'PAR'],
+    VEN: ['COL', 'ARG', 'BRA', 'ECU', 'URU'],
+    BOL: ['ARG', 'PAR', 'CHI', 'URU', 'PER'],
+    USA: ['ARG', 'MEX', 'CAN', 'BRA', 'COL', 'JAM'],
+    CAN: ['USA', 'MEX', 'COL', 'ARG', 'FRA', 'JAM'],
+    WAL: ['ENG', 'SCO', 'IRL', 'NIR', 'FRA'],
+    SCO: ['ENG', 'IRL', 'WAL', 'NIR', 'NOR'],
+    KSA: ['BRA', 'EGY', 'MAR', 'TUN', 'POR', 'ARG'],
+    UAE: ['BRA', 'MAR', 'EGY', 'TUN', 'KSA', 'ARG'],
+    QAT: ['BRA', 'MAR', 'ALG', 'TUN', 'ESP', 'ARG'],
+    JPN: ['BRA', 'KOR', 'AUS', 'ARG'],
+    KOR: ['BRA', 'JPN', 'AUS', 'COL'],
+    IRN: ['TUR', 'KSA', 'UAE', 'GEO', 'RUS'],
+    AUS: ['ENG', 'NZL', 'SCO', 'JPN', 'BRA'],
+    NZL: ['AUS', 'ENG', 'RSA', 'IRL'],
+    EGY: ['TUN', 'MAR', 'ALG', 'NGA', 'GHA', 'RSA'],
+    TUN: ['ALG', 'MAR', 'CIV', 'SEN', 'MLI', 'NGA'],
+    MAR: ['ALG', 'TUN', 'SEN', 'CIV', 'MLI', 'FRA'],
+    ALG: ['MAR', 'TUN', 'FRA', 'CIV', 'SEN'],
+    RSA: ['ZIM', 'COD', 'ANG', 'GHA', 'NGA', 'BRA'],
+    COD: ['CIV', 'SEN', 'CMR', 'MLI', 'GHA', 'ANG'],
 };
 
-const NAME_POOLS: Record<string, { first: string[]; last: string[] }> = {
-    ARG: {
-        first: ['Mateo', 'Valentín', 'Thiago', 'Enzo', 'Lautaro', 'Julián', 'Tomás', 'Facundo', 'Nahuel', 'Joaquín', 'Franco', 'Agustín', 'Lucas', 'Nicolás', 'Federico', 'Ignacio', 'Leandro', 'Gonzalo', 'Bruno', 'Santiago'],
-        last: ['Fernández', 'Álvarez', 'Martínez', 'Romero', 'Sosa', 'Acosta', 'Giménez', 'Gómez', 'Pereyra', 'Benítez', 'Medina', 'Díaz', 'Ríos', 'Cabrera', 'Aguirre', 'Ferreyra', 'Ledesma', 'Palacios', 'Barco', 'Redondo']
-    },
-    BRA: {
-        first: ['Gabriel', 'Lucas', 'Matheus', 'Rafael', 'Vinícius', 'Bruno', 'Gustavo', 'Pedro', 'João', 'Caio', 'Felipe', 'Igor', 'Danilo', 'Rodrigo', 'Murilo', 'Cauã', 'Luan', 'Thiago', 'André', 'Kauã'],
-        last: ['Silva', 'Santos', 'Oliveira', 'Souza', 'Pereira', 'Costa', 'Rodrigues', 'Almeida', 'Nascimento', 'Lima', 'Araújo', 'Ribeiro', 'Carvalho', 'Gomes', 'Teixeira', 'Barbosa', 'Cardoso', 'Rocha']
-    },
-    ESP: {
-        first: ['Pablo', 'Álvaro', 'Hugo', 'Martín', 'Alejandro', 'Sergio', 'Iker', 'Unai', 'Dani', 'Marc', 'Pau', 'Gorka', 'Ander', 'Ferran', 'Carlos', 'Javier', 'Adrián', 'Nicolás', 'Raúl', 'Yeremy'],
-        last: ['García', 'López', 'Sánchez', 'Ruiz', 'Muñoz', 'Navarro', 'Moreno', 'Torres', 'Vázquez', 'Serrano', 'Molina', 'Ortega', 'Delgado', 'Domínguez', 'Gil', 'Alonso', 'Gutiérrez', 'Blanco', 'Castillo', 'Marín']
-    },
-    ENG: {
-        first: ['Harry', 'Jude', 'Cole', 'Phil', 'Bukayo', 'Declan', 'Jack', 'Mason', 'Oliver', 'George', 'Liam', 'Callum', 'Harvey', 'Kobbie', 'Rico', 'James', 'Trent', 'Reece', 'Marcus', 'Ethan'],
-        last: ['Smith', 'Taylor', 'Walker', 'Wright', 'Green', 'Hall', 'Baker', 'Clarke', 'Turner', 'Morgan', 'Cooper', 'Ward', 'Bennett', 'Hughes', 'Edwards', 'Harrison', 'Watkins', 'Bellingham', 'Foden', 'Palmer']
-    },
-    GER: {
-        first: ['Lukas', 'Leon', 'Jonas', 'Felix', 'Julian', 'Florian', 'Jamal', 'Kai', 'Maximilian', 'Niklas', 'Timo', 'Tobias', 'Bastian', 'Paul', 'Finn', 'Moritz', 'Jan', 'Lennart'],
-        last: ['Müller', 'Weber', 'Meyer', 'Wagner', 'Becker', 'Schulz', 'Hoffmann', 'Schäfer', 'Koch', 'Bauer', 'Richter', 'Klein', 'Wolf', 'Neumann', 'Schwarz', 'Braun', 'Krüger', 'Zimmermann']
-    },
-    ITA: {
-        first: ['Marco', 'Alessandro', 'Lorenzo', 'Matteo', 'Federico', 'Davide', 'Niccolò', 'Riccardo', 'Andrea', 'Francesco', 'Luca', 'Simone', 'Edoardo', 'Gianluca', 'Pietro', 'Tommaso', 'Giacomo', 'Stefano'],
-        last: ['Rossi', 'Russo', 'Ferrari', 'Esposito', 'Bianchi', 'Romano', 'Colombo', 'Ricci', 'Marino', 'Greco', 'Conti', 'Gallo', 'Costa', 'Giordano', 'Mancini', 'Lombardi', 'Moretti', 'Barbieri']
-    },
-    FRA: {
-        first: ['Kylian', 'Antoine', 'Ousmane', 'Théo', 'Lucas', 'Aurélien', 'Eduardo', 'Hugo', 'Rayan', 'Warren', 'Désiré', 'Bradley', 'Maxime', 'Clément', 'Jules', 'Raphaël', 'Mathis', 'Enzo'],
-        last: ['Martin', 'Bernard', 'Thomas', 'Petit', 'Robert', 'Richard', 'Durand', 'Dubois', 'Moreau', 'Laurent', 'Simon', 'Michel', 'Lefebvre', 'Leroy', 'Roux', 'Girard', 'Mercier', 'Dupont']
-    },
-    MEX: {
-        first: ['Diego', 'Santiago', 'Rodrigo', 'Sebastián', 'Emiliano', 'César', 'Alexis', 'Erick', 'Jesús', 'Carlos', 'Luis', 'Jorge', 'Roberto', 'Marcel', 'Alan', 'Orbelín', 'Hirving', 'Uriel'],
-        last: ['Hernández', 'Martínez', 'López', 'González', 'Rodríguez', 'Sánchez', 'Ramírez', 'Cruz', 'Flores', 'Reyes', 'Morales', 'Vásquez', 'Jiménez', 'Mendoza', 'Vega', 'Pineda', 'Chávez', 'Romo']
-    },
-    PAR: {
-        first: ['Miguel', 'Julio', 'Ramón', 'Mathías', 'Ángel', 'Gustavo', 'Damián', 'Fabrizio', 'Junior', 'Matías', 'Derlis', 'Blas', 'Iván', 'Richard', 'Santiago', 'Diego'],
-        last: ['Almirón', 'Gómez', 'Enciso', 'Sosa', 'Bobadilla', 'Villasanti', 'Balbuena', 'Alderete', 'Sanabria', 'Rojas', 'Cáceres', 'Bareiro', 'Peralta', 'Riveros', 'Ayala', 'Cardozo']
-    },
-    CHI: {
-        first: ['Darío', 'Lucas', 'Vicente', 'Benjamín', 'Marcelino', 'Felipe', 'Maximiliano', 'Gabriel', 'Matías', 'Cristián', 'Arturo', 'Alexis', 'Brayan', 'Esteban', 'Tomás', 'Bastián'],
-        last: ['Osorio', 'Assadi', 'Pizarro', 'Suazo', 'Núñez', 'Loyola', 'Cepeda', 'Cortés', 'Palacios', 'Vidal', 'Aránguiz', 'Valdés', 'Pavez', 'Saldivia', 'Díaz', 'Méndez']
-    },
-    COL: {
-        first: ['Luis', 'Jhon', 'Yaser', 'Daniel', 'Camilo', 'Richard', 'Kevin', 'Mateo', 'Juan', 'Santiago', 'Jefferson', 'Carlos', 'Jorge', 'Rafael', 'Andrés', 'Deiver'],
-        last: ['Díaz', 'Durán', 'Asprilla', 'Muñoz', 'Ríos', 'Castaño', 'Lucumí', 'Cuesta', 'Arias', 'Carrascal', 'Borré', 'Córdoba', 'Mina', 'Sánchez', 'Lerma', 'Quintero']
-    },
-    URU: {
-        first: ['Federico', 'Darwin', 'Ronald', 'Manuel', 'Rodrigo', 'Facundo', 'Maximiliano', 'Luciano', 'Nicolás', 'Matías', 'Nahitan', 'Brian', 'Guillermo', 'Agustín', 'Lucas'],
-        last: ['Valverde', 'Núñez', 'Araújo', 'Ugarte', 'Bentancur', 'Pellistri', 'De la Cruz', 'Olivera', 'Giménez', 'Varela', 'Nández', 'Rodríguez', 'Viña', 'Torreira', 'Suárez']
-    },
-    POR: {
-        first: ['Bruno', 'Bernardo', 'Rúben', 'Rafael', 'Diogo', 'João', 'Pedro', 'Gonçalo', 'Vitinha', 'Nuno', 'António', 'Francisco', 'Rodrigo', 'Tiago'],
-        last: ['Fernandes', 'Silva', 'Dias', 'Leão', 'Costa', 'Neves', 'Félix', 'Palhinha', 'Inácio', 'Gomes', 'Santos', 'Pereira', 'Mendes', 'Almeida']
-    },
-    NED: {
-        first: ['Virgil', 'Frenkie', 'Cody', 'Xavi', 'Tijjani', 'Joey', 'Matthijs', 'Denzel', 'Jeremie', 'Jurriën', 'Brian', 'Kenneth', 'Jorrel', 'Quinten'],
-        last: ['van Dijk', 'de Jong', 'Gakpo', 'Simons', 'Reijnders', 'Veerman', 'de Ligt', 'Dumfries', 'Frimpong', 'Timber', 'Brobbey', 'Taylor', 'Hato', 'Bakker']
-    },
-    ECU: {
-        first: ['Moisés', 'Piero', 'Kendry', 'Enner', 'Pervis', 'Gonzalo', 'Willian', 'Ángel', 'Jhoanner', 'Alan', 'Jeremy', 'Félix', 'Alexander', 'José'],
-        last: ['Caicedo', 'Hincapié', 'Páez', 'Valencia', 'Estupiñán', 'Plata', 'Pacho', 'Mena', 'Preciado', 'Franco', 'Sarmiento', 'Torres', 'Domínguez', 'Cifuentes']
-    },
-    USA: {
-        first: ['Christian', 'Weston', 'Tyler', 'Gio', 'Folarin', 'Tim', 'Yunus', 'Antonee', 'Chris', 'Ricardo', 'Matt', 'Brendan', 'Brenden', 'Paxten'],
-        last: ['Pulisic', 'McKennie', 'Adams', 'Reyna', 'Balogun', 'Weah', 'Musah', 'Robinson', 'Richards', 'Pepi', 'Turner', 'Aaronson', 'Dest', 'Morris']
+export function getRegionalForeignPool(country: PlayerNationality): PlayerNationality[] {
+    return LEAGUE_FOREIGN_POOLS[country] || ['BRA', 'ARG', 'FRA', 'ESP', 'ENG'];
+}
+
+export function resolveForeignNationalityForClub(clubCountry: PlayerNationality, seed: number): PlayerNationality {
+    const bucket = Math.abs(seed) % 100;
+    if (bucket < 84) return clubCountry;
+    const pool = getRegionalForeignPool(clubCountry);
+    return pool[Math.abs(seed) % pool.length];
+}
+
+export function getClubCountryCode(team?: {
+    id: number;
+    name: string;
+    leagueId?: LeagueId | GuestConfederationLeagueId;
+    country?: PlayerNationality;
+}): PlayerNationality {
+    if (!team) return 'ARG';
+    if (team.country && COUNTRY_META[team.country]) {
+        return team.country;
     }
-};
+    const { country } = getTeamConfederationAndCountry(team as any);
+    if (country && COUNTRY_META[country as PlayerNationality]) {
+        return country as PlayerNationality;
+    }
+    return getLeagueCountryCode(team.leagueId);
+}
+
+export function getCoachNationalityForClub(leagueId?: string, clubCountry?: PlayerNationality): PlayerNationality {
+    const domestic = (clubCountry && COUNTRY_META[clubCountry])
+        ? clubCountry
+        : getLeagueCountryCode(leagueId as LeagueId | GuestConfederationLeagueId);
+    // ~72% domestic manager, ~28% culturally plausible regional manager
+    if (Math.random() < 0.72) return domestic;
+    const pool = getRegionalForeignPool(domestic);
+    return pool[Math.floor(Math.random() * pool.length)] || domestic;
+}
 
 export function getLeagueCountryCode(leagueId?: LeagueId | GuestConfederationLeagueId): CountryCode {
     if (!leagueId || leagueId === 'CONMEBOL') return 'ARG';
@@ -195,23 +189,23 @@ export function getCountryMeta(code?: PlayerNationality): CountryMetadata {
     return COUNTRY_META[code || 'OTHER'] || COUNTRY_META.OTHER;
 }
 
-export function generateNameByNationality(country: PlayerNationality): string {
-    const pool = NAME_POOLS[country] || NAME_POOLS.ARG;
-    const first = pool.first[Math.floor(Math.random() * pool.first.length)];
-    const last = pool.last[Math.floor(Math.random() * pool.last.length)];
-    return `${first} ${last}`;
+export function generateNameByNationality(
+    country: PlayerNationality,
+    options?: { seed?: number; abbreviated?: boolean }
+): string {
+    return pickCulturalName(country, options).displayName;
 }
 
 /**
  * Resolves the authoritative nationality for any player:
  * 1. Exact ID lookup in REAL_PLAYER_METADATA (highest priority so saved bugs self-heal)
  * 2. Player's already assigned valid nationality (for regens & migrated players)
- * 3. Deterministic name/league recognition for generic squads
+ * 3. Deterministic name/league recognition + true clubCountry for generic squads
  */
 export function resolvePlayerNationality(
     player: Player,
     leagueId?: LeagueId | GuestConfederationLeagueId,
-    options?: { allowForeignMix?: boolean }
+    options?: { allowForeignMix?: boolean; clubCountry?: PlayerNationality }
 ): PlayerNationality {
     const realMeta = REAL_PLAYER_METADATA[player.id];
     if (realMeta?.nationality && COUNTRY_META[realMeta.nationality]) {
@@ -222,7 +216,9 @@ export function resolvePlayerNationality(
         return player.nationality;
     }
 
-    const homeCountry = getLeagueCountryCode(leagueId);
+    const baseCountry: PlayerNationality = options?.clubCountry && COUNTRY_META[options.clubCountry]
+        ? options.clubCountry
+        : (GUEST_DEFAULT_PLAYER_NATIONALITY[leagueId as GuestConfederationLeagueId] || getLeagueCountryCode(leagueId));
     const n = (player.name || '').toLowerCase();
 
     if (/(v\. junior|vinícius|rodrygo|neymar|raphinha|endrick|alisson|ederson|casemiro|marquinhos|guimarães|paquetá|gabriel m|gabriel j|savinho|militao|militão)/.test(n)) {
@@ -248,15 +244,11 @@ export function resolvePlayerNationality(
     }
 
     if (options?.allowForeignMix) {
-        const hash = Math.abs((player.id || 1) * 31 + n.length * 17) % 100;
-        if (hash < 82) {
-            return GUEST_DEFAULT_PLAYER_NATIONALITY[leagueId as GuestConfederationLeagueId] || homeCountry;
-        }
-        const foreignPool = LEAGUE_FOREIGN_POOLS[homeCountry] || ['ARG', 'BRA', 'ESP', 'ENG', 'FRA'];
-        return foreignPool[hash % foreignPool.length];
+        const hash = Math.abs((player.id || 1) * 31 + n.length * 17);
+        return resolveForeignNationalityForClub(baseCountry, hash);
     }
 
-    return GUEST_DEFAULT_PLAYER_NATIONALITY[leagueId as GuestConfederationLeagueId] || homeCountry;
+    return baseCountry;
 }
 
 /**
@@ -293,8 +285,9 @@ export function ensureSquadNationalities(
     leagueId?: LeagueId | GuestConfederationLeagueId,
     options?: {
         isGenericClub?: boolean;
+        clubCountry?: PlayerNationality;
         seasonOffset?: number;
-        originalById?: Map<number, { player: Player; leagueId: LeagueId | GuestConfederationLeagueId; isGeneric: boolean }>;
+        originalById?: Map<number, { player: Player; leagueId: LeagueId | GuestConfederationLeagueId; isGeneric: boolean; clubCountry?: PlayerNationality }>;
     }
 ): Player[] {
     const seasonOffset = options?.seasonOffset ?? 0;
@@ -302,16 +295,18 @@ export function ensureSquadNationalities(
     return squad.map(player => {
         const origEntry = options?.originalById?.get(player.id);
         const effectiveLeague = origEntry?.leagueId || leagueId;
-        const isGeneric = origEntry ? origEntry.isGeneric : Boolean(options?.isGenericClub);
+        const effectiveCountry = origEntry?.clubCountry || options?.clubCountry;
+        const isFillerPlayer = GENERIC_GENERATED_PLAYERS.has(player) || (origEntry ? GENERIC_GENERATED_PLAYERS.has(origEntry.player) : false);
+        const isGeneric = origEntry ? (origEntry.isGeneric || isFillerPlayer) : (Boolean(options?.isGenericClub) || isFillerPlayer);
 
         const realMeta = REAL_PLAYER_METADATA[player.id];
         let nat: PlayerNationality;
         if (realMeta?.nationality) {
             nat = realMeta.nationality;
         } else if (origEntry) {
-            nat = resolvePlayerNationality(origEntry.player, effectiveLeague, { allowForeignMix: isGeneric });
+            nat = resolvePlayerNationality(origEntry.player, effectiveLeague, { allowForeignMix: isGeneric, clubCountry: effectiveCountry });
         } else {
-            nat = resolvePlayerNationality(player, effectiveLeague, { allowForeignMix: isGeneric });
+            nat = resolvePlayerNationality(player, effectiveLeague, { allowForeignMix: isGeneric, clubCountry: effectiveCountry });
         }
 
         let resolvedAge = player.age;

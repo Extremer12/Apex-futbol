@@ -17,6 +17,12 @@ export {
 } from './economy/regionalEconomy';
 
 export {
+    calculateIntrinsicPlayerValue,
+    getLeagueMarketValueScale,
+} from './marketValuation';
+export type { IntrinsicValueContext } from './marketValuation';
+
+export {
     BRAND_CATALOG,
     computeStadiumMaintenance,
     generateStadium,

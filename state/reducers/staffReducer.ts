@@ -252,9 +252,14 @@ export function handleStaffAction(state: GameState, action: StaffAction): GameSt
         case 'SCOUT_PLAYER': {
             const { playerId } = action.payload;
             const currentLevel = state.scoutedPlayerIds[playerId] || 0;
+            if (currentLevel >= 100) return state;
 
             const scoutingCost = state.team.tier === 'Top' ? 25000 : state.team.tier === 'Mid' ? 12000 : 5000;
             if (state.finances.balance < scoutingCost) return state;
+
+            const bestEfficiency = (state.scouts || []).reduce((mx, s) => Math.max(mx, s.efficiency || 0), 0);
+            const scoutBonus = bestEfficiency > 0 ? Math.round(bestEfficiency / 4) : 0;
+            const gain = Math.max(25, 25 + scoutBonus);
 
             const newBalance = state.finances.balance - scoutingCost;
             return {
@@ -266,7 +271,7 @@ export function handleStaffAction(state: GameState, action: StaffAction): GameSt
                 },
                 scoutedPlayerIds: {
                     ...state.scoutedPlayerIds,
-                    [playerId]: Math.min(100, currentLevel + 25)
+                    [playerId]: Math.min(100, currentLevel + gain)
                 }
             };
         }

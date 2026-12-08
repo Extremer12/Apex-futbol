@@ -26,6 +26,18 @@ export type SquadRole = 'Key' | 'FirstTeam' | 'Rotation' | 'Prospect';
 export type PotentialTier = 'Wonderkid' | 'Star' | 'Solid' | 'Veteran';
 export type GameMode = 'REALISTIC' | 'FREE';
 
+export interface LoanInfo {
+  parentTeamId: number;
+  parentTeamName: string;
+  loanedToTeamId: number;
+  loanedToTeamName: string;
+  seasonsRemaining: number;
+  wageSharePct: number; // % paid by borrowing club (0-100)
+  originalWage: number;
+  loanFee?: number;
+  optionToBuyFee?: number;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -45,6 +57,9 @@ export interface Player {
   nationality?: PlayerNationality;
   age?: number; // Added for Regens system
   photo?: string; // Optional player face photo URL
+  lastSeasonDelta?: number; // Último delta anual de OVR
+  lastPotentialDelta?: number; // Último delta dinámico de potencial
+  loan?: LoanInfo;
 
 
   // FASE 6: Stats & Realismo

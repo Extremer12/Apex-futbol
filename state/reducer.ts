@@ -32,6 +32,9 @@ export type GameAction =
     | { type: 'COUNTER_OFFER'; payload: { offerId: string; counterAmount: number } }
     | { type: 'UPDATE_OFFER'; payload: Offer }
     | { type: 'SIGN_PLAYER'; payload: { player: Player; fee: number; wage?: number; contractYears?: number; role?: import('../types').SquadRole; signingBonus?: number; forceReserve?: boolean } }
+    | { type: 'LOAN_IN_PLAYER'; payload: { player: Player; loanFee: number; wageSharePct: number; optionToBuyFee?: number; forceReserve?: boolean } }
+    | { type: 'LOAN_OUT_PLAYER'; payload: { playerId: number; targetTeamId: number; loanFee: number; wageSharePct: number; optionToBuyFee?: number } }
+    | { type: 'EXERCISE_LOAN_OPTION'; payload: { playerId: number } }
     | { type: 'PROMOTE_PLAYER'; payload: Player }
     | { type: 'DEMOTE_TO_RESERVE'; payload: number }
     | { type: 'RELEASE_RESERVE_PLAYER'; payload: number }
@@ -126,6 +129,9 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 case 'COUNTER_OFFER':
                 case 'UPDATE_OFFER':
                 case 'SIGN_PLAYER':
+                case 'LOAN_IN_PLAYER':
+                case 'LOAN_OUT_PLAYER':
+                case 'EXERCISE_LOAN_OPTION':
                 case 'TOGGLE_TRANSFER_LIST':
                 case 'TOGGLE_UNTOUCHABLE':
                 case 'OFFER_PLAYER_TO_CLUBS':

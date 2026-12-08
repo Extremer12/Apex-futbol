@@ -14,14 +14,12 @@ export const copaDePrimeraTeams: Team[] = [
         secondaryColor: '#FFFFFF',
         squad: [
             { id: 98101, name: 'Gastón Olveira', position: 'POR', rating: 78, potential: 80, age: 31, value: 2500000, wage: 25000, morale: 'Feliz', contractYears: 3 },
-            { id: 98102, name: 'Saúl Salcedo', position: 'DEF', rating: 75, potential: 77, age: 27, value: 2000000, wage: 18000, morale: 'Feliz', contractYears: 2 },
             { id: 98103, name: 'Junior Barreto', position: 'DEF', rating: 75, potential: 78, age: 26, value: 2200000, wage: 16000, morale: 'Contento', contractYears: 3 },
             { id: 98104, name: 'Facundo Zabala', position: 'DEF', rating: 76, potential: 79, age: 25, value: 2800000, wage: 18000, morale: 'Feliz', contractYears: 3 },
             { id: 98105, name: 'Richard Ortiz', position: 'CEN', rating: 75, potential: 75, age: 34, value: 1000000, wage: 22000, morale: 'Feliz', contractYears: 1 },
             { id: 98106, name: 'Marcos Gómez', position: 'CEN', rating: 75, potential: 81, age: 22, value: 3000000, wage: 16000, morale: 'Contento', contractYears: 3 },
             { id: 98107, name: 'Derlis González', position: 'DEL', rating: 79, potential: 80, age: 30, value: 4500000, wage: 35000, morale: 'Feliz', contractYears: 3 },
             { id: 98108, name: 'Lucas Pratto', position: 'DEL', rating: 74, potential: 74, age: 36, value: 800000, wage: 25000, morale: 'Contento', contractYears: 1 },
-            { id: 98109, name: 'Facundo Bruera', position: 'DEL', rating: 74, potential: 77, age: 25, value: 2000000, wage: 16000, morale: 'Normal', contractYears: 2 },
             { id: 98110, name: 'Hugo Fernández', position: 'DEL', rating: 74, potential: 76, age: 26, value: 1800000, wage: 14000, morale: 'Normal', contractYears: 2 },
             { id: 98111, name: 'Carlos Arrúa', position: 'CEN', rating: 74, potential: 77, age: 27, value: 1800000, wage: 15000, morale: 'Contento', contractYears: 2 },
             { id: 98112, name: 'César Olmedo', position: 'DEF', rating: 74, potential: 82, age: 21, value: 2500000, wage: 12000, morale: 'Contento', contractYears: 4 }
@@ -49,7 +47,6 @@ export const copaDePrimeraTeams: Team[] = [
             { id: 98208, name: 'Diego Churín', position: 'DEL', rating: 74, potential: 74, age: 34, value: 1000000, wage: 20000, morale: 'Normal', contractYears: 1 },
             { id: 98209, name: 'Juan Manuel Iturbe', position: 'DEL', rating: 76, potential: 76, age: 31, value: 2500000, wage: 28000, morale: 'Contento', contractYears: 2 },
             { id: 98210, name: 'Fabrizio Peralta', position: 'CEN', rating: 75, potential: 83, age: 21, value: 3800000, wage: 15000, morale: 'Feliz', contractYears: 4 },
-            { id: 98211, name: 'Santiago Arzamendia', position: 'DEF', rating: 76, potential: 78, age: 26, value: 3000000, wage: 22000, morale: 'Contento', contractYears: 2 },
             { id: 98212, name: 'Fernando Fernández', position: 'DEL', rating: 74, potential: 74, age: 32, value: 1200000, wage: 16000, morale: 'Normal', contractYears: 2 }
         ]
     },
@@ -66,7 +63,6 @@ export const copaDePrimeraTeams: Team[] = [
         secondaryColor: '#FFFFFF',
         squad: [
             { id: 98301, name: 'Martín Silva', position: 'POR', rating: 76, potential: 76, age: 41, value: 800000, wage: 22000, morale: 'Feliz', contractYears: 1 },
-            { id: 98302, name: 'Diego Viera', position: 'DEF', rating: 74, potential: 74, age: 33, value: 1200000, wage: 16000, morale: 'Contento', contractYears: 2 },
             { id: 98303, name: 'Néstor Giménez', position: 'DEF', rating: 74, potential: 77, age: 27, value: 1800000, wage: 15000, morale: 'Normal', contractYears: 3 },
             { id: 98304, name: 'Matías Espinoza', position: 'DEF', rating: 76, potential: 78, age: 26, value: 2800000, wage: 20000, morale: 'Contento', contractYears: 3 },
             { id: 98305, name: 'Álvaro Campuzano', position: 'CEN', rating: 75, potential: 77, age: 28, value: 2200000, wage: 18000, morale: 'Contento', contractYears: 3 },
@@ -126,7 +122,6 @@ export const copaDePrimeraTeams: Team[] = [
             { id: 98507, name: 'Gustavo Caballero', position: 'DEL', rating: 74, potential: 78, age: 22, value: 2000000, wage: 12000, morale: 'Contento', contractYears: 3 },
             { id: 98508, name: 'Daniel Rivas', position: 'DEF', rating: 74, potential: 76, age: 23, value: 1400000, wage: 12000, morale: 'Normal', contractYears: 3 },
             { id: 98509, name: 'Ismael Benegas', position: 'DEF', rating: 73, potential: 73, age: 37, value: 500000, wage: 10000, morale: 'Normal', contractYears: 1 },
-            { id: 98510, name: 'Juan Luis Alfaro', position: 'DEF', rating: 74, potential: 76, age: 25, value: 1500000, wage: 12000, morale: 'Contento', contractYears: 2 },
             { id: 98511, name: 'Blas Cáceres', position: 'CEN', rating: 73, potential: 73, age: 34, value: 700000, wage: 12000, morale: 'Normal', contractYears: 1 },
             { id: 98512, name: 'Francisco Morel', position: 'DEL', rating: 73, potential: 77, age: 20, value: 1200000, wage: 9000, morale: 'Contento', contractYears: 3 }
         ]

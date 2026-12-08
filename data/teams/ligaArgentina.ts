@@ -964,7 +964,7 @@ export const ligaArgentinaTeams: Team[] = [
             { id: 70216, name: "L. Silva", position: 'DEF', rating: 76, potential: 86, age: 19, value: 5900000, wage: 39500, morale: 'Feliz', contractYears: 4 },
             { id: 70217, name: "T. Andrada", position: 'DEF', rating: 75, potential: 82, age: 19, value: 5250000, wage: 35500, morale: 'Contento', contractYears: 4 },
             { id: 70218, name: "L. Pereyra", position: 'DEF', rating: 73, potential: 86, age: 18, value: 4100000, wage: 28500, morale: 'Contento', contractYears: 4 },
-            { id: 70219, name: "T. Almada", position: 'CEN', rating: 83, potential: 88, age: 25, value: 9500000, wage: 62500, morale: 'Feliz', contractYears: 4 },
+            { id: 70219, name: "Thiago Almada", position: 'CEN', rating: 83, potential: 88, age: 25, value: 9500000, wage: 62500, morale: 'Feliz', contractYears: 4 },
             { id: 70220, name: "J. Cruz Meza", position: 'CEN', rating: 77, potential: 79, age: 18, value: 6550000, wage: 43500, morale: 'Normal', contractYears: 3 },
             { id: 70221, name: "T. Galván", position: 'CEN', rating: 77, potential: 80, age: 26, value: 5300000, wage: 37000, morale: 'Contento', contractYears: 3 },
             { id: 70222, name: "S. Driussi", position: 'DEL', rating: 80, potential: 80, age: 30, value: 5150000, wage: 37500, morale: 'Feliz', contractYears: 3 },

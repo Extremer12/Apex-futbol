@@ -65,7 +65,6 @@ export const laLigaTeams: Team[] = [
       { id: 20310, name: 'N. Molina', position: 'DEF', rating: 81, age: 26, value: 30, wage: 90000, morale: 'Contento', contractYears: 4 },
       { id: 20311, name: 'S. Lino', position: 'DEL', rating: 82, age: 24, value: 40, wage: 70000, morale: 'Contento', contractYears: 4 },
       { id: 20312, name: 'A. Sørloth', position: 'DEL', rating: 83, age: 28, value: 35, wage: 130000, morale: 'Contento', contractYears: 4 },
-      { id: 20313, name: 'A. Correa', position: 'DEL', rating: 81, age: 29, value: 20, wage: 100000, morale: 'Contento', contractYears: 2 },
       { id: 20314, name: 'P. Barrios', position: 'CEN', rating: 80, age: 21, value: 35, wage: 55000, morale: 'Feliz', contractYears: 4 },
       { id: 20315, name: 'R. Riquelme', position: 'DEL', rating: 80, age: 24, value: 30, wage: 55000, morale: 'Contento', contractYears: 4 },
       { id: 20316, name: 'A. Witsel', position: 'DEF', rating: 80, age: 35, value: 6, wage: 90000, morale: 'Normal', contractYears: 1 }
@@ -123,8 +122,7 @@ export const laLigaTeams: Team[] = [
       { id: 20609, name: 'G. Lo Celso', position: 'CEN', rating: 83, age: 28, value: 28, wage: 110000, morale: 'Feliz', contractYears: 4 },
       { id: 20610, name: 'Isco', position: 'CEN', rating: 84, age: 32, value: 20, wage: 120000, morale: 'Feliz', contractYears: 2 },
       { id: 20611, name: 'Abde Ezzalzouli', position: 'DEL', rating: 80, age: 22, value: 22, wage: 60000, morale: 'Feliz', contractYears: 4 },
-      { id: 20612, name: 'Vitor Roque', position: 'DEL', rating: 79, age: 19, value: 30, wage: 65000, morale: 'Feliz', contractYears: 2 },
-      { id: 20613, name: 'Chimy Ávila', position: 'DEL', rating: 78, age: 30, value: 8, wage: 65000, morale: 'Normal', contractYears: 2 }
+      { id: 20612, name: 'Vitor Roque', position: 'DEL', rating: 79, age: 19, value: 30, wage: 65000, morale: 'Feliz', contractYears: 2 }
     ]
   },
   { id: 207, name: 'Girona FC', logo: createTeamLogo(TEAM_LOGOS['Girona FC'], 'Girona FC'), leagueId: LeagueId.LA_LIGA, budget: 50, transferBudget: 20, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#CE1126', secondaryColor: '#FFFFFF', squad: createGenericSquad(20700, 'Girona') },

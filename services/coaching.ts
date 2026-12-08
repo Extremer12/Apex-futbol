@@ -1,25 +1,21 @@
-import { Coach, Team, LeagueId } from '../types';
-import { getRegionalFinancialScale, isSouthAmericanClubLeague, isNorthAmericanClubLeague } from './economy';
-
-const FIRST_NAMES_LATAM = ['Marcelo', 'Gustavo', 'Eduardo', 'Jorge', 'Diego', 'Gabriel', 'Ricardo', 'Fernando', 'Guillermo', 'Lucas', 'Mauricio', 'Renato', 'Alejandro', 'Hernán', 'Martín'];
-const LAST_NAMES_LATAM = ['Gallardo', 'Almirón', 'Coudet', 'Sampaoli', 'Simeone', 'Milito', 'Gareca', 'Crespo', 'Heinze', 'Zubeldía', 'Demichelis', 'Schelotto', 'Medina', 'Domínguez'];
-
-const FIRST_NAMES_EUR = ['Jurgen', 'Pep', 'Carlo', 'Zinedine', 'Mikel', 'Unai', 'Xabi', 'Thomas', 'Julian', 'Antonio', 'Massimiliano', 'Roberto', 'Erik', 'Luciano'];
-const LAST_NAMES_EUR = ['Klopp', 'Guardiola', 'Ancelotti', 'Zidane', 'Arteta', 'Emery', 'Alonso', 'Tuchel', 'Nagelsmann', 'Conte', 'Allegri', 'De Zerbi', 'Ten Hag', 'Spalletti'];
+import { Coach, PlayerNationality } from '../types';
+import { getRegionalFinancialScale, isSouthAmericanClubLeague } from './economy';
+import { getCoachNationalityForClub, getCountryMeta } from './nationalityService';
+import { pickCulturalName } from '../data/nationalityNames';
 
 const STYLES: Coach['style'][] = ['Attacking', 'Defensive', 'Possession', 'Counter', 'Balanced'];
 const FORMATIONS: Coach['preferredFormation'][] = ['4-3-3', '4-4-2', '3-5-2', '4-2-3-1', '5-3-2'];
 
-export const generateRandomCoach = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: string): Coach => {
+export const generateRandomCoach = (
+    tier: 'Top' | 'Mid' | 'Lower',
+    leagueId?: string,
+    clubCountry?: PlayerNationality
+): Coach => {
     const isSouthAm = isSouthAmericanClubLeague(leagueId);
-    const isMex = isNorthAmericanClubLeague(leagueId);
     const regionScale = Math.max(0.22, getRegionalFinancialScale(leagueId));
-
-    const firstNames = (isSouthAm || isMex || Math.random() < 0.4) ? FIRST_NAMES_LATAM : FIRST_NAMES_EUR;
-    const lastNames = (isSouthAm || isMex || Math.random() < 0.4) ? LAST_NAMES_LATAM : LAST_NAMES_EUR;
-
-    const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
-    const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
+    const natCode = getCoachNationalityForClub(leagueId, clubCountry);
+    const { fullName } = pickCulturalName(natCode);
+    const nationality = getCountryMeta(natCode).name;
 
     let minPrestige = 0;
     let maxPrestige = 100;
@@ -47,15 +43,9 @@ export const generateRandomCoach = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: st
     const salary = Math.floor(salaryBase * regionScale * (prestige / 75) * (0.85 + Math.random() * 0.3));
     const signingBonus = Math.floor(salary * 6 + (prestige * (isSouthAm ? 800 : 3000)));
 
-    const nationality = isSouthAm
-        ? (Math.random() > 0.4 ? 'Argentina' : Math.random() > 0.5 ? 'Brasil' : 'Uruguay')
-        : isMex
-        ? (Math.random() > 0.4 ? 'México' : 'Argentina')
-        : (['España', 'Italia', 'Alemania', 'Francia', 'Inglaterra', 'Portugal'][Math.floor(Math.random() * 6)]);
-
     return {
         id: `coach_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        name: `${firstName} ${lastName}`,
+        name: fullName,
         age: Math.floor(Math.random() * 26) + 38, // 38-64
         nationality,
         style: STYLES[Math.floor(Math.random() * STYLES.length)],
