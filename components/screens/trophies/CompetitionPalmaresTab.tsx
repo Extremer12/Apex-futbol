@@ -94,7 +94,7 @@ export const CompetitionPalmaresTab: React.FC<CompetitionPalmaresTabProps> = ({ 
                                     {selectedCompetitionDef.type === 'CUP' ? 'Copa' : 'Liga'}
                                 </span>
                             </div>
-                            <h2 className="text-base sm:text-lg font-black text-white truncate mt-0.5">
+                            <h2 className="text-base sm:text-lg font-black text-white break-words leading-snug mt-0.5">
                                 {selectedCompetitionDef.name}
                             </h2>
                         </div>
@@ -203,8 +203,8 @@ export const CompetitionPalmaresTab: React.FC<CompetitionPalmaresTabProps> = ({ 
                                                 <img src={logo} alt="" className="w-full h-full object-contain" />
                                             </div>
                                             <div className="min-w-0">
-                                                <div className="text-xs font-black truncate">{c.name}</div>
-                                                <div className="text-[10px] text-slate-400 truncate">
+                                                <div className="text-xs font-black break-words leading-snug">{c.name}</div>
+                                                <div className="text-[10px] text-slate-400 break-words leading-snug">
                                                     {c.country || 'Internacional'}
                                                 </div>
                                             </div>

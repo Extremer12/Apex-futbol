@@ -72,15 +72,15 @@ export const SeasonHistoryTab: React.FC<SeasonHistoryTabProps> = ({ gameState })
         <div className="space-y-4">
             {/* 1. CONTROL BAR: FILTER, VIEW SWITCHER & SEASON STRIP */}
             <div className="apex-card p-3 sm:p-4 rounded-2xl space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <div className="grid grid-cols-2 sm:flex items-center gap-1.5">
                         <button
                             type="button"
                             onClick={() => setOnlyTitleSeasons(false)}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider cursor-pointer transition-colors ${
+                            className={`h-10 sm:h-9 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider cursor-pointer transition-colors ${
                                 !onlyTitleSeasons
                                     ? 'bg-white/15 text-white'
-                                    : 'text-slate-400 hover:text-white'
+                                    : 'bg-white/5 text-slate-400 hover:text-white'
                             }`}
                         >
                             Todas ({seasonHistory.length})
@@ -88,7 +88,7 @@ export const SeasonHistoryTab: React.FC<SeasonHistoryTabProps> = ({ gameState })
                         <button
                             type="button"
                             onClick={() => setOnlyTitleSeasons(true)}
-                            className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors ${
+                            className={`h-10 sm:h-9 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                                 onlyTitleSeasons
                                     ? 'bg-[var(--apex-gold)] text-slate-950'
                                     : 'bg-white/5 text-slate-400 hover:text-white'
@@ -99,11 +99,11 @@ export const SeasonHistoryTab: React.FC<SeasonHistoryTabProps> = ({ gameState })
                         </button>
                     </div>
 
-                    <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl">
+                    <div className="grid grid-cols-2 sm:flex items-center gap-1 bg-white/5 p-1 rounded-xl">
                         <button
                             type="button"
                             onClick={() => setViewMode('YEARBOOK')}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            className={`h-9 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                                 viewMode === 'YEARBOOK'
                                     ? 'bg-[var(--apex-gold)] text-slate-950'
                                     : 'text-slate-400 hover:text-white'
@@ -115,7 +115,7 @@ export const SeasonHistoryTab: React.FC<SeasonHistoryTabProps> = ({ gameState })
                         <button
                             type="button"
                             onClick={() => setViewMode('TABLE')}
-                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors ${
+                            className={`h-9 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                                 viewMode === 'TABLE'
                                     ? 'bg-[var(--apex-gold)] text-slate-950'
                                     : 'text-slate-400 hover:text-white'
@@ -220,8 +220,8 @@ export const SeasonHistoryTab: React.FC<SeasonHistoryTabProps> = ({ gameState })
                                                         <TeamLogo team={club || { name: rec.userTeamName }} className="w-full h-full object-contain" />
                                                     </div>
                                                     <div className="min-w-0">
-                                                        <span className="font-bold text-white truncate block max-w-[120px]">{rec.userTeamName}</span>
-                                                        <span className="text-[10px] text-slate-400 truncate block max-w-[120px]">{rec.leagueName}</span>
+                                                        <span className="font-bold text-white break-words leading-snug block max-w-[160px] sm:max-w-[220px]">{rec.userTeamName}</span>
+                                                        <span className="text-[10px] text-slate-400 break-words leading-snug block max-w-[160px] sm:max-w-[220px]">{rec.leagueName}</span>
                                                     </div>
                                                 </div>
                                             </td>
@@ -243,14 +243,14 @@ export const SeasonHistoryTab: React.FC<SeasonHistoryTabProps> = ({ gameState })
                                                     <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                                                         <TeamLogo team={champ || { name: rec.leagueChampion }} className="w-full h-full object-contain" />
                                                     </div>
-                                                    <span className="text-slate-200 font-semibold truncate max-w-[130px]">{rec.leagueChampion}</span>
+                                                    <span className="text-slate-200 font-semibold break-words leading-snug max-w-[160px] sm:max-w-[220px]">{rec.leagueChampion}</span>
                                                 </div>
                                             </td>
                                             <td className="px-3 py-2.5 hidden lg:table-cell">
                                                 {rec.ballonDorWinner && bdAvatar ? (
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         <PlayerAvatar player={bdAvatar} className="w-6 h-6 shrink-0" />
-                                                        <span className="text-amber-200 font-semibold truncate max-w-[120px] flex items-center gap-1">
+                                                        <span className="text-amber-200 font-semibold break-words leading-snug max-w-[160px] sm:max-w-[220px] flex items-center gap-1">
                                                             <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400 shrink-0" />
                                                             {rec.ballonDorWinner.name}
                                                         </span>

@@ -76,8 +76,8 @@ export const AchievementsTab: React.FC<AchievementsTabProps> = ({ gameState }) =
                             <Trophy className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
-                            <h3 className="text-sm font-black text-white truncate">Logros de Carrera</h3>
-                            <p className="text-[11px] text-slate-400 truncate">
+                            <h3 className="text-sm font-black text-white break-words leading-snug">Logros de Carrera</h3>
+                            <p className="text-[11px] text-slate-400 break-words leading-snug">
                                 {unlockedCount} de {totalCount} desafíos completados
                             </p>
                         </div>
@@ -142,7 +142,7 @@ export const AchievementsTab: React.FC<AchievementsTabProps> = ({ gameState }) =
                                             {getAchievementIcon(achievement.id, achievement.category)}
                                         </div>
                                         <div className="min-w-0">
-                                            <h4 className="text-xs font-black text-white truncate">{achievement.title}</h4>
+                                            <h4 className="text-xs font-black text-white break-words leading-snug">{achievement.title}</h4>
                                             <span className="text-[10px] font-semibold text-slate-400 block">{theme.label}</span>
                                         </div>
                                     </div>

@@ -42,49 +42,52 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
                     className="absolute -right-12 -top-12 w-56 h-56 pointer-events-none opacity-25"
                     style={{ background: `radial-gradient(closest-side, ${team.primaryColor || '#C8A84E'}, transparent)` }}
                 />
-                <div className="relative z-10 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0">
                         <button
+                            type="button"
                             onClick={() => nav(Screen.Club)}
                             className="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white shrink-0 cursor-pointer"
+                            aria-label="Volver al Club"
                             title="Volver al Club"
                         >
                             <ArrowLeft className="w-4 h-4" />
                         </button>
-                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center justify-center shrink-0">
+                        <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center justify-center shrink-0">
                             <TeamLogo team={team} className="w-full h-full object-contain" />
                         </div>
-                        <div className="min-w-0">
-                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--apex-gold)] block">
+                        <div className="min-w-0 flex-1">
+                            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[var(--apex-gold)] block leading-tight">
                                 Museo Institucional
                             </span>
-                            <h1 className="text-base sm:text-xl font-black text-white tracking-tight truncate">
+                            <h1 className="text-lg sm:text-xl font-black text-white tracking-tight leading-tight">
                                 Museo e Historial
                             </h1>
-                            <span className="text-[11px] font-semibold text-slate-400 truncate block">
-                                {team.name} · {seasonHistory.length} {seasonHistory.length === 1 ? 'temporada archivada' : 'temporadas archivadas'}
-                            </span>
+                            <p className="text-xs font-semibold text-slate-400 leading-snug mt-0.5 break-words">
+                                {team.name}
+                                <span className="text-slate-600"> · </span>
+                                {seasonHistory.length} {seasonHistory.length === 1 ? 'temporada archivada' : 'temporadas archivadas'}
+                            </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="grid grid-cols-[1fr_auto] sm:flex items-stretch gap-2 shrink-0">
                         <button
                             type="button"
                             onClick={() => setShowDossierModal(true)}
-                            className="h-10 px-3 rounded-xl bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors"
+                            className="h-12 sm:h-10 px-4 sm:px-3 rounded-xl bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/40 text-[var(--apex-gold)] font-black text-xs sm:text-[11px] uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors"
                             title="Exportar Memoria y Balance en PDF o para IA"
                         >
-                            <FileDown className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Dossier IA / PDF</span>
-                            <span className="sm:hidden">PDF</span>
+                            <FileDown className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                            <span>Dossier IA / PDF</span>
                         </button>
 
-                        <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
-                            <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider flex items-center justify-end gap-1 leading-none mb-1">
+                        <div className="min-w-[84px] px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right">
+                            <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider flex items-center justify-end gap-1 leading-none mb-1.5">
                                 <Trophy className="w-2.5 h-2.5 text-[var(--apex-gold)]" />
                                 Títulos
                             </span>
-                            <span className="text-sm font-black text-[var(--apex-gold)] leading-none tabular-nums">
+                            <span className="text-base font-black text-[var(--apex-gold)] leading-none tabular-nums">
                                 {totalHonoursCount}
                                 {liveHonours.added.totalOfficialTitles > 0 && (
                                     <span className="text-[10px] text-emerald-400 ml-1">

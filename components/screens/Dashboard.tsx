@@ -11,7 +11,7 @@ import { HeroSection, PendingSimulationResults } from './dashboard/HeroSection';
 import { DashboardNewsCard } from './dashboard/DashboardNewsCard';
 import { NewsReaderModal } from './news/NewsReaderModal';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
-import { Compass } from 'lucide-react';
+import { Compass, Users, ShieldCheck } from 'lucide-react';
 import { resourceManager } from '../../services/resources/ResourceManager';
 
 export const getPlayerImage = (name: string) => resourceManager.playerFace(undefined, { name });
@@ -125,13 +125,15 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(({
                 <CircularProgress 
                     value={gameState.fanApproval.rating} 
                     label="Aprobación Socios" 
-                    color="#10B981" 
+                    color="#22D3A0" 
+                    icon={Users}
                     status={gameState.fanApproval.rating > 70 ? "Muy Alta" : gameState.fanApproval.rating > 50 ? "Estable" : "Baja"} 
                 />
                 <CircularProgress 
                     value={gameState.boardConfidence} 
                     label="Confianza Directiva" 
-                    color="#C8A84E" 
+                    color="#4DA3FF" 
+                    icon={ShieldCheck}
                     status={gameState.boardConfidence > 70 ? "Sólida" : gameState.boardConfidence > 40 ? "Estable" : "En Riesgo"} 
                 />
             </div>

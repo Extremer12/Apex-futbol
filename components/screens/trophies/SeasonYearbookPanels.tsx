@@ -165,15 +165,15 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                             <TeamLogo team={userTeam || { name: record.userTeamName }} className="w-full h-full object-contain" />
                         </div>
                         <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span className="px-2 py-0.5 rounded bg-[var(--apex-gold)]/15 text-[var(--apex-gold)] border border-[var(--apex-gold)]/30 text-[10px] font-black tabular-nums">
                                     Temporada {record.season}
                                 </span>
-                                <span className="text-[11px] font-bold text-slate-400 truncate">
+                                <span className="text-[11px] font-bold text-slate-400 break-words leading-snug">
                                     {record.leagueName}
                                 </span>
                             </div>
-                            <h2 className="text-base sm:text-lg font-black text-white truncate mt-0.5">
+                            <h2 className="text-base sm:text-lg font-black text-white break-words leading-snug mt-0.5">
                                 {record.userTeamName}
                             </h2>
                         </div>
@@ -246,7 +246,7 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                     <span className="text-[9px] font-black uppercase tracking-wider text-emerald-400 block">
                                         Goleador del Club
                                     </span>
-                                    <span className="text-xs font-black text-white truncate block">{record.userClubAwards.topScorer.name}</span>
+                                    <span className="text-xs font-black text-white break-words leading-snug block">{record.userClubAwards.topScorer.name}</span>
                                     <span className="text-[10px] font-bold text-slate-300 tabular-nums">{record.userClubAwards.topScorer.goals} goles</span>
                                 </div>
                             </div>
@@ -259,7 +259,7 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                     <span className="text-[9px] font-black uppercase tracking-wider text-[var(--apex-gold)] block">
                                         Figura del Plantel
                                     </span>
-                                    <span className="text-xs font-black text-white truncate block">{record.userClubAwards.bestPlayer.name}</span>
+                                    <span className="text-xs font-black text-white break-words leading-snug block">{record.userClubAwards.bestPlayer.name}</span>
                                     <span className="text-[10px] font-bold text-[var(--apex-gold)] tabular-nums">{record.userClubAwards.bestPlayer.rating} OVR</span>
                                 </div>
                             </div>
@@ -310,14 +310,14 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                         {record.ballonDorWinner.rating} OVR
                                     </span>
                                 </div>
-                                <h3 className="text-sm sm:text-base font-black text-white truncate">
+                                <h3 className="text-sm sm:text-base font-black text-white break-words leading-snug">
                                     {record.ballonDorWinner.name}
                                 </h3>
                                 <div className="flex items-center gap-1.5 text-xs text-slate-300">
                                     <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                                         <TeamLogo team={ballonDorClub || { name: record.ballonDorWinner.teamName }} className="w-full h-full object-contain" />
                                     </div>
-                                    <span className="truncate font-semibold">{record.ballonDorWinner.teamName}</span>
+                                    <span className="break-words leading-snug font-semibold">{record.ballonDorWinner.teamName}</span>
                                 </div>
                             </div>
                         </div>
@@ -339,14 +339,14 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                         {record.goldenBootWinner.goals} goles
                                     </span>
                                 </div>
-                                <h3 className="text-sm sm:text-base font-black text-white truncate">
+                                <h3 className="text-sm sm:text-base font-black text-white break-words leading-snug">
                                     {record.goldenBootWinner.name}
                                 </h3>
                                 <div className="flex items-center gap-1.5 text-xs text-slate-300">
                                     <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                                         <TeamLogo team={goldenBootClub || { name: record.goldenBootWinner.teamName }} className="w-full h-full object-contain" />
                                     </div>
-                                    <span className="truncate font-semibold">{record.goldenBootWinner.teamName}</span>
+                                    <span className="break-words leading-snug font-semibold">{record.goldenBootWinner.teamName}</span>
                                 </div>
                             </div>
                         </div>
@@ -377,14 +377,14 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                     >
                                         <TrophyImage competitionId={cup.cupName} name={cup.cupName} size="sm" />
                                         <div className="min-w-0 flex-1">
-                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate block">
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 break-words leading-snug block">
                                                 {cup.cupName}
                                             </span>
                                             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                                                 <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                                                     <TeamLogo team={cup.team || { name: cup.winnerName }} className="w-full h-full object-contain" />
                                                 </div>
-                                                <span className={`text-xs font-black truncate ${isUserWin ? 'text-[var(--apex-gold)]' : 'text-white'}`}>
+                                                <span className={`text-xs font-black break-words leading-snug ${isUserWin ? 'text-[var(--apex-gold)]' : 'text-white'}`}>
                                                     {cup.winnerName}
                                                 </span>
                                             </div>
@@ -407,14 +407,14 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                         <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-3">
                             <TrophyImage competitionId={String(record.leagueId)} name={record.leagueName} size="sm" />
                             <div className="min-w-0 flex-1">
-                                <span className="text-[10px] font-bold uppercase text-amber-400 truncate block">
+                                <span className="text-[10px] font-bold uppercase text-amber-400 break-words leading-snug block">
                                     {record.leagueName}
                                 </span>
                                 <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                                     <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                                         <TeamLogo team={leagueChampTeam || { name: record.leagueChampion }} className="w-full h-full object-contain" />
                                     </div>
-                                    <span className="text-xs font-black text-white truncate">{record.leagueChampion}</span>
+                                    <span className="text-xs font-black text-white break-words leading-snug">{record.leagueChampion}</span>
                                 </div>
                             </div>
                         </div>
@@ -430,12 +430,12 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                 >
                                     <TrophyImage competitionId={cup.cupName} name={cup.cupName} size="sm" />
                                     <div className="min-w-0 flex-1">
-                                        <span className="text-[10px] font-bold uppercase text-slate-400 truncate block">{cup.cupName}</span>
+                                        <span className="text-[10px] font-bold uppercase text-slate-400 break-words leading-snug block">{cup.cupName}</span>
                                         <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                                             <div className="w-4 h-4 shrink-0 flex items-center justify-center">
                                                 <TeamLogo team={cup.team || { name: cup.winnerName }} className="w-full h-full object-contain" />
                                             </div>
-                                            <span className="text-xs font-black text-white truncate">{cup.winnerName}</span>
+                                            <span className="text-xs font-black text-white break-words leading-snug">{cup.winnerName}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -519,8 +519,8 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                                 <TeamLogo team={champ || { name: lc.champion }} className="w-full h-full object-contain" />
                                             </div>
                                             <div className="min-w-0">
-                                                <span className="text-[9px] font-bold uppercase text-slate-400 truncate block">{lc.leagueName}</span>
-                                                <span className="text-xs font-black text-white truncate block">{lc.champion}</span>
+                                                <span className="text-[9px] font-bold uppercase text-slate-400 break-words leading-snug block">{lc.leagueName}</span>
+                                                <span className="text-xs font-black text-white break-words leading-snug block">{lc.champion}</span>
                                             </div>
                                         </div>
                                         {lc.points !== undefined && (
@@ -556,15 +556,15 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                                 <PlayerAvatar player={pAvatar} className="w-9 h-9 shrink-0" />
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-1.5">
-                                                        <span className="text-xs font-black text-white truncate">{tr.playerName}</span>
+                                                        <span className="text-xs font-black text-white break-words leading-snug">{tr.playerName}</span>
                                                         <span className="text-[10px] font-black text-[var(--apex-gold)]">{tr.rating} OVR</span>
                                                     </div>
-                                                    <div className="flex items-center gap-1 text-[10px] text-slate-400 truncate mt-0.5">
+                                                    <div className="flex items-center gap-1 text-[10px] text-slate-400 break-words leading-snug mt-0.5">
                                                         <span className="w-3.5 h-3.5 inline-flex shrink-0"><TeamLogo team={fromClub || { name: tr.fromTeam }} className="w-full h-full object-contain" /></span>
-                                                        <span className="truncate">{tr.fromTeam}</span>
+                                                        <span className="break-words leading-snug">{tr.fromTeam}</span>
                                                         <ArrowRight className="w-2.5 h-2.5 shrink-0 text-slate-500" />
                                                         <span className="w-3.5 h-3.5 inline-flex shrink-0"><TeamLogo team={toClub || { name: tr.toTeam }} className="w-full h-full object-contain" /></span>
-                                                        <span className="truncate text-slate-200 font-semibold">{tr.toTeam}</span>
+                                                        <span className="break-words leading-snug text-slate-200 font-semibold">{tr.toTeam}</span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -593,8 +593,8 @@ export const SeasonYearbookPanels: React.FC<YearbookProps> = ({
                                                     <TeamLogo team={club || { name: leg.teamName }} className="w-full h-full object-contain" />
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <span className="font-bold text-white truncate block">{leg.name}</span>
-                                                    <span className="text-[10px] text-slate-400 truncate block">{leg.teamName} · {leg.age} años</span>
+                                                    <span className="font-bold text-white break-words leading-snug block">{leg.name}</span>
+                                                    <span className="text-[10px] text-slate-400 break-words leading-snug block">{leg.teamName} · {leg.age} años</span>
                                                 </div>
                                             </div>
                                             <span className="text-[10px] font-black text-amber-300 tabular-nums shrink-0">{leg.rating} OVR</span>

@@ -63,7 +63,18 @@ export default defineConfig({
           ) {
             return 'data-logos';
           }
-          if (normalizedId.includes('/data/teams/') && !normalizedId.endsWith('/helpers.tsx') && !normalizedId.endsWith('/squadHelpers.ts')) {
+          if (
+            normalizedId.endsWith('/data/teams/squadHelpers.ts') ||
+            normalizedId.endsWith('/data/nationalityNames.ts')
+          ) {
+            return 'data-teams-helpers';
+          }
+          if (
+            normalizedId.includes('/data/teams/') &&
+            !normalizedId.endsWith('/helpers.tsx') &&
+            !normalizedId.endsWith('/squadHelpers.ts') &&
+            !normalizedId.endsWith('/data/teams/index.ts')
+          ) {
             if (
               normalizedId.includes('ligaArgentina') ||
               normalizedId.includes('brasileirao') ||

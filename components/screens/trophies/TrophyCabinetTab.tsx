@@ -54,7 +54,7 @@ export const TrophyCabinetTab: React.FC<TrophyCabinetTabProps> = ({ gameState })
                             <span className="text-[10px] font-black uppercase tracking-wider text-[var(--apex-gold)] block">
                                 Palmarés Histórico Oficial (Acumulado)
                             </span>
-                            <h2 className="text-base sm:text-lg font-black text-white truncate">
+                            <h2 className="text-base sm:text-lg font-black text-white break-words leading-snug">
                                 {liveHonours.clubName}
                             </h2>
                         </div>

@@ -1,5 +1,5 @@
 // Apex AI Football Simulator Service Worker (v4 - Fast Cache-First Chunks + Real SWR Images)
-const STATIC_CACHE = 'apex-static-v5';
+const STATIC_CACHE = 'apex-static-v6';
 const IMAGE_CACHE = 'apex-images-v5';
 const ACTIVE_CACHES = new Set([STATIC_CACHE, IMAGE_CACHE]);
 const MAX_IMAGE_ENTRIES = 120;
