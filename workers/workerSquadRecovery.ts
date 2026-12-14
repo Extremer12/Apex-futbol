@@ -63,12 +63,12 @@ export function applyTurnSquadRecovery(
             // Recover condition proportionally to rest days between turns (harder to recover for veterans)
             if (!newP.condition || newP.condition < 100) {
                 const age = newP.age ?? 25;
-                const agePenalty = age >= 34 ? 3 : age >= 31 ? 1.5 : 0;
-                const restBonus = (newP.consecutiveMatches ?? 0) === 0 ? 3 : 0;
-                const minGain = isMidweek ? 3 : 4;
+                const agePenalty = age >= 34 ? 2.5 : age >= 31 ? 1.2 : 0;
+                const restBonus = (newP.consecutiveMatches ?? 0) === 0 ? 5 : 0;
+                const minGain = isMidweek ? 5 : 7;
                 const gain = Math.max(
                     minGain,
-                    Math.round((16 + recoveryBonus - agePenalty) * turnRecoveryShare) + restBonus
+                    Math.round((22 + recoveryBonus - agePenalty) * turnRecoveryShare) + restBonus
                 );
                 newP.condition = Math.round(Math.min(100, (newP.condition || 100) + gain));
             }

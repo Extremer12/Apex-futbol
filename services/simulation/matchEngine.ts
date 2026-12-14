@@ -396,12 +396,12 @@ export const simulateMatch = (
 
             const prevConsecutive = p.consecutiveMatches ?? 0;
             const age = p.age ?? 25;
-            const agePenalty = age >= 34 ? 5 : age >= 31 ? 2.5 : age <= 20 ? 1.5 : 0;
-            const streakPenalty = prevConsecutive >= 1 ? Math.min(14, prevConsecutive * 3.5) : 0;
-            const baseDrain = wasSubbed ? (15 + Math.random() * 5) : (21 + Math.random() * 7);
+            const agePenalty = age >= 34 ? 3.5 : age >= 31 ? 1.8 : age <= 20 ? 1.0 : 0;
+            const streakPenalty = prevConsecutive >= 1 ? Math.min(9, prevConsecutive * 2.2) : 0;
+            const baseDrain = wasSubbed ? (11 + Math.random() * 4) : (16 + Math.random() * 5);
             const totalDrain = (baseDrain + agePenalty + streakPenalty) * (1 - fatigueMitigation);
 
-            p.condition = Math.round(Math.max(10, (p.condition ?? 100) - totalDrain));
+            p.condition = Math.round(Math.max(25, (p.condition ?? 100) - totalDrain));
             p.consecutiveMatches = prevConsecutive + 1;
         });
 
@@ -466,7 +466,8 @@ export const simulateMatch = (
     const homeFormShift = FORMATION_MODIFIERS[homeSquad.formation].possessionShift;
     const awayFormShift = FORMATION_MODIFIERS[awaySquad.formation].possessionShift;
 
-    const homeControl = Math.max(15, homeStats.midfield + effectiveQualityDiff * 0.30 + (Math.random() * 8) + homeTacticalBonus + attendanceAtmosphereBonus + derbyHomeBonus);
+    const midControlWeight = isCupMatch ? 0.36 : 0.30;
+    const homeControl = Math.max(15, homeStats.midfield + effectiveQualityDiff * midControlWeight + (Math.random() * 8) + homeTacticalBonus + attendanceAtmosphereBonus + derbyHomeBonus);
     const awayControl = Math.max(15, awayStats.midfield + (Math.random() * 8) + awayTacticalBonus);
     const totalControl = homeControl + awayControl;
     const homePossession = Math.max(0.24, Math.min(0.76, (homeControl / totalControl) + homeFormShift - awayFormShift));
@@ -482,8 +483,8 @@ export const simulateMatch = (
 
     const homeChanceBase = isNeutralVenue ? 3.65 : 3.8;
     const awayChanceBase = isNeutralVenue ? 3.65 : 3.5;
-    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 5.65 : 5.8)) + (attVsDefHome * (isCupMatch ? 0.31 : 0.28)) + (homeMomentum * 0.3);
-    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 5.65 : 5.5)) + (attVsDefAway * (isCupMatch ? 0.31 : 0.28)) + (awayMomentum * 0.3);
+    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 5.65 : 5.8)) + (attVsDefHome * (isCupMatch ? 0.36 : 0.28)) + (homeMomentum * 0.3);
+    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 5.65 : 5.5)) + (attVsDefAway * (isCupMatch ? 0.36 : 0.28)) + (awayMomentum * 0.3);
 
     if (homeStyle === 'Attacking') { homeChances += 1.6; awayChances += 0.8; }
     if (homeStyle === 'Defensive') { homeChances -= 1.6; awayChances -= 1.6; }
@@ -520,8 +521,9 @@ export const simulateMatch = (
     const homeAttackerRating = homeStats.attack;
     const awayAttackerRating = awayStats.attack;
 
-    const homeConversionRate = Math.max(0.05, Math.min(0.38, 0.125 + ((homeAttackerRating - 72) / 180) + (attVsDefHome / 200)));
-    const awayConversionRate = Math.max(0.04, Math.min(0.36, 0.115 + ((awayAttackerRating - 72) / 180) + (attVsDefAway / 200)));
+    const convDivisor = isCupMatch ? 165 : 200;
+    const homeConversionRate = Math.max(0.05, Math.min(0.40, 0.125 + ((homeAttackerRating - 72) / 180) + (attVsDefHome / convDivisor)));
+    const awayConversionRate = Math.max(0.04, Math.min(0.38, 0.115 + ((awayAttackerRating - 72) / 180) + (attVsDefAway / convDivisor)));
 
     const getScorer = (squad: { starters: Player[], subs: Player[] }): Player => {
         const potential = squad.starters.filter(p => p.position === 'DEL' || p.position === 'CEN');

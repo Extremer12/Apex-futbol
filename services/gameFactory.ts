@@ -6,7 +6,7 @@
 import { GameState, Team, Player, PlayerProfile, NewsItem, LeagueId, ElectoralPromise, Match } from '../types';
 import { TEAMS } from '../constants';
 import { generateRandomCoach, generateCoachMarket } from './coaching';
-import { generateYouthPlayer, generateSeasonSchedule, createInitialLeagueTable, sortArgentineZones } from './simulation';
+import { generateYouthPlayer, generateSeasonSchedule, createInitialLeagueTable, sortArgentineZones, isSecondDivisionLeague } from './simulation';
 import { buildSeasonCompetitions } from './competitionFactory';
 import { getBaseWeeklyIncome, generateStadium, generateSponsor, generateSponsorMarket, isCalendarYearSeasonLeague, computeInitialWageBudget, evaluateClubFfpSnapshot } from './economy';
 import { generateClubMembership, calculateMembershipRevenue } from './membership';
@@ -63,13 +63,34 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
             t.leagueId,
             { isGenericClub, clubCountry, seasonOffset: 0 }
         );
+        // Ensure 2nd-division clubs with only 11-15 bespoke starters have realistic 65-70 OVR bench depth up to 18 players
+        if (isSecondDivisionLeague(t.leagueId) && preparedSquad.length < 18) {
+            const needed = 18 - preparedSquad.length;
+            const hasTwoGk = preparedSquad.filter(p => p.position === 'POR').length >= 2;
+            for (let i = 0; i < needed; i++) {
+                const sub = generateYouthPlayer('Lower', 0, clubCountry, t.leagueId);
+                const subPos: Player['position'] = !hasTwoGk && i === 0
+                    ? 'POR'
+                    : (['DEF', 'CEN', 'DEL'] as const)[i % 3];
+                const benchRating = 65 + (i % 5); // 65-69 OVR realistic 2nd-div depth
+                const benchAge = 20 + (i % 7);
+                preparedSquad.push({
+                    ...sub,
+                    position: subPos,
+                    rating: benchRating,
+                    potential: Math.max(benchRating + 3, Math.min(76, benchRating + 6)),
+                    age: benchAge,
+                });
+            }
+        }
         const teamObj: Team = {
             ...t,
             stadiumName: s.name,
             stadiumCapacity: s.capacity,
             city: s.city,
             squad: preparedSquad,
-            coach: t.coach ? { ...t.coach } : generateRandomCoach(t.tier, t.leagueId, clubCountry)
+            coach: t.coach ? { ...t.coach } : generateRandomCoach(t.tier, t.leagueId, clubCountry),
+            clubStaff: t.clubStaff ? { ...t.clubStaff } : generateInitialClubStaff(t.tier, t.leagueId, clubCountry),
         };
         teamObj.squadPower = calculateSquadPower(teamObj);
         return teamObj;

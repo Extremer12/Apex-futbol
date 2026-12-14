@@ -107,12 +107,13 @@ function evaluateSeasonMerit(
         }
     }
 
-    // Club placement bonus (chasing titles / promotion)
+    // Club placement bonus (chasing titles / promotion; scaled down in 2nd divisions)
     let standingBonus = 0;
     if (context?.leaguePosition && context?.leagueSize && effectiveApps >= 10) {
         const topCut = Math.max(2, Math.ceil(context.leagueSize * 0.30));
-        if (context.leaguePosition === 1) standingBonus = 0.14;
-        else if (context.leaguePosition <= topCut) standingBonus = 0.08;
+        const divScale = context?.leagueId && LOWER_DIVISION_LEAGUES.has(context.leagueId) ? 0.5 : 1.0;
+        if (context.leaguePosition === 1) standingBonus = 0.14 * divScale;
+        else if (context.leaguePosition <= topCut) standingBonus = 0.08 * divScale;
         else if (context.leaguePosition > Math.floor(context.leagueSize * 0.85)) standingBonus = -0.06;
     }
 

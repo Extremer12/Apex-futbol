@@ -15,6 +15,15 @@ export const PROMOTION_RELEGATION_PAIRS: [LeagueId, LeagueId][] = [
     [LeagueId.PRIMERA_A_COLOMBIA, LeagueId.PRIMERA_B_COLOMBIA],
 ];
 
+const SECOND_DIVISION_LEAGUE_SET = new Set<LeagueId>(
+    PROMOTION_RELEGATION_PAIRS.map(([, div2]) => div2)
+);
+
+export const isSecondDivisionLeague = (leagueId?: string): boolean => {
+    if (!leagueId) return false;
+    return SECOND_DIVISION_LEAGUE_SET.has(leagueId as LeagueId);
+};
+
 export const getPromotionRelegationSlots = (div1: LeagueId): number => {
     if (div1 === LeagueId.LIGA_ARGENTINA) return 2;
     if (div1 === LeagueId.BRASILEIRAO) return 4;
@@ -91,11 +100,27 @@ export const handlePromotionRelegation = (allTeams: Team[], leagueTables: Record
         updatedTeams = updatedTeams.map(team => {
             if (relegatedIds.includes(team.id)) {
                 const newZone = div1 === LeagueId.LIGA_ARGENTINA ? relZoneMap.get(team.id) || 'A' : team.zone;
-                return { ...team, leagueId: div2, zone: newZone };
+                const nextTier: Team['tier'] = team.tier === 'Top' ? 'Mid' : 'Lower';
+                const scaledBudget = Math.max(2_000_000, Math.round((team.budget || 10_000_000) * 0.45));
+                const scaledTransfer = Math.max(500_000, Math.round((team.transferBudget || 3_000_000) * 0.40));
+                return {
+                    ...team,
+                    leagueId: div2,
+                    zone: newZone,
+                    tier: nextTier,
+                    budget: scaledBudget,
+                    transferBudget: scaledTransfer,
+                };
             }
             if (promotedIds.includes(team.id)) {
                 const assignedZone = div1 === LeagueId.LIGA_ARGENTINA ? promZoneMap.get(team.id) || 'A' : undefined;
-                return { ...team, leagueId: div1, zone: assignedZone };
+                // Newly promoted clubs enter 1st division as 'Lower' (survival/adaptation status)
+                return {
+                    ...team,
+                    leagueId: div1,
+                    zone: assignedZone,
+                    tier: 'Lower',
+                };
             }
             return team;
         });

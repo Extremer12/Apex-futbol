@@ -2,6 +2,7 @@ import { StaffMember, StaffRole, ClubStaff, Coach, LeagueId, Scout, PlayerNation
 import { getRegionalFinancialScale, isSouthAmericanClubLeague, isNorthAmericanClubLeague } from './economy';
 import { getCoachNationalityForClub, getCountryMeta } from './nationalityService';
 import { pickCulturalName } from '../data/nationalityNames';
+import { isSecondDivisionLeague } from './simulation/promotionRelegation';
 
 const SCOUT_SPECIALTIES: Scout['specialty'][] = ['POR', 'DEF', 'CEN', 'DEL', 'Youth', undefined];
 
@@ -69,6 +70,11 @@ export const generateStaffMember = (
         minPower = 68;
         maxPower = 85;
         baseSalary = 20000;
+    }
+
+    if (isSecondDivisionLeague(leagueId)) {
+        maxPower = Math.min(maxPower, 74);
+        minPower = Math.min(minPower, 56);
     }
 
     const power = Math.floor(minPower + Math.random() * (maxPower - minPower + 1));
@@ -166,12 +172,16 @@ export const generateStaffMarket = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: st
     return market;
 };
 
-export const generateInitialClubStaff = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: string): ClubStaff => {
+export const generateInitialClubStaff = (
+    tier: 'Top' | 'Mid' | 'Lower',
+    leagueId?: string,
+    clubCountry?: PlayerNationality
+): ClubStaff => {
     return {
-        doctor: generateStaffMember('doctor', tier, leagueId),
-        fitnessCoach: generateStaffMember('fitness_coach', tier, leagueId),
-        sportingDirector: generateStaffMember('sporting_director', tier, leagueId),
-        youthCoach: generateStaffMember('youth_coach', tier, leagueId)
+        doctor: generateStaffMember('doctor', tier, leagueId, clubCountry),
+        fitnessCoach: generateStaffMember('fitness_coach', tier, leagueId, clubCountry),
+        sportingDirector: generateStaffMember('sporting_director', tier, leagueId, clubCountry),
+        youthCoach: generateStaffMember('youth_coach', tier, leagueId, clubCountry)
     };
 };
 

@@ -60,6 +60,8 @@ let crowdAmbientWanted = false;
 let currentScene: AudioScene = 'menu';
 let currentTrackIndex = 0;
 let isMusicActuallyPlaying = false;
+let isMusicLoading = false;
+let userManuallyPaused = false;
 let isAudioUnlocked = false;
 let isAppBackgrounded = false;
 let wasPlayingBeforeHide = false;
@@ -275,8 +277,11 @@ export function setMusicEnabled(enabled: boolean): void {
     writeStorage(MUSIC_ENABLED_KEY, String(enabled));
     if (!enabled) {
         fadeOutAndPauseMusic(260);
-    } else if (!isAppBackgrounded && shouldMusicPlayInScene(currentScene)) {
-        void playMusic(true);
+    } else {
+        userManuallyPaused = false;
+        if (!isAppBackgrounded && shouldMusicPlayInScene(currentScene)) {
+            void playMusic(true, true);
+        }
     }
     notifyListeners();
 }
@@ -488,7 +493,6 @@ export function playWhistle(): void {
 export function playFullTimeWhistle(): void {
     markPrioritySfx();
     playDecodedSfx('whistleFulltime', {
-        maxDurationSec: 2.0,
         cooldownMs: 300,
         fallback: () => {
             playTone(2680, 0.12, 'sine', 0.055, 0);
@@ -702,11 +706,15 @@ async function loadMusicBuffer(track: MusicTrack): Promise<AudioBuffer | null> {
     return promise;
 }
 
-function stopCurrentMusicSource(saveOffset: boolean): void {
+function cancelPendingFadeOut(): void {
     if (fadeOutTimerId !== null && typeof window !== 'undefined') {
         window.clearTimeout(fadeOutTimerId);
         fadeOutTimerId = null;
     }
+}
+
+function stopCurrentMusicSource(saveOffset: boolean): void {
+    cancelPendingFadeOut();
     if (musicSourceNode) {
         const source = musicSourceNode;
         musicSourceNode = null;
@@ -778,7 +786,8 @@ function pickNextTrackIndex(avoidCurrent: boolean): number {
 }
 
 export async function playMusic(fadeIn = true, resumeFromSavedOffset = false): Promise<void> {
-    if (!isMusicEnabled() || isAppBackgrounded) return;
+    if (!isMusicEnabled() || isAppBackgrounded || userManuallyPaused) return;
+    cancelPendingFadeOut();
     const ctx = getAudioContext(true);
     if (!ctx) return;
 
@@ -792,8 +801,16 @@ export async function playMusic(fadeIn = true, resumeFromSavedOffset = false): P
     if (!track) return;
 
     const seq = ++musicLoadSeq;
-    const buffer = await loadMusicBuffer(track);
-    if (!buffer || seq !== musicLoadSeq || !isMusicEnabled() || isAppBackgrounded || !shouldMusicPlayInScene(currentScene)) {
+    isMusicLoading = true;
+    let buffer: AudioBuffer | null = null;
+    try {
+        buffer = await loadMusicBuffer(track);
+    } finally {
+        if (seq === musicLoadSeq) {
+            isMusicLoading = false;
+        }
+    }
+    if (!buffer || seq !== musicLoadSeq || !isMusicEnabled() || isAppBackgrounded || userManuallyPaused || !shouldMusicPlayInScene(currentScene)) {
         return;
     }
 
@@ -837,7 +854,7 @@ export async function playMusic(fadeIn = true, resumeFromSavedOffset = false): P
         musicSourceNode = null;
         musicGainNode = null;
         isMusicActuallyPlaying = false;
-        if (!isAppBackgrounded && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
+        if (!isAppBackgrounded && !userManuallyPaused && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
             void nextTrack(true);
         } else {
             notifyListeners();
@@ -856,7 +873,9 @@ export async function playMusic(fadeIn = true, resumeFromSavedOffset = false): P
 }
 
 export function pauseMusic(): void {
+    userManuallyPaused = true;
     ++musicLoadSeq;
+    isMusicLoading = false;
     fadeOutAndPauseMusic(220);
 }
 
@@ -864,6 +883,7 @@ export function toggleMusicPlayback(): void {
     if (isMusicActuallyPlaying) {
         pauseMusic();
     } else {
+        userManuallyPaused = false;
         if (!isMusicEnabled()) {
             writeStorage(MUSIC_ENABLED_KEY, 'true');
         }
@@ -872,10 +892,13 @@ export function toggleMusicPlayback(): void {
 }
 
 export async function nextTrack(fromAutoEnd = false): Promise<void> {
+    if (!fromAutoEnd) {
+        userManuallyPaused = false;
+    }
     currentTrackIndex = pickNextTrackIndex(true);
     musicPausedOffsetSec = 0;
     musicPausedTrackId = null;
-    if (isMusicEnabled() && !isAppBackgrounded && (fromAutoEnd || shouldMusicPlayInScene(currentScene))) {
+    if (isMusicEnabled() && !isAppBackgrounded && !userManuallyPaused && (fromAutoEnd || shouldMusicPlayInScene(currentScene))) {
         await playMusic(true, false);
     } else {
         notifyListeners();
@@ -883,6 +906,7 @@ export async function nextTrack(fromAutoEnd = false): Promise<void> {
 }
 
 export async function prevTrack(): Promise<void> {
+    userManuallyPaused = false;
     const enabled = new Set(readEnabledTrackIds());
     const pool = MUSIC_PLAYLIST
         .map((t, idx) => ({ t, idx }))
@@ -904,6 +928,7 @@ export async function prevTrack(): Promise<void> {
 export async function playTrackById(trackId: string): Promise<void> {
     const idx = MUSIC_PLAYLIST.findIndex(t => t.id === trackId);
     if (idx === -1) return;
+    userManuallyPaused = false;
     currentTrackIndex = idx;
     musicPausedOffsetSec = 0;
     musicPausedTrackId = null;
@@ -928,13 +953,16 @@ export function setAudioScene(scene: AudioScene): void {
     }
 
     if (shouldMusicPlayInScene(scene)) {
-        if (!isMusicActuallyPlaying && isAudioUnlocked) {
-            void playMusic(true, true);
-        } else if (musicGainNode && audioCtx) {
-            const target = targetMusicVolumeForScene(scene);
-            musicGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
-            musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, audioCtx.currentTime);
-            musicGainNode.gain.linearRampToValueAtTime(target, audioCtx.currentTime + 0.5);
+        cancelPendingFadeOut();
+        if (!userManuallyPaused) {
+            if (!isMusicActuallyPlaying && isAudioUnlocked) {
+                void playMusic(true, true);
+            } else if (musicGainNode && audioCtx) {
+                const target = targetMusicVolumeForScene(scene);
+                musicGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+                musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, audioCtx.currentTime);
+                musicGainNode.gain.linearRampToValueAtTime(target, audioCtx.currentTime + 0.5);
+            }
         }
     } else {
         fadeOutAndPauseMusic(scene === 'celebration' ? 240 : 650);
@@ -943,20 +971,37 @@ export function setAudioScene(scene: AudioScene): void {
 }
 
 export function unlockAudioOnFirstGesture(): void {
-    if (isAudioUnlocked || isAppBackgrounded) return;
+    if (isAppBackgrounded) return;
+    const wasUnlocked = isAudioUnlocked;
     isAudioUnlocked = true;
-    getAudioContext(true);
-    preloadCoreSfx();
-    if (isMusicEnabled() && shouldMusicPlayInScene(currentScene) && !isMusicActuallyPlaying) {
-        void playMusic(true, true);
+    const ctx = getAudioContext(true);
+    if (!wasUnlocked) {
+        preloadCoreSfx();
     }
-    notifyListeners();
+    // Auto-rescue: if music should be playing (enabled, menu scene, not manually paused), ensure it stays playing
+    if (isMusicEnabled() && !userManuallyPaused && shouldMusicPlayInScene(currentScene)) {
+        cancelPendingFadeOut();
+        if (!isMusicActuallyPlaying && !isMusicLoading) {
+            void playMusic(true, true);
+        } else if (musicGainNode && ctx && isMusicActuallyPlaying) {
+            const target = targetMusicVolumeForScene(currentScene);
+            if (musicGainNode.gain.value < target * 0.5) {
+                musicGainNode.gain.cancelScheduledValues(ctx.currentTime);
+                musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, ctx.currentTime);
+                musicGainNode.gain.linearRampToValueAtTime(target, ctx.currentTime + 0.35);
+            }
+        }
+    }
+    if (!wasUnlocked) {
+        notifyListeners();
+    }
 }
 
 function handleAppEnterBackground(): void {
     if (isAppBackgrounded) return;
     isAppBackgrounded = true;
     ++musicLoadSeq;
+    isMusicLoading = false;
     wasPlayingBeforeHide = isMusicActuallyPlaying;
     stopCurrentMusicSource(true);
     stopMatchTunnelStinger();
@@ -978,20 +1023,11 @@ function handleAppReturnForeground(): void {
     if (crowdAmbientWanted && isSoundEnabled()) {
         startCrowdAmbient();
     }
-    if (wasPlayingBeforeHide && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
+    if (wasPlayingBeforeHide && !userManuallyPaused && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
         wasPlayingBeforeHide = false;
         void playMusic(true, true);
     }
     notifyListeners();
-}
-
-function isMobileOrStandaloneApp(): boolean {
-    if (typeof window === 'undefined') return false;
-    const standalone =
-        window.matchMedia?.('(display-mode: standalone)').matches ||
-        (navigator as unknown as { standalone?: boolean }).standalone === true;
-    const touchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    return Boolean(standalone || touchDevice);
 }
 
 /**
@@ -1004,8 +1040,8 @@ export function installGlobalUiAudioListener(): () => void {
     globalListenerInstalled = true;
 
     const onPointerDown = (event: Event) => {
-        if (isAppBackgrounded) {
-            isAppBackgrounded = false;
+        if (isAppBackgrounded && !document.hidden) {
+            handleAppReturnForeground();
         }
         unlockAudioOnFirstGesture();
 
@@ -1039,18 +1075,6 @@ export function installGlobalUiAudioListener(): () => void {
         }
     };
 
-    const onWindowBlur = () => {
-        if (isMobileOrStandaloneApp()) {
-            handleAppEnterBackground();
-        }
-    };
-
-    const onWindowFocus = () => {
-        if (isMobileOrStandaloneApp() && !document.hidden) {
-            handleAppReturnForeground();
-        }
-    };
-
     document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
     document.addEventListener('freeze', handleAppEnterBackground);
@@ -1058,8 +1082,6 @@ export function installGlobalUiAudioListener(): () => void {
     document.addEventListener('pause', handleAppEnterBackground); // Cordova / Capacitor WebView
     window.addEventListener('pagehide', handleAppEnterBackground);
     window.addEventListener('pageshow', handleAppReturnForeground);
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('focus', onWindowFocus);
 
     return () => {
         document.removeEventListener('pointerdown', onPointerDown, { capture: true });
@@ -1069,8 +1091,6 @@ export function installGlobalUiAudioListener(): () => void {
         document.removeEventListener('pause', handleAppEnterBackground);
         window.removeEventListener('pagehide', handleAppEnterBackground);
         window.removeEventListener('pageshow', handleAppReturnForeground);
-        window.removeEventListener('blur', onWindowBlur);
-        window.removeEventListener('focus', onWindowFocus);
         globalListenerInstalled = false;
     };
 }

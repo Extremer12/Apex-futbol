@@ -61,6 +61,7 @@ export {
 // Promotion & Relegation
 export {
     PROMOTION_RELEGATION_PAIRS,
+    isSecondDivisionLeague,
     getPromotionRelegationSlots,
     handlePromotionRelegation
 } from './simulation/promotionRelegation';

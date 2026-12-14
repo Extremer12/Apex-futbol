@@ -97,12 +97,13 @@ export const simulateMacroMatch = (
     const awayBias = isNeutral ? 0.5 : -1.8;
     const homePrestige = ((homeTeam.coach?.prestige ?? 75) - 75) * 0.05;
     const awayPrestige = ((awayTeam.coach?.prestige ?? 75) - 75) * 0.05;
-    const cupSlope = isCupMatch ? 0.068 : 0.052;
+    const cupSlope = isCupMatch ? 0.076 : 0.054;
     const baseLambda = isNeutral ? 1.18 : 1.32;
     const awayBaseLambda = isNeutral ? 1.18 : 1.04;
 
-    const homePowerDiff = (homeRatings.att - awayRatings.def) + (homeRatings.mid - awayRatings.mid) * 0.35 + (homePrestige - awayPrestige) + homeBias;
-    const awayPowerDiff = (awayRatings.att - homeRatings.def) + (awayRatings.mid - homeRatings.mid) * 0.35 + (awayPrestige - homePrestige) + awayBias;
+    const midWeight = isCupMatch ? 0.42 : 0.35;
+    const homePowerDiff = (homeRatings.att - awayRatings.def) + (homeRatings.mid - awayRatings.mid) * midWeight + (homePrestige - awayPrestige) + homeBias;
+    const awayPowerDiff = (awayRatings.att - homeRatings.def) + (awayRatings.mid - homeRatings.mid) * midWeight + (awayPrestige - homePrestige) + awayBias;
 
     const homeLambda = Math.max(0.18, Math.min(4.3, baseLambda * Math.exp(homePowerDiff * cupSlope) + getFormDelta(homeTableRow)));
     const awayLambda = Math.max(0.14, Math.min(4.0, awayBaseLambda * Math.exp(awayPowerDiff * cupSlope) + getFormDelta(awayTableRow)));

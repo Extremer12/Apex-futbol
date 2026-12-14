@@ -2,6 +2,7 @@ import { Coach, PlayerNationality } from '../types';
 import { getRegionalFinancialScale, isSouthAmericanClubLeague } from './economy';
 import { getCoachNationalityForClub, getCountryMeta } from './nationalityService';
 import { pickCulturalName } from '../data/nationalityNames';
+import { isSecondDivisionLeague } from './simulation/promotionRelegation';
 
 const STYLES: Coach['style'][] = ['Attacking', 'Defensive', 'Possession', 'Counter', 'Balanced'];
 const FORMATIONS: Coach['preferredFormation'][] = ['4-3-3', '4-4-2', '3-5-2', '4-2-3-1', '5-3-2'];
@@ -37,6 +38,12 @@ export const generateRandomCoach = (
             maxPrestige = 65;
             salaryBase = 16000;
             break;
+    }
+
+    const isSecondDiv = isSecondDivisionLeague(leagueId);
+    if (isSecondDiv) {
+        maxPrestige = Math.min(maxPrestige, 74);
+        minPrestige = Math.min(minPrestige, 58);
     }
 
     const prestige = Math.floor(Math.random() * (maxPrestige - minPrestige + 1)) + minPrestige;

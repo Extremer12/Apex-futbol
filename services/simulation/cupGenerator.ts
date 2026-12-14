@@ -650,17 +650,38 @@ export const advanceCupRound = (
     const nextRoundName = getNextRoundName(winners.length);
     const isFinalRound = winners.length === 2;
 
+    // Domestic cups perform a seeded pot re-draw each knockout round (Octavos/Cuartos/Semis)
+    // so powerhouse clubs don't wipe out one bracket side and leave an empty path to the final.
+    let orderedTeams = winnerTeams;
+    if (!isInternational && !isFinalRound && winnerTeams.length >= 4) {
+        const ranked = [...winnerTeams].sort((a, b) => getTeamHierarchyScore(b) - getTeamHierarchyScore(a));
+        const half = Math.floor(ranked.length / 2);
+        const pot1 = ranked.slice(0, half).sort(() => 0.5 - Math.random());
+        const pot2 = ranked.slice(half).sort(() => 0.5 - Math.random());
+        orderedTeams = [];
+        for (let i = 0; i < half; i++) {
+            const flipHome = Math.random() < 0.5;
+            if (pot1[i] && pot2[i]) {
+                orderedTeams.push(flipHome ? pot2[i] : pot1[i], flipHome ? pot1[i] : pot2[i]);
+            }
+        }
+        if (orderedTeams.length < winnerTeams.length) {
+            const used = new Set(orderedTeams.map(t => t.id));
+            orderedTeams.push(...winnerTeams.filter(t => !used.has(t.id)));
+        }
+    }
+
     const nextRoundFixtures: Match[] = [];
     const nextRoundSecondLeg: Match[] = [];
 
-    for (let i = 0; i < winnerTeams.length; i += 2) {
-        if (i + 1 < winnerTeams.length) {
+    for (let i = 0; i < orderedTeams.length; i += 2) {
+        if (i + 1 < orderedTeams.length) {
             if (isInternational && !isFinalRound) {
                 // Two-legged ties for international competitions before the final
                 nextRoundFixtures.push({
                     week: nextWeek,
-                    homeTeamId: winnerTeams[i].id,
-                    awayTeamId: winnerTeams[i + 1].id,
+                    homeTeamId: orderedTeams[i].id,
+                    awayTeamId: orderedTeams[i + 1].id,
                     competition: competitionType,
                     isCupMatch: true,
                     isMidweek: isMidweekCompetition,
@@ -668,19 +689,19 @@ export const advanceCupRound = (
                 });
                 nextRoundSecondLeg.push({
                     week: nextWeek + 2,
-                    homeTeamId: winnerTeams[i + 1].id,
-                    awayTeamId: winnerTeams[i].id,
+                    homeTeamId: orderedTeams[i + 1].id,
+                    awayTeamId: orderedTeams[i].id,
                     competition: competitionType,
                     isCupMatch: true,
                     isMidweek: isMidweekCompetition,
                     leg: 2
                 });
             } else {
-                // Single match for Final or domestic cups (e.g. Copa Argentina)
+                // Single match for Final or domestic cups (e.g. FA Cup, Coppa Italia, Copa Argentina)
                 nextRoundFixtures.push({
                     week: nextWeek,
-                    homeTeamId: winnerTeams[i].id,
-                    awayTeamId: winnerTeams[i + 1].id,
+                    homeTeamId: orderedTeams[i].id,
+                    awayTeamId: orderedTeams[i + 1].id,
                     competition: competitionType,
                     isCupMatch: true,
                     isMidweek: isMidweekCompetition

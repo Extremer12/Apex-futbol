@@ -1,5 +1,5 @@
 import { Team, Player, SquadPower, CountryCode, PlayerNationality, LeagueTableRow } from '../types';
-import { generateYouthPlayer, generatePlayerId } from './simulation';
+import { generateYouthPlayer, generatePlayerId, isSecondDivisionLeague } from './simulation';
 import { isTransferWindowOpen, normalizeMonetaryValue } from '../utils';
 import { getBaseWeeklyIncome, getRegionalFinancialScale, getRegionalWageScale } from './economy';
 import { calculateIntrinsicPlayerValue } from './marketValuation';
@@ -180,8 +180,9 @@ export function replenishAIClubBudgets(
     return teams.map(team => {
         if (team.id === userTeamId) return team;
 
-        const weeklyBase = getBaseWeeklyIncome(team.leagueId || '');
-        const tierMult = team.tier === 'Top' ? 1.45 : team.tier === 'Mid' ? 0.90 : 0.48;
+        const isSecondDiv = isSecondDivisionLeague(team.leagueId);
+        const weeklyBase = getBaseWeeklyIncome(team.leagueId || '') * (isSecondDiv ? 0.38 : 1.0);
+        const tierMult = team.tier === 'Top' ? (isSecondDiv ? 1.05 : 1.45) : team.tier === 'Mid' ? 0.85 : 0.48;
         const standing = standingsMap?.get(team.id);
         const prizeMult = standing
             ? (standing.position === 1 ? 1.42 : standing.position <= 4 ? 1.20 : 1.0)
@@ -252,7 +253,7 @@ export function simulateAITransferWindow(
         let potentialBuyers = aiTeams.filter(t => {
             const budget = normalizeMonetaryValue(t.budget, 0);
             if (isMarqueeSlot) {
-                return t.tier === 'Top' && budget >= 25_000_000 && t.squad.length <= 29;
+                return t.tier === 'Top' && !isSecondDivisionLeague(t.leagueId) && budget >= 25_000_000 && t.squad.length <= 29;
             }
             const minReq = Math.max(600_000, Math.round(2_500_000 * getRegionalFinancialScale(t.leagueId)));
             return budget >= minReq && t.squad.length <= 28;
@@ -462,9 +463,11 @@ export function processFullSeasonSquadProgression(
         const standing = standingsMap.get(team.id);
         const coachYouthDev = team.coach?.youthDevelopment ?? team.coach?.prestige ?? 62;
         const youthCoachPower = team.clubStaff?.youthCoach?.power ?? (team.tier === 'Top' ? 76 : team.tier === 'Mid' ? 65 : 55);
+        const isSecondDiv = isSecondDivisionLeague(team.leagueId);
+        const aiFacilityCap = isSecondDiv ? (team.tier === 'Top' ? 3 : 2) : (team.tier === 'Top' ? 4 : team.tier === 'Mid' ? 3 : 2);
         const facilityLevel = team.id === userTeamId
             ? (options?.userFacilityLevel ?? 2)
-            : (team.tier === 'Top' ? 4 : team.tier === 'Mid' ? 3 : 2);
+            : aiFacilityCap;
         return {
             teamTier: team.tier,
             leagueId: team.leagueId,
