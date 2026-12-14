@@ -1,9 +1,11 @@
 import { MUSIC_PLAYLIST, MusicTrack, SFX_CATALOG, SfxId } from '../data/audioCatalog';
 
 /**
- * Hybrid Audio Engine for Apex Football AI:
+ * Hybrid Web Audio Engine for Apex Football AI:
  * - Layer 1: Zero-latency Web Audio API SFX (preloaded MP3 AudioBuffers with leading-silence trim + synth fallback)
- * - Layer 2: Streaming HTML5 Music Director ("Apex Trax") with smooth fades, smart shuffle & scene ducking
+ * - Layer 2: Web Audio API Music Director ("Apex Trax") using AudioBufferSourceNode + GainNode
+ *   (No HTMLAudioElement -> prevents OS lock-screen / notification-shade media controls on mobile,
+ *    and guarantees instant hardware-level AudioContext.suspend() when backgrounding the app).
  */
 
 export type AudioScene = 'menu' | 'pre_match' | 'match_live' | 'penalties' | 'celebration';
@@ -34,16 +36,32 @@ const DEFAULT_MUSIC_VOLUME = 0.42;
 let audioCtx: AudioContext | null = null;
 const decodedSfxCache = new Map<SfxId, { buffer: AudioBuffer; trimStartSec: number }>();
 const pendingSfxLoads = new Map<SfxId, Promise<{ buffer: AudioBuffer; trimStartSec: number } | null>>();
+const failedSfxIds = new Set<SfxId>();
 
-let musicAudio: HTMLAudioElement | null = null;
-let stingerAudio: HTMLAudioElement | null = null;
-let anthemAudio: HTMLAudioElement | null = null;
-let fadeRafId: number | null = null;
+// Music Web Audio state (kept small in memory: max 3 decoded tracks)
+const decodedMusicCache = new Map<string, AudioBuffer>();
+const pendingMusicLoads = new Map<string, Promise<AudioBuffer | null>>();
+let musicSourceNode: AudioBufferSourceNode | null = null;
+let musicGainNode: GainNode | null = null;
+let musicStartCtxTime = 0;
+let musicStartOffsetSec = 0;
+let musicPausedOffsetSec = 0;
+let musicPausedTrackId: string | null = null;
+let musicLoadSeq = 0;
+let fadeOutTimerId: number | null = null;
+
+// Optional long SFX nodes (stinger / anthem / crowd ambient)
+let activeStingerSource: AudioBufferSourceNode | null = null;
+let activeAnthemSource: AudioBufferSourceNode | null = null;
+let crowdSourceNode: AudioBufferSourceNode | null = null;
+let crowdGainNode: GainNode | null = null;
+let crowdAmbientWanted = false;
 
 let currentScene: AudioScene = 'menu';
 let currentTrackIndex = 0;
 let isMusicActuallyPlaying = false;
 let isAudioUnlocked = false;
+let isAppBackgrounded = false;
 let wasPlayingBeforeHide = false;
 let preloadStarted = false;
 let globalListenerInstalled = false;
@@ -144,14 +162,14 @@ export function subscribeAudioState(listener: () => void): () => void {
     };
 }
 
-function getAudioContext(): AudioContext | null {
+function getAudioContext(resumeIfActive = true): AudioContext | null {
     if (typeof window === 'undefined') return null;
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) {
         audioCtx = new Ctx();
     }
-    if (audioCtx.state === 'suspended') {
+    if (resumeIfActive && !isAppBackgrounded && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
     }
     return audioCtx;
@@ -172,16 +190,18 @@ function detectLeadingSilenceSec(buffer: AudioBuffer, threshold = 0.008): number
 }
 
 async function loadSfxBuffer(id: SfxId): Promise<{ buffer: AudioBuffer; trimStartSec: number } | null> {
+    const spec = SFX_CATALOG[id];
+    if (!spec || spec.hasAssetFile === false || failedSfxIds.has(id)) return null;
+
     const cached = decodedSfxCache.get(id);
     if (cached) return cached;
 
     const existingPromise = pendingSfxLoads.get(id);
     if (existingPromise) return existingPromise;
 
-    const ctx = getAudioContext();
+    const ctx = getAudioContext(false);
     if (!ctx || typeof fetch === 'undefined') return null;
 
-    const spec = SFX_CATALOG[id];
     const promise = fetch(spec.url)
         .then(res => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -196,7 +216,10 @@ async function loadSfxBuffer(id: SfxId): Promise<{ buffer: AudioBuffer; trimStar
             decodedSfxCache.set(id, entry);
             return entry;
         })
-        .catch(() => null)
+        .catch(() => {
+            failedSfxIds.add(id);
+            return null;
+        })
         .finally(() => {
             pendingSfxLoads.delete(id);
         });
@@ -209,7 +232,7 @@ function preloadCoreSfx(): void {
     if (preloadStarted || typeof window === 'undefined') return;
     preloadStarted = true;
     (Object.keys(SFX_CATALOG) as SfxId[]).forEach(id => {
-        if (SFX_CATALOG[id].preloadBuffer) {
+        if (SFX_CATALOG[id].preloadBuffer && SFX_CATALOG[id].hasAssetFile !== false) {
             void loadSfxBuffer(id);
         }
     });
@@ -226,6 +249,7 @@ export function setSoundEnabled(enabled: boolean): void {
     if (!enabled) {
         stopMatchTunnelStinger();
         stopTrophyFanfare();
+        stopCrowdAmbient();
     }
     notifyListeners();
 }
@@ -237,8 +261,9 @@ export function getSfxVolume(): number {
 export function setSfxVolume(volume: number): void {
     const next = clamp01(volume);
     writeStorage(SFX_VOLUME_KEY, next.toFixed(2));
-    if (stingerAudio) stingerAudio.volume = Math.min(1, SFX_CATALOG.matchTunnel.gain * next);
-    if (anthemAudio) anthemAudio.volume = Math.min(1, SFX_CATALOG.trophyAnthem.gain * next);
+    if (crowdGainNode && audioCtx) {
+        crowdGainNode.gain.setValueAtTime(clamp01(SFX_CATALOG.crowdAmbient.gain * next), audioCtx.currentTime);
+    }
     notifyListeners();
 }
 
@@ -249,8 +274,8 @@ export function isMusicEnabled(): boolean {
 export function setMusicEnabled(enabled: boolean): void {
     writeStorage(MUSIC_ENABLED_KEY, String(enabled));
     if (!enabled) {
-        fadeOutAndPauseMusic(280);
-    } else if (shouldMusicPlayInScene(currentScene)) {
+        fadeOutAndPauseMusic(260);
+    } else if (!isAppBackgrounded && shouldMusicPlayInScene(currentScene)) {
         void playMusic(true);
     }
     notifyListeners();
@@ -263,9 +288,12 @@ export function getMusicVolume(): number {
 export function setMusicVolume(volume: number): void {
     const next = clamp01(volume);
     writeStorage(MUSIC_VOLUME_KEY, next.toFixed(2));
-    if (musicAudio && !musicAudio.paused) {
-        cancelMusicFade();
-        musicAudio.volume = targetMusicVolumeForScene(currentScene, next);
+    const ctx = getAudioContext(false);
+    if (musicGainNode && ctx && isMusicActuallyPlaying) {
+        const target = targetMusicVolumeForScene(currentScene, next);
+        musicGainNode.gain.cancelScheduledValues(ctx.currentTime);
+        musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, ctx.currentTime);
+        musicGainNode.gain.linearRampToValueAtTime(target, ctx.currentTime + 0.08);
     }
     notifyListeners();
 }
@@ -287,7 +315,7 @@ export function toggleTrackEnabled(trackId: string): boolean {
     const current = readEnabledTrackIds();
     const exists = current.includes(trackId);
     if (exists && current.length <= 1) {
-        return false; // Keep at least 1 track active in rotation
+        return false;
     }
     const next = exists ? current.filter(id => id !== trackId) : [...current, trackId];
     writeStorage(MUSIC_TRACKS_KEY, JSON.stringify(next));
@@ -302,7 +330,7 @@ export function toggleTrackEnabled(trackId: string): boolean {
 // --- Web Audio Synth Fallbacks ---
 
 function playTone(freq: number, durationSec: number, type: OscillatorType = 'sine', peakGain = 0.08, delaySec = 0): void {
-    if (!isSoundEnabled()) return;
+    if (!isSoundEnabled() || isAppBackgrounded) return;
     const ctx = getAudioContext();
     if (!ctx) return;
 
@@ -315,7 +343,7 @@ function playTone(freq: number, durationSec: number, type: OscillatorType = 'sin
         osc.frequency.setValueAtTime(freq, start);
 
         gain.gain.setValueAtTime(0.001, start);
-        gain.gain.exponentialRampToValueAtTime(scaledGain, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(scaledGain, start + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.001, start + durationSec);
 
         osc.connect(gain);
@@ -344,8 +372,14 @@ function playDecodedSfx(
     id: SfxId,
     options?: { playbackRate?: number; maxDurationSec?: number; fallback?: () => void; cooldownMs?: number }
 ): void {
-    if (!isSoundEnabled()) return;
+    if (!isSoundEnabled() || isAppBackgrounded) return;
     if (!canPlayWithCooldown(id, options?.cooldownMs ?? 45)) return;
+
+    const spec = SFX_CATALOG[id];
+    if (!spec || spec.hasAssetFile === false || failedSfxIds.has(id)) {
+        options?.fallback?.();
+        return;
+    }
 
     const cached = decodedSfxCache.get(id);
     const ctx = getAudioContext();
@@ -362,7 +396,7 @@ function playDecodedSfx(
             source.playbackRate.value = options.playbackRate;
         }
         const gainNode = ctx.createGain();
-        const targetGain = clamp01(SFX_CATALOG[id].gain * getSfxVolume());
+        const targetGain = clamp01(spec.gain * getSfxVolume());
         gainNode.gain.setValueAtTime(targetGain, ctx.currentTime);
 
         source.connect(gainNode);
@@ -389,7 +423,7 @@ export function playUiClick(): void {
         playbackRate: rate,
         maxDurationSec: 0.35,
         cooldownMs: 35,
-        fallback: () => playTone(540, 0.055, 'triangle', 0.05),
+        fallback: () => playTone(380, 0.028, 'triangle', 0.025),
     });
 }
 
@@ -399,7 +433,7 @@ export function playTabClick(): void {
         playbackRate: rate,
         maxDurationSec: 0.32,
         cooldownMs: 45,
-        fallback: () => playTone(460, 0.045, 'triangle', 0.045),
+        fallback: () => playTone(460, 0.045, 'triangle', 0.04),
     });
 }
 
@@ -441,17 +475,118 @@ export function playCashTransfer(): void {
 
 export function playWhistle(): void {
     markPrioritySfx();
-    if (!canPlayWithCooldown('whistle', 160)) return;
-    playTone(2680, 0.12, 'sine', 0.055, 0);
-    playTone(2820, 0.22, 'sine', 0.06, 0.14);
+    playDecodedSfx('whistleKickoff', {
+        maxDurationSec: 1.0,
+        cooldownMs: 180,
+        fallback: () => {
+            playTone(2680, 0.12, 'sine', 0.055, 0);
+            playTone(2820, 0.22, 'sine', 0.06, 0.14);
+        },
+    });
+}
+
+export function playFullTimeWhistle(): void {
+    markPrioritySfx();
+    playDecodedSfx('whistleFulltime', {
+        maxDurationSec: 2.0,
+        cooldownMs: 300,
+        fallback: () => {
+            playTone(2680, 0.12, 'sine', 0.055, 0);
+            playTone(2680, 0.12, 'sine', 0.055, 0.18);
+            playTone(2820, 0.28, 'sine', 0.065, 0.36);
+        },
+    });
 }
 
 export function playGoalChime(): void {
     markPrioritySfx();
-    if (!canPlayWithCooldown('goal', 180)) return;
-    playTone(523.25, 0.14, 'triangle', 0.085, 0);
-    playTone(659.25, 0.14, 'triangle', 0.085, 0.11);
-    playTone(783.99, 0.28, 'triangle', 0.095, 0.22);
+    playDecodedSfx('goalRoar', {
+        maxDurationSec: 3.4,
+        cooldownMs: 250,
+        fallback: () => {
+            playTone(523.25, 0.14, 'triangle', 0.085, 0);
+            playTone(659.25, 0.14, 'triangle', 0.085, 0.11);
+            playTone(783.99, 0.28, 'triangle', 0.095, 0.22);
+        },
+    });
+}
+
+export function playGoalMiss(): void {
+    markPrioritySfx();
+    playDecodedSfx('goalMiss', {
+        maxDurationSec: 1.6,
+        cooldownMs: 220,
+        fallback: () => {
+            playTone(290, 0.16, 'triangle', 0.05, 0);
+            playTone(210, 0.24, 'triangle', 0.045, 0.14);
+        },
+    });
+}
+
+export function playCardWhistle(): void {
+    playDecodedSfx('cardWhistle', {
+        maxDurationSec: 0.7,
+        cooldownMs: 180,
+        fallback: () => playTone(2850, 0.14, 'sine', 0.05, 0),
+    });
+}
+
+export function playPenaltyKick(): void {
+    markPrioritySfx();
+    playDecodedSfx('penaltyKick', {
+        maxDurationSec: 0.65,
+        cooldownMs: 120,
+        fallback: () => playTone(140, 0.09, 'triangle', 0.07, 0),
+    });
+}
+
+export function startCrowdAmbient(): void {
+    crowdAmbientWanted = true;
+    if (!isSoundEnabled() || isAppBackgrounded) return;
+    if (crowdSourceNode) return;
+
+    void loadSfxBuffer('crowdAmbient').then(entry => {
+        if (!entry || !crowdAmbientWanted || !isSoundEnabled() || isAppBackgrounded || crowdSourceNode) return;
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        try {
+            const source = ctx.createBufferSource();
+            source.buffer = entry.buffer;
+            source.loop = true;
+            const gain = ctx.createGain();
+            const target = clamp01(SFX_CATALOG.crowdAmbient.gain * getSfxVolume());
+            gain.gain.setValueAtTime(0.001, ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(target, ctx.currentTime + 0.8);
+            source.connect(gain);
+            gain.connect(ctx.destination);
+            crowdSourceNode = source;
+            crowdGainNode = gain;
+            source.start(ctx.currentTime);
+        } catch {
+            // ignore
+        }
+    });
+}
+
+export function stopCrowdAmbient(clearWanted = true): void {
+    if (clearWanted) crowdAmbientWanted = false;
+    if (crowdSourceNode) {
+        try {
+            crowdSourceNode.stop();
+            crowdSourceNode.disconnect();
+        } catch {
+            // ignore
+        }
+        crowdSourceNode = null;
+    }
+    if (crowdGainNode) {
+        try {
+            crowdGainNode.disconnect();
+        } catch {
+            // ignore
+        }
+        crowdGainNode = null;
+    }
 }
 
 export function playAlertTone(): void {
@@ -459,41 +594,27 @@ export function playAlertTone(): void {
 }
 
 export function playMatchTunnelStinger(): void {
-    if (!isSoundEnabled() || typeof Audio === 'undefined') return;
-    if (!canPlayWithCooldown('matchTunnel', 1500)) return;
-    stopMatchTunnelStinger();
-    try {
-        const audio = new Audio(SFX_CATALOG.matchTunnel.url);
-        audio.volume = clamp01(SFX_CATALOG.matchTunnel.gain * getSfxVolume());
-        stingerAudio = audio;
-        audio.addEventListener('ended', () => {
-            if (stingerAudio === audio) stingerAudio = null;
-        });
-        void audio.play().catch(() => {
-            if (stingerAudio === audio) stingerAudio = null;
-        });
-    } catch {
-        // ignore playback errors
-    }
+    // Intentionally kept as no-op unless explicitly requested; menu music stays continuous into pre-match.
 }
 
 export function stopMatchTunnelStinger(): void {
-    if (!stingerAudio) return;
+    if (!activeStingerSource) return;
     try {
-        stingerAudio.pause();
-        stingerAudio.currentTime = 0;
+        activeStingerSource.stop();
+        activeStingerSource.disconnect();
     } catch {
         // ignore
     }
-    stingerAudio = null;
+    activeStingerSource = null;
 }
 
 export function playTrophyFanfare(): void {
     markPrioritySfx();
-    if (!isSoundEnabled()) return;
+    if (!isSoundEnabled() || isAppBackgrounded) return;
     if (!canPlayWithCooldown('trophyAnthem', 1200)) return;
 
-    if (typeof Audio === 'undefined') {
+    const spec = SFX_CATALOG.trophyAnthem;
+    if (!spec || spec.hasAssetFile === false || failedSfxIds.has('trophyAnthem')) {
         playTone(523.25, 0.14, 'triangle', 0.065, 0);
         playTone(659.25, 0.14, 'triangle', 0.065, 0.12);
         playTone(783.99, 0.16, 'triangle', 0.075, 0.24);
@@ -501,116 +622,140 @@ export function playTrophyFanfare(): void {
         return;
     }
 
-    stopTrophyFanfare();
-    try {
-        const audio = new Audio(SFX_CATALOG.trophyAnthem.url);
-        audio.volume = clamp01(SFX_CATALOG.trophyAnthem.gain * getSfxVolume());
-        anthemAudio = audio;
-        audio.addEventListener('ended', () => {
-            if (anthemAudio === audio) anthemAudio = null;
-        });
-        void audio.play().catch(() => {
-            if (anthemAudio === audio) anthemAudio = null;
-            playTone(523.25, 0.14, 'triangle', 0.065, 0);
-            playTone(659.25, 0.14, 'triangle', 0.065, 0.12);
-            playTone(783.99, 0.16, 'triangle', 0.075, 0.24);
-            playTone(1046.5, 0.42, 'sine', 0.08, 0.36);
-        });
-    } catch {
-        // ignore
-    }
+    void loadSfxBuffer('trophyAnthem').then(entry => {
+        if (!entry || !isSoundEnabled() || isAppBackgrounded) return;
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        stopTrophyFanfare();
+        try {
+            const source = ctx.createBufferSource();
+            source.buffer = entry.buffer;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(clamp01(spec.gain * getSfxVolume()), ctx.currentTime);
+            source.connect(gain);
+            gain.connect(ctx.destination);
+            source.onended = () => {
+                if (activeAnthemSource === source) activeAnthemSource = null;
+            };
+            activeAnthemSource = source;
+            source.start(ctx.currentTime, entry.trimStartSec);
+        } catch {
+            // ignore
+        }
+    });
 }
 
 export function stopTrophyFanfare(): void {
-    if (!anthemAudio) return;
+    if (!activeAnthemSource) return;
     try {
-        anthemAudio.pause();
-        anthemAudio.currentTime = 0;
+        activeAnthemSource.stop();
+        activeAnthemSource.disconnect();
     } catch {
         // ignore
     }
-    anthemAudio = null;
+    activeAnthemSource = null;
 }
 
-// --- Music Director ("Apex Trax") ---
+// --- Web Audio Music Director ("Apex Trax") ---
 
 function shouldMusicPlayInScene(scene: AudioScene): boolean {
     return scene === 'menu' || scene === 'pre_match';
 }
 
 function targetMusicVolumeForScene(scene: AudioScene, baseVolume = getMusicVolume()): number {
-    if (scene === 'pre_match') return clamp01(baseVolume * 0.25);
-    if (scene === 'menu') return clamp01(baseVolume);
+    if (shouldMusicPlayInScene(scene)) return clamp01(baseVolume);
     return 0;
 }
 
-function cancelMusicFade(): void {
-    if (fadeRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
-        cancelAnimationFrame(fadeRafId);
-        fadeRafId = null;
-    }
+async function loadMusicBuffer(track: MusicTrack): Promise<AudioBuffer | null> {
+    const cached = decodedMusicCache.get(track.id);
+    if (cached) return cached;
+
+    const pending = pendingMusicLoads.get(track.id);
+    if (pending) return pending;
+
+    const ctx = getAudioContext(false);
+    if (!ctx || typeof fetch === 'undefined') return null;
+
+    const promise = fetch(track.url)
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.arrayBuffer();
+        })
+        .then(ab => ctx.decodeAudioData(ab))
+        .then(buffer => {
+            if (decodedMusicCache.size >= 3) {
+                const oldestKey = decodedMusicCache.keys().next().value;
+                if (oldestKey && oldestKey !== track.id) {
+                    decodedMusicCache.delete(oldestKey);
+                }
+            }
+            decodedMusicCache.set(track.id, buffer);
+            return buffer;
+        })
+        .catch(() => null)
+        .finally(() => {
+            pendingMusicLoads.delete(track.id);
+        });
+
+    pendingMusicLoads.set(track.id, promise);
+    return promise;
 }
 
-function animateMusicVolume(targetVol: number, durationMs: number, onComplete?: () => void): void {
-    if (!musicAudio || typeof performance === 'undefined' || typeof requestAnimationFrame === 'undefined') {
-        if (musicAudio) musicAudio.volume = clamp01(targetVol);
-        onComplete?.();
-        return;
+function stopCurrentMusicSource(saveOffset: boolean): void {
+    if (fadeOutTimerId !== null && typeof window !== 'undefined') {
+        window.clearTimeout(fadeOutTimerId);
+        fadeOutTimerId = null;
     }
-    cancelMusicFade();
-    const audio = musicAudio;
-    const startVol = audio.volume;
-    const startTime = performance.now();
-
-    const step = (now: number) => {
-        const progress = Math.min(1, (now - startTime) / Math.max(1, durationMs));
-        audio.volume = clamp01(startVol + (targetVol - startVol) * progress);
-        if (progress < 1) {
-            fadeRafId = requestAnimationFrame(step);
-        } else {
-            fadeRafId = null;
-            onComplete?.();
+    if (musicSourceNode) {
+        const source = musicSourceNode;
+        musicSourceNode = null;
+        source.onended = null;
+        if (saveOffset && audioCtx) {
+            const elapsed = Math.max(0, audioCtx.currentTime - musicStartCtxTime);
+            musicPausedOffsetSec = musicStartOffsetSec + elapsed;
+            musicPausedTrackId = MUSIC_PLAYLIST[currentTrackIndex]?.id || null;
         }
-    };
-    fadeRafId = requestAnimationFrame(step);
+        try {
+            source.stop();
+            source.disconnect();
+        } catch {
+            // ignore
+        }
+    }
+    if (musicGainNode) {
+        try {
+            musicGainNode.disconnect();
+        } catch {
+            // ignore
+        }
+        musicGainNode = null;
+    }
+    isMusicActuallyPlaying = false;
 }
 
-function fadeOutAndPauseMusic(durationMs = 600): void {
-    if (!musicAudio || musicAudio.paused) {
-        isMusicActuallyPlaying = false;
+function fadeOutAndPauseMusic(durationMs = 450): void {
+    if (!musicSourceNode || !musicGainNode || !audioCtx) {
+        stopCurrentMusicSource(false);
         notifyListeners();
         return;
     }
-    const audio = musicAudio;
-    animateMusicVolume(0, durationMs, () => {
-        audio.pause();
-        isMusicActuallyPlaying = false;
+    const ctx = audioCtx;
+    const gain = musicGainNode;
+    const now = ctx.currentTime;
+    const durSec = Math.max(0.05, durationMs / 1000);
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0.0001, now + durSec);
+
+    if (fadeOutTimerId !== null && typeof window !== 'undefined') {
+        window.clearTimeout(fadeOutTimerId);
+    }
+    fadeOutTimerId = window.setTimeout(() => {
+        fadeOutTimerId = null;
+        stopCurrentMusicSource(true);
         notifyListeners();
-    });
-}
-
-function ensureMusicElement(): HTMLAudioElement | null {
-    if (typeof Audio === 'undefined') return null;
-    if (musicAudio) return musicAudio;
-
-    const audio = new Audio();
-    audio.preload = 'none';
-    audio.volume = 0;
-
-    audio.addEventListener('ended', () => {
-        void nextTrack(true);
-    });
-    audio.addEventListener('play', () => {
-        isMusicActuallyPlaying = true;
-        notifyListeners();
-    });
-    audio.addEventListener('pause', () => {
-        isMusicActuallyPlaying = false;
-        notifyListeners();
-    });
-
-    musicAudio = audio;
-    return audio;
+    }, durationMs + 30);
 }
 
 function pickNextTrackIndex(avoidCurrent: boolean): number {
@@ -632,10 +777,10 @@ function pickNextTrackIndex(avoidCurrent: boolean): number {
     return pool[(pos + 1) % pool.length].idx;
 }
 
-export async function playMusic(fadeIn = true): Promise<void> {
-    if (!isMusicEnabled()) return;
-    const audio = ensureMusicElement();
-    if (!audio) return;
+export async function playMusic(fadeIn = true, resumeFromSavedOffset = false): Promise<void> {
+    if (!isMusicEnabled() || isAppBackgrounded) return;
+    const ctx = getAudioContext(true);
+    if (!ctx) return;
 
     const enabledIds = readEnabledTrackIds();
     const activeTrack = MUSIC_PLAYLIST[currentTrackIndex];
@@ -646,26 +791,73 @@ export async function playMusic(fadeIn = true): Promise<void> {
     const track = MUSIC_PLAYLIST[currentTrackIndex];
     if (!track) return;
 
-    if (!audio.src || !audio.src.endsWith(track.url)) {
-        audio.src = track.url;
+    const seq = ++musicLoadSeq;
+    const buffer = await loadMusicBuffer(track);
+    if (!buffer || seq !== musicLoadSeq || !isMusicEnabled() || isAppBackgrounded || !shouldMusicPlayInScene(currentScene)) {
+        return;
     }
 
-    const targetVol = targetMusicVolumeForScene(currentScene);
-    try {
-        if (fadeIn) audio.volume = 0;
-        await audio.play();
-        isAudioUnlocked = true;
-        animateMusicVolume(targetVol, fadeIn ? 900 : 180);
-        notifyListeners();
-    } catch {
-        // Browser autoplay blocked until user gesture
-        isMusicActuallyPlaying = false;
-        notifyListeners();
+    const activeCtx = getAudioContext(true);
+    if (!activeCtx || activeCtx.state === 'suspended') {
+        try {
+            await activeCtx?.resume();
+        } catch {
+            return;
+        }
     }
+    if (!activeCtx || isAppBackgrounded) return;
+
+    stopCurrentMusicSource(false);
+
+    const offset =
+        resumeFromSavedOffset && musicPausedTrackId === track.id && musicPausedOffsetSec < buffer.duration - 0.5
+            ? musicPausedOffsetSec
+            : 0;
+    musicPausedOffsetSec = 0;
+    musicPausedTrackId = null;
+
+    const source = activeCtx.createBufferSource();
+    source.buffer = buffer;
+
+    const gain = activeCtx.createGain();
+    const targetVol = targetMusicVolumeForScene(currentScene);
+    const now = activeCtx.currentTime;
+    if (fadeIn) {
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(Math.max(0.001, targetVol), now + 0.75);
+    } else {
+        gain.gain.setValueAtTime(targetVol, now);
+    }
+
+    source.connect(gain);
+    gain.connect(activeCtx.destination);
+
+    source.onended = () => {
+        if (musicSourceNode !== source) return;
+        musicSourceNode = null;
+        musicGainNode = null;
+        isMusicActuallyPlaying = false;
+        if (!isAppBackgrounded && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
+            void nextTrack(true);
+        } else {
+            notifyListeners();
+        }
+    };
+
+    musicSourceNode = source;
+    musicGainNode = gain;
+    musicStartCtxTime = now;
+    musicStartOffsetSec = offset;
+    isMusicActuallyPlaying = true;
+    isAudioUnlocked = true;
+
+    source.start(now, offset);
+    notifyListeners();
 }
 
 export function pauseMusic(): void {
-    fadeOutAndPauseMusic(240);
+    ++musicLoadSeq;
+    fadeOutAndPauseMusic(220);
 }
 
 export function toggleMusicPlayback(): void {
@@ -675,19 +867,16 @@ export function toggleMusicPlayback(): void {
         if (!isMusicEnabled()) {
             writeStorage(MUSIC_ENABLED_KEY, 'true');
         }
-        void playMusic(true);
+        void playMusic(true, true);
     }
 }
 
 export async function nextTrack(fromAutoEnd = false): Promise<void> {
     currentTrackIndex = pickNextTrackIndex(true);
-    const track = MUSIC_PLAYLIST[currentTrackIndex];
-    const audio = ensureMusicElement();
-    if (!audio || !track) return;
-
-    audio.src = track.url;
-    if (isMusicEnabled() && (fromAutoEnd || shouldMusicPlayInScene(currentScene))) {
-        await playMusic(true);
+    musicPausedOffsetSec = 0;
+    musicPausedTrackId = null;
+    if (isMusicEnabled() && !isAppBackgrounded && (fromAutoEnd || shouldMusicPlayInScene(currentScene))) {
+        await playMusic(true, false);
     } else {
         notifyListeners();
     }
@@ -702,14 +891,11 @@ export async function prevTrack(): Promise<void> {
     const pos = list.findIndex(item => item.idx === currentTrackIndex);
     const prevPos = (pos - 1 + list.length) % list.length;
     currentTrackIndex = list[prevPos].idx;
+    musicPausedOffsetSec = 0;
+    musicPausedTrackId = null;
 
-    const track = MUSIC_PLAYLIST[currentTrackIndex];
-    const audio = ensureMusicElement();
-    if (!audio || !track) return;
-
-    audio.src = track.url;
-    if (isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
-        await playMusic(true);
+    if (isMusicEnabled() && !isAppBackgrounded && shouldMusicPlayInScene(currentScene)) {
+        await playMusic(true, false);
     } else {
         notifyListeners();
     }
@@ -719,13 +905,12 @@ export async function playTrackById(trackId: string): Promise<void> {
     const idx = MUSIC_PLAYLIST.findIndex(t => t.id === trackId);
     if (idx === -1) return;
     currentTrackIndex = idx;
+    musicPausedOffsetSec = 0;
+    musicPausedTrackId = null;
     if (!isMusicEnabled()) {
         writeStorage(MUSIC_ENABLED_KEY, 'true');
     }
-    const audio = ensureMusicElement();
-    if (!audio) return;
-    audio.src = MUSIC_PLAYLIST[idx].url;
-    await playMusic(true);
+    await playMusic(true, false);
 }
 
 export function setAudioScene(scene: AudioScene): void {
@@ -733,44 +918,84 @@ export function setAudioScene(scene: AudioScene): void {
     const prevScene = currentScene;
     currentScene = scene;
 
-    if (prevScene === 'pre_match' && scene !== 'pre_match') {
-        stopMatchTunnelStinger();
-    }
     if (prevScene === 'celebration' && scene !== 'celebration') {
         stopTrophyFanfare();
     }
 
-    if (!isMusicEnabled()) {
+    if (!isMusicEnabled() || isAppBackgrounded) {
         notifyListeners();
         return;
     }
 
     if (shouldMusicPlayInScene(scene)) {
-        if (musicAudio && !musicAudio.paused) {
-            animateMusicVolume(targetMusicVolumeForScene(scene), 650);
-        } else if (isAudioUnlocked) {
-            void playMusic(true);
+        if (!isMusicActuallyPlaying && isAudioUnlocked) {
+            void playMusic(true, true);
+        } else if (musicGainNode && audioCtx) {
+            const target = targetMusicVolumeForScene(scene);
+            musicGainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+            musicGainNode.gain.setValueAtTime(musicGainNode.gain.value, audioCtx.currentTime);
+            musicGainNode.gain.linearRampToValueAtTime(target, audioCtx.currentTime + 0.5);
         }
     } else {
-        fadeOutAndPauseMusic(scene === 'celebration' ? 250 : 750);
+        fadeOutAndPauseMusic(scene === 'celebration' ? 240 : 650);
     }
     notifyListeners();
 }
 
 export function unlockAudioOnFirstGesture(): void {
-    if (isAudioUnlocked) return;
+    if (isAudioUnlocked || isAppBackgrounded) return;
     isAudioUnlocked = true;
-    getAudioContext();
+    getAudioContext(true);
     preloadCoreSfx();
-    if (isMusicEnabled() && shouldMusicPlayInScene(currentScene) && (!musicAudio || musicAudio.paused)) {
-        void playMusic(true);
+    if (isMusicEnabled() && shouldMusicPlayInScene(currentScene) && !isMusicActuallyPlaying) {
+        void playMusic(true, true);
     }
     notifyListeners();
 }
 
+function handleAppEnterBackground(): void {
+    if (isAppBackgrounded) return;
+    isAppBackgrounded = true;
+    ++musicLoadSeq;
+    wasPlayingBeforeHide = isMusicActuallyPlaying;
+    stopCurrentMusicSource(true);
+    stopMatchTunnelStinger();
+    stopTrophyFanfare();
+    stopCrowdAmbient(false);
+    if (audioCtx && audioCtx.state === 'running') {
+        audioCtx.suspend().catch(() => {});
+    }
+    notifyListeners();
+}
+
+function handleAppReturnForeground(): void {
+    if (!isAppBackgrounded) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    isAppBackgrounded = false;
+    if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+    }
+    if (crowdAmbientWanted && isSoundEnabled()) {
+        startCrowdAmbient();
+    }
+    if (wasPlayingBeforeHide && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
+        wasPlayingBeforeHide = false;
+        void playMusic(true, true);
+    }
+    notifyListeners();
+}
+
+function isMobileOrStandaloneApp(): boolean {
+    if (typeof window === 'undefined') return false;
+    const standalone =
+        window.matchMedia?.('(display-mode: standalone)').matches ||
+        (navigator as unknown as { standalone?: boolean }).standalone === true;
+    const touchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    return Boolean(standalone || touchDevice);
+}
+
 /**
- * Installs a smart global listener so every button and tab in the app gets crisp audio feedback
- * without duplicating onClick handlers across dozens of screens.
+ * Installs global UI click delegation and native-style app lifecycle audio suspension.
  */
 export function installGlobalUiAudioListener(): () => void {
     if (globalListenerInstalled || typeof document === 'undefined') {
@@ -778,7 +1003,10 @@ export function installGlobalUiAudioListener(): () => void {
     }
     globalListenerInstalled = true;
 
-    const onPointerOrKey = (event: Event) => {
+    const onPointerDown = (event: Event) => {
+        if (isAppBackgrounded) {
+            isAppBackgrounded = false;
+        }
         unlockAudioOnFirstGesture();
 
         if (!isSoundEnabled()) return;
@@ -791,7 +1019,6 @@ export function installGlobalUiAudioListener(): () => void {
         if (interactive.dataset.audio === 'none') return;
 
         const explicitAudio = interactive.dataset.audio;
-        // Defer slightly so specific action handlers (cash/confirm/error/whistle) can suppress the generic click
         queueMicrotask(() => {
             const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
             if (now < suppressGenericClickUntil) return;
@@ -806,24 +1033,44 @@ export function installGlobalUiAudioListener(): () => void {
 
     const onVisibilityChange = () => {
         if (document.hidden) {
-            wasPlayingBeforeHide = isMusicActuallyPlaying;
-            if (musicAudio && !musicAudio.paused) {
-                musicAudio.pause();
-            }
-            stopMatchTunnelStinger();
-            stopTrophyFanfare();
-        } else if (wasPlayingBeforeHide && isMusicEnabled() && shouldMusicPlayInScene(currentScene)) {
-            wasPlayingBeforeHide = false;
-            void playMusic(true);
+            handleAppEnterBackground();
+        } else {
+            handleAppReturnForeground();
         }
     };
 
-    document.addEventListener('pointerdown', onPointerOrKey, { capture: true, passive: true });
+    const onWindowBlur = () => {
+        if (isMobileOrStandaloneApp()) {
+            handleAppEnterBackground();
+        }
+    };
+
+    const onWindowFocus = () => {
+        if (isMobileOrStandaloneApp() && !document.hidden) {
+            handleAppReturnForeground();
+        }
+    };
+
+    document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('freeze', handleAppEnterBackground);
+    document.addEventListener('resume', handleAppReturnForeground);
+    document.addEventListener('pause', handleAppEnterBackground); // Cordova / Capacitor WebView
+    window.addEventListener('pagehide', handleAppEnterBackground);
+    window.addEventListener('pageshow', handleAppReturnForeground);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
 
     return () => {
-        document.removeEventListener('pointerdown', onPointerOrKey, { capture: true });
+        document.removeEventListener('pointerdown', onPointerDown, { capture: true });
         document.removeEventListener('visibilitychange', onVisibilityChange);
+        document.removeEventListener('freeze', handleAppEnterBackground);
+        document.removeEventListener('resume', handleAppReturnForeground);
+        document.removeEventListener('pause', handleAppEnterBackground);
+        window.removeEventListener('pagehide', handleAppEnterBackground);
+        window.removeEventListener('pageshow', handleAppReturnForeground);
+        window.removeEventListener('blur', onWindowBlur);
+        window.removeEventListener('focus', onWindowFocus);
         globalListenerInstalled = false;
     };
 }

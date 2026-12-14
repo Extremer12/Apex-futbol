@@ -2,7 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { GameState, Team, PlayerMatchResult, MatchLiveStats } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { getTeamStadium } from '../../data/stadiums';
-import { playGoalChime, playWhistle } from '../../services/soundService';
+import {
+    playCardWhistle,
+    playFullTimeWhistle,
+    playGoalChime,
+    playGoalMiss,
+    playWhistle,
+    startCrowdAmbient,
+    stopCrowdAmbient,
+} from '../../services/soundService';
 import { motion } from 'framer-motion';
 import { FastForward, ChevronRight } from 'lucide-react';
 import {
@@ -153,9 +161,11 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
         setStats(targetStats);
         if (hasPenalties && !showPenalties) {
             setShowPenalties(true);
-            playWhistle();
+            playFullTimeWhistle();
         } else {
             setIsFinished(true);
+            playFullTimeWhistle();
+            stopCrowdAmbient();
         }
 
         const allRemaining = allParsedEvents.filter((e) => !processedEventsRef.current.has(e.rawText));
@@ -190,6 +200,8 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
         stepRef.current = 0;
         currentMinuteRef.current = 0;
         isPausedForGoalRef.current = false;
+        playWhistle();
+        startCrowdAmbient();
 
         const startSimulationLoop = () => {
             if (intervalRef.current) clearInterval(intervalRef.current);
@@ -228,6 +240,7 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                                     : prev.awayShotsOnTarget,
                             }));
                         } else if (ev.type === 'yellow_card' || ev.type === 'red_card') {
+                            playCardWhistle();
                             setStats((prev) => ({
                                 ...prev,
                                 homeFouls: ev.isHome ? Math.min(targetStats.homeFouls, prev.homeFouls + 1) : prev.homeFouls,
@@ -250,7 +263,12 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                                 away: goalsUpToNow.filter((g) => !g.isHome).length,
                             });
 
-                            playGoalChime();
+                            const isUserGoal = (ev.isHome && isHome) || (!ev.isHome && !isHome);
+                            if (isUserGoal) {
+                                playGoalChime();
+                            } else {
+                                playGoalMiss();
+                            }
                             setIsShaking(true);
                             setGoalPopup({
                                 team: ev.isHome ? homeTeam : awayTeam,
@@ -323,8 +341,9 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                         setShowPenalties(true);
                     } else {
                         setIsFinished(true);
+                        stopCrowdAmbient();
                     }
-                    playWhistle();
+                    playFullTimeWhistle();
 
                     if (!processedEventsRef.current.has('__FT__')) {
                         processedEventsRef.current.add('__FT__');
@@ -350,6 +369,7 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
         return () => {
             if (intervalRef.current) clearInterval(intervalRef.current);
             if (goalTimeoutRef.current) clearTimeout(goalTimeoutRef.current);
+            stopCrowdAmbient();
         };
     }, [finalResult, targetStats, allParsedEvents, totalMatchMinutes, homeTeam, awayTeam, homeColor, awayColor, onMatchComplete]);
 

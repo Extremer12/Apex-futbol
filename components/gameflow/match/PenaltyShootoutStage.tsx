@@ -2,7 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FastForward, ShieldAlert, Target } from 'lucide-react';
 import { Team } from '../../../types';
 import { TeamLogo } from '../../../data/teams/helpers';
-import { playGoalChime, playTrophyFanfare, playUiClick, playWhistle } from '../../../services/soundService';
+import {
+    playFullTimeWhistle,
+    playGoalChime,
+    playGoalMiss,
+    playPenaltyKick,
+    playTrophyFanfare,
+} from '../../../services/soundService';
 import { buildPenaltyShootoutSequence, ShootoutKick } from './penaltyShootoutHelpers';
 
 export type { ShootoutKick };
@@ -53,10 +59,11 @@ export const PenaltyShootoutStage: React.FC<PenaltyShootoutStageProps> = ({
             const nextIdx = revealedCount;
             const nextKick = kicks[nextIdx];
             setRevealedCount(nextIdx + 1);
+            playPenaltyKick();
             if (nextKick?.scored) {
-                playGoalChime();
+                setTimeout(() => playGoalChime(), 160);
             } else {
-                playUiClick();
+                setTimeout(() => playGoalMiss(), 160);
             }
         }, revealedCount === 0 ? 550 : 750);
 
@@ -75,7 +82,7 @@ export const PenaltyShootoutStage: React.FC<PenaltyShootoutStageProps> = ({
         if (userWon) {
             playTrophyFanfare();
         } else {
-            playWhistle();
+            playFullTimeWhistle();
         }
         const t = setTimeout(() => onComplete(), prefersReducedMotion ? 150 : 650);
         return () => clearTimeout(t);

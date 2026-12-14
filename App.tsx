@@ -139,12 +139,10 @@ function AppLogic() {
         return installGlobalUiAudioListener();
     }, []);
 
-    // Drive dynamic audio scene (menu music, pre-match tunnel stinger, match silence, celebration anthem)
+    // Drive dynamic audio scene (menu + pre-match keep playlist flowing; live match & celebration duck/pause)
     useEffect(() => {
         if (topCinematic && matchPhase === 'PRE') {
             setAudioScene('celebration');
-        } else if (matchPhase === 'TACTICS') {
-            setAudioScene('pre_match');
         } else if (matchPhase === 'LIVE') {
             setAudioScene('match_live');
         } else {

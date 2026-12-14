@@ -4,6 +4,13 @@ export type SfxId =
     | 'uiConfirm'
     | 'uiError'
     | 'cashTransfer'
+    | 'whistleKickoff'
+    | 'whistleFulltime'
+    | 'goalRoar'
+    | 'goalMiss'
+    | 'cardWhistle'
+    | 'penaltyKick'
+    | 'crowdAmbient'
     | 'matchTunnel'
     | 'trophyAnthem';
 
@@ -13,6 +20,8 @@ export interface SfxAssetSpec {
     gain: number;
     trimSilence?: boolean;
     preloadBuffer?: boolean;
+    /** Set false when the MP3 asset is not present yet to avoid 404s and use clean Web Audio fallback. */
+    hasAssetFile?: boolean;
 }
 
 export interface MusicTrack {
@@ -28,37 +37,87 @@ export const SFX_CATALOG: Record<SfxId, SfxAssetSpec> = {
     uiClick: {
         id: 'uiClick',
         url: '/assets/audio/sfx/ui-click.mp3',
-        gain: 0.45,
+        gain: 0.34,
         trimSilence: true,
         preloadBuffer: true,
+        hasAssetFile: true,
     },
     uiTab: {
         id: 'uiTab',
         url: '/assets/audio/sfx/ui-tab.mp3',
-        gain: 0.42,
+        gain: 0.40,
         trimSilence: true,
         preloadBuffer: true,
     },
     uiConfirm: {
         id: 'uiConfirm',
         url: '/assets/audio/sfx/ui-confirm.mp3',
-        gain: 0.58,
+        gain: 0.56,
         trimSilence: true,
         preloadBuffer: true,
     },
     uiError: {
         id: 'uiError',
         url: '/assets/audio/sfx/ui-error.mp3',
-        gain: 0.52,
+        gain: 0.50,
         trimSilence: true,
         preloadBuffer: true,
     },
     cashTransfer: {
         id: 'cashTransfer',
         url: '/assets/audio/sfx/cash-transfer.mp3',
-        gain: 0.62,
+        gain: 0.60,
         trimSilence: true,
         preloadBuffer: true,
+    },
+    whistleKickoff: {
+        id: 'whistleKickoff',
+        url: '/assets/audio/sfx/whistle-kickoff.mp3',
+        gain: 0.54,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    whistleFulltime: {
+        id: 'whistleFulltime',
+        url: '/assets/audio/sfx/whistle-fulltime.mp3',
+        gain: 0.58,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    goalRoar: {
+        id: 'goalRoar',
+        url: '/assets/audio/sfx/goal-roar.mp3',
+        gain: 0.64,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    goalMiss: {
+        id: 'goalMiss',
+        url: '/assets/audio/sfx/goal-miss-aww.mp3',
+        gain: 0.52,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    cardWhistle: {
+        id: 'cardWhistle',
+        url: '/assets/audio/sfx/card-whistle.mp3',
+        gain: 0.46,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    penaltyKick: {
+        id: 'penaltyKick',
+        url: '/assets/audio/sfx/penalty-kick.mp3',
+        gain: 0.58,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    crowdAmbient: {
+        id: 'crowdAmbient',
+        url: '/assets/audio/sfx/crowd-ambient.mp3',
+        gain: 0.22,
+        trimSilence: false,
+        preloadBuffer: false,
     },
     matchTunnel: {
         id: 'matchTunnel',
@@ -73,6 +132,7 @@ export const SFX_CATALOG: Record<SfxId, SfxAssetSpec> = {
         gain: 0.68,
         trimSilence: true,
         preloadBuffer: false,
+        hasAssetFile: true,
     },
 };
 
