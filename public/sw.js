@@ -1,5 +1,5 @@
 // Apex AI Football Simulator Service Worker (v4 - Fast Cache-First Chunks + Real SWR Images)
-const STATIC_CACHE = 'apex-static-v6';
+const STATIC_CACHE = 'apex-static-v7';
 const IMAGE_CACHE = 'apex-images-v5';
 const ACTIVE_CACHES = new Set([STATIC_CACHE, IMAGE_CACHE]);
 const MAX_IMAGE_ENTRIES = 120;
@@ -63,8 +63,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Only handle same-origin requests; never intercept Supabase / auth / external CDNs
+  // Only handle same-origin requests; never intercept Supabase / auth / external CDNs / Range audio streams
   if (url.origin !== self.location.origin) return;
+  if (request.headers.has('range') || url.pathname.startsWith('/assets/audio/music/')) return;
   if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/.well-known/')) return;
 
   // 1. HTML Navigation: Network-First with offline shell fallback

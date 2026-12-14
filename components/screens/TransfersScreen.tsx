@@ -22,6 +22,7 @@ import {
     X
 } from 'lucide-react';
 import { useToast } from '../common/ToastProvider';
+import { playCashTransfer } from '../../services/soundService';
 import {
     canRegisterInFirstTeam
 } from '../../services/squadRules';
@@ -173,6 +174,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
             },
         });
         showToast(`¡${payload.player.name} llega cedido por 1 temporada!`, 'success');
+        playCashTransfer();
         setNegotiatingPlayer(null);
     };
 
@@ -236,6 +238,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                 : `¡${payload.player.name} ha firmado oficialmente con el club!`,
             'success'
         );
+        playCashTransfer();
         setNegotiatingPlayer(null);
     };
 
@@ -244,6 +247,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
         const player = myTeam.squad.find(p => p.id === offer.playerId) || reservePlayers.find(p => p.id === offer.playerId);
         const offeringTeam = teamsById.get(offer.offeringTeamId);
         dispatch({ type: 'ACCEPT_OFFER', payload: { offerId: offer.id } });
+        playCashTransfer();
         showToast(`Traspaso de ${player?.name || 'Jugador'} al ${offeringTeam?.name || 'club rival'} cerrado por ${formatCurrency(offer.counterOfferValue || offer.offerValue)}.`, 'success');
     };
 

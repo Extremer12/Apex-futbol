@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { GameState } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { TeamLogo } from '../../data/teams/helpers';
@@ -9,6 +9,7 @@ import { selectMatchSquad, getTeamStatsFromSquad } from '../../services/simulati
 import { resolveMatchColors } from './match/matchSimHelpers';
 import { TacticalLineupView } from '../screens/squad/TacticalLineupView';
 import { ArrowLeft, Play } from 'lucide-react';
+import { playMatchTunnelStinger, stopMatchTunnelStinger } from '../../services/soundService';
 
 interface FullScreenPreMatchTacticsProps {
     gameState: GameState;
@@ -25,6 +26,11 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
     onBack,
     onStartMatch
 }) => {
+    useEffect(() => {
+        playMatchTunnelStinger();
+        return () => stopMatchTunnelStinger();
+    }, []);
+
     const nextMatch = useMemo(() => findNextUserMatch(gameState), [gameState]);
 
     const opponent = useMemo(() => {

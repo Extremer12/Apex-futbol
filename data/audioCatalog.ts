@@ -1,0 +1,120 @@
+export type SfxId =
+    | 'uiClick'
+    | 'uiTab'
+    | 'uiConfirm'
+    | 'uiError'
+    | 'cashTransfer'
+    | 'matchTunnel'
+    | 'trophyAnthem';
+
+export interface SfxAssetSpec {
+    id: SfxId;
+    url: string;
+    gain: number;
+    trimSilence?: boolean;
+    preloadBuffer?: boolean;
+}
+
+export interface MusicTrack {
+    id: string;
+    title: string;
+    subtitle: string;
+    genre: string;
+    durationLabel: string;
+    url: string;
+}
+
+export const SFX_CATALOG: Record<SfxId, SfxAssetSpec> = {
+    uiClick: {
+        id: 'uiClick',
+        url: '/assets/audio/sfx/ui-click.mp3',
+        gain: 0.45,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    uiTab: {
+        id: 'uiTab',
+        url: '/assets/audio/sfx/ui-tab.mp3',
+        gain: 0.42,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    uiConfirm: {
+        id: 'uiConfirm',
+        url: '/assets/audio/sfx/ui-confirm.mp3',
+        gain: 0.58,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    uiError: {
+        id: 'uiError',
+        url: '/assets/audio/sfx/ui-error.mp3',
+        gain: 0.52,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    cashTransfer: {
+        id: 'cashTransfer',
+        url: '/assets/audio/sfx/cash-transfer.mp3',
+        gain: 0.62,
+        trimSilence: true,
+        preloadBuffer: true,
+    },
+    matchTunnel: {
+        id: 'matchTunnel',
+        url: '/assets/audio/sfx/match-tunnel-stinger.mp3',
+        gain: 0.6,
+        trimSilence: true,
+        preloadBuffer: false,
+    },
+    trophyAnthem: {
+        id: 'trophyAnthem',
+        url: '/assets/audio/sfx/trophy-anthem.mp3',
+        gain: 0.68,
+        trimSilence: true,
+        preloadBuffer: false,
+    },
+};
+
+export const MUSIC_PLAYLIST: MusicTrack[] = [
+    {
+        id: 'winning-streak',
+        title: 'Winning Streak',
+        subtitle: 'Apex Trax · Apertura',
+        genre: 'Stadium Progressive',
+        durationLabel: '3:03',
+        url: '/assets/audio/music/winning-streak.mp3',
+    },
+    {
+        id: 'touchdown-groove',
+        title: 'Touchdown Groove',
+        subtitle: 'Apex Trax · Vestuario',
+        genre: 'Electro-Pop',
+        durationLabel: '3:05',
+        url: '/assets/audio/music/touchdown-groove.mp3',
+    },
+    {
+        id: 'sunny-match-day',
+        title: 'Sunny Match Day',
+        subtitle: 'Apex Trax · Clásico',
+        genre: 'Nu-Disco & Brass',
+        durationLabel: '3:16',
+        url: '/assets/audio/music/sunny-match-day.mp3',
+    },
+    {
+        id: 'estadio-en-vivo',
+        title: 'Estadio en Vivo',
+        subtitle: 'Apex Trax · Tribuna',
+        genre: 'Latin Brass House',
+        durationLabel: '1:40',
+        url: '/assets/audio/music/estadio-en-vivo.mp3',
+    },
+    {
+        id: 'verano-de-accordion',
+        title: 'Verano de Accordion',
+        subtitle: 'Apex Trax · Sudamérica',
+        genre: 'Latin Pop Groove',
+        durationLabel: '2:56',
+        url: '/assets/audio/music/verano-de-accordion.mp3',
+    },
+];

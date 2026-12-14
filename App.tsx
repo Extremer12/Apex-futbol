@@ -15,6 +15,8 @@ import { AppRouter } from './components/AppRouter';
 
 // UI Modals & Overlays - Lazy loaded on-demand
 import { Notification } from './components/ui/Notification';
+import { NowPlayingToast } from './components/ui/NowPlayingToast';
+import { installGlobalUiAudioListener, setAudioScene } from './services/soundService';
 const MainLayout = React.lazy(() => import('./components/MainLayout').then(m => ({ default: m.MainLayout })));
 const PlayerDetailModal = React.lazy(() => import('./components/ui/PlayerDetailModal').then(m => ({ default: m.PlayerDetailModal })));
 const SaveGameModal = React.lazy(() => import('./components/ui/SaveGameModal').then(m => ({ default: m.SaveGameModal })));
@@ -131,6 +133,24 @@ function AppLogic() {
         performAutoSave,
         performQuickSave
     } = useGameSave(showNotification);
+
+    // Install global UI audio feedback & background visibility handler once
+    useEffect(() => {
+        return installGlobalUiAudioListener();
+    }, []);
+
+    // Drive dynamic audio scene (menu music, pre-match tunnel stinger, match silence, celebration anthem)
+    useEffect(() => {
+        if (topCinematic && matchPhase === 'PRE') {
+            setAudioScene('celebration');
+        } else if (matchPhase === 'TACTICS') {
+            setAudioScene('pre_match');
+        } else if (matchPhase === 'LIVE') {
+            setAudioScene('match_live');
+        } else {
+            setAudioScene('menu');
+        }
+    }, [matchPhase, topCinematic]);
 
     // Career lifecycle handlers
     const handleNewGame = useCallback(() => {
@@ -281,6 +301,7 @@ function AppLogic() {
 
     return (
         <>
+            <NowPlayingToast />
             {notification && (
                 <Notification
                     message={notification.message}

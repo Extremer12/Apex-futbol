@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Settings, Shield, Volume2, VolumeX, Eye, Info, Trash2, ExternalLink, Layers, CheckCircle2 } from 'lucide-react';
+import { Settings, Shield, Eye, Info, Trash2, ExternalLink, Layers, CheckCircle2 } from 'lucide-react';
 import { PrivacyPolicyModal } from '../settings/PrivacyPolicyModal';
 import { clearAllData } from '../../services/db';
 import { PackManager } from '../../services/resources/PackManager';
 import { useAuth } from '../../contexts/AuthContext';
-import { isSoundEnabled, setSoundEnabled as persistSoundEnabled, playUiClick } from '../../services/soundService';
+import { playUiClick } from '../../services/soundService';
 import { BottomSheet } from '../screens/transfers/TransferUI';
+import { AudioJukeboxPanel } from '../settings/AudioJukeboxPanel';
 
 interface StartSettingsModalProps {
     onClose: () => void;
@@ -20,15 +21,6 @@ export const StartSettingsModal: React.FC<StartSettingsModalProps> = ({ onClose,
     const [isDeleting, setIsDeleting] = useState(false);
     const [deleteSuccess, setDeleteSuccess] = useState(false);
     const [resetError, setResetError] = useState<string | null>(null);
-
-    const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
-
-    const toggleSound = () => {
-        const next = !soundEnabled;
-        setSoundEnabled(next);
-        persistSoundEnabled(next);
-        if (next) playUiClick();
-    };
 
     const [matchSpeed, setMatchSpeed] = useState<'1' | '2' | '4'>(() => {
         try {
@@ -148,29 +140,8 @@ export const StartSettingsModal: React.FC<StartSettingsModalProps> = ({ onClose,
                     {/* Tab: General Settings */}
                     {activeTab === 'settings' && (
                         <div className="space-y-3">
-                            {/* Sound Effects */}
-                            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
-                                        {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                                    </div>
-                                    <div className="min-w-0">
-                                        <h5 className="text-white text-xs font-black">Efectos de Sonido</h5>
-                                        <p className="text-[11px] text-slate-400 truncate">Pitazos, goles y notificaciones</p>
-                                    </div>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={toggleSound}
-                                    className={`px-3.5 h-9 rounded-xl text-xs font-black transition-colors shrink-0 cursor-pointer ${
-                                        soundEnabled
-                                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                                            : 'bg-white/5 text-slate-400 border border-white/10 hover:text-white'
-                                    }`}
-                                >
-                                    {soundEnabled ? 'Activado' : 'Silenciado'}
-                                </button>
-                            </div>
+                            {/* Audio & Apex Trax Jukebox */}
+                            <AudioJukeboxPanel compact />
 
                             {/* Match Speed Preference */}
                             <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">

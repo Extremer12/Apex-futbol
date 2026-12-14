@@ -7,7 +7,7 @@ import { TeamLogo, usePacksVersion } from '../../data/teams/helpers';
 import { resourceManager } from '../../services/resources/ResourceManager';
 import { TrophyImage } from '../screens/trophies/TrophyImage';
 import { StatCell } from '../screens/transfers/TransferUI';
-import { playTrophyFanfare, playUiClick } from '../../services/soundService';
+import { playTrophyFanfare, playUiClick, stopTrophyFanfare } from '../../services/soundService';
 
 interface CinematicOverlayProps {
     event: CinematicEvent;
@@ -139,7 +139,10 @@ export const CinematicOverlay: React.FC<CinematicOverlayProps> = ({ event, onCon
             playTrophyFanfare();
         }
 
-        return () => clearTimeout(t);
+        return () => {
+            clearTimeout(t);
+            stopTrophyFanfare();
+        };
     }, [event.id, event.type]);
 
     useEffect(() => {
@@ -159,6 +162,7 @@ export const CinematicOverlay: React.FC<CinematicOverlayProps> = ({ event, onCon
 
     const handleContinue = () => {
         if (closedRef.current) return;
+        stopTrophyFanfare();
         playUiClick();
         closedRef.current = true;
         if (dialogRef.current?.open) {

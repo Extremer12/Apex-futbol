@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useSyncExternalStore } from 'react';
 import { GameState } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { HelpModal, AboutModal } from '../gameflow/PlaceholderModals';
@@ -11,7 +11,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { LeaderboardModal } from '../leaderboard/LeaderboardModal';
 import { useToast } from '../common/ToastProvider';
 import { BottomSheet, StatCell } from './transfers/TransferUI';
-import { isSoundEnabled, setSoundEnabled as persistSoundEnabled, playUiClick } from '../../services/soundService';
+import { getAudioSnapshot, playUiClick, subscribeAudioState } from '../../services/soundService';
+import { AudioJukeboxPanel } from '../settings/AudioJukeboxPanel';
 import {
     Save,
     Zap,
@@ -21,8 +22,6 @@ import {
     Trophy,
     LogOut,
     LogIn,
-    Volume2,
-    VolumeX,
     Gauge,
     Coins,
     Layers,
@@ -78,7 +77,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
     const importInputRef = useRef<HTMLInputElement>(null);
 
-    const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isSoundEnabled());
+    const audioState = useSyncExternalStore(subscribeAudioState, getAudioSnapshot, getAudioSnapshot);
+    const soundEnabled = audioState.soundEnabled;
     const [matchSpeed, setMatchSpeed] = useState<'1' | '2' | '4'>(() => {
         try {
             return (localStorage.getItem('apex_match_speed') as '1' | '2' | '4') || '1';
@@ -88,18 +88,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     });
 
     const activePacksCount = PackManager.getInstalledPacks().filter(p => p.enabled).length;
-
-    const handleToggleSound = () => {
-        const next = !soundEnabled;
-        setSoundEnabled(next);
-        persistSoundEnabled(next);
-        if (next) {
-            playUiClick();
-            showToast('Efectos de sonido activados.', 'success');
-        } else {
-            showToast('Audio silenciado.', 'info');
-        }
-    };
 
     const handleSpeedChange = (speed: '1' | '2' | '4') => {
         setMatchSpeed(speed);
@@ -307,8 +295,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 <StatCell label="Moneda" value={preferredCurrency} />
                 <StatCell
                     label="Audio"
-                    value={soundEnabled ? 'Activo' : 'Silencio'}
-                    accent={soundEnabled ? 'text-emerald-400' : 'text-slate-400'}
+                    value={soundEnabled || audioState.musicEnabled ? 'Activo' : 'Silencio'}
+                    accent={soundEnabled || audioState.musicEnabled ? 'text-emerald-400' : 'text-slate-400'}
                 />
             </div>
 
@@ -497,63 +485,45 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                         </div>
                     </div>
 
-                    {/* Sound Effects & Currency Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3">
-                            <div className="flex items-center gap-2">
-                                {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
-                                <h2 className="text-xs font-black text-white uppercase tracking-wider">Efectos de Sonido</h2>
-                            </div>
-                            <p className="text-xs text-slate-400">
-                                Pitazo inicial/final, celebraciones de gol y confirmaciones táctiles.
-                            </p>
+                    {/* Audio & Apex Trax Jukebox */}
+                    <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3">
+                        <AudioJukeboxPanel />
+                    </div>
+
+                    {/* Currency Card */}
+                    <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3">
+                        <div className="flex items-center gap-2">
+                            <Coins className="w-4 h-4 text-[var(--apex-gold)]" />
+                            <h2 className="text-xs font-black text-white uppercase tracking-wider">Moneda del Club</h2>
+                        </div>
+                        <p className="text-xs text-slate-400">
+                            Símbolo empleado en presupuestos, salarios y negociaciones.
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
                             <button
+                                id="currency-eur"
                                 type="button"
-                                onClick={handleToggleSound}
-                                className={`w-full h-11 rounded-xl border text-xs font-black uppercase tracking-wider transition-colors cursor-pointer ${
-                                    soundEnabled
-                                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                                onClick={() => dispatch({ type: 'SET_CURRENCY', payload: 'EUR' })}
+                                className={`h-11 rounded-xl border text-xs font-black transition-colors cursor-pointer ${
+                                    preferredCurrency === 'EUR'
+                                        ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)] text-[var(--apex-gold)]'
+                                        : 'bg-white/[0.02] border-white/10 text-slate-300 hover:border-white/25'
                                 }`}
                             >
-                                {soundEnabled ? 'Audio Activado' : 'Audio Silenciado'}
+                                € Euro (EUR)
                             </button>
-                        </div>
-
-                        <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3">
-                            <div className="flex items-center gap-2">
-                                <Coins className="w-4 h-4 text-[var(--apex-gold)]" />
-                                <h2 className="text-xs font-black text-white uppercase tracking-wider">Moneda del Club</h2>
-                            </div>
-                            <p className="text-xs text-slate-400">
-                                Símbolo empleado en presupuestos, salarios y negociaciones.
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                                <button
-                                    id="currency-eur"
-                                    type="button"
-                                    onClick={() => dispatch({ type: 'SET_CURRENCY', payload: 'EUR' })}
-                                    className={`h-11 rounded-xl border text-xs font-black transition-colors cursor-pointer ${
-                                        preferredCurrency === 'EUR'
-                                            ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)] text-[var(--apex-gold)]'
-                                            : 'bg-white/[0.02] border-white/10 text-slate-300 hover:border-white/25'
-                                    }`}
-                                >
-                                    € Euro (EUR)
-                                </button>
-                                <button
-                                    id="currency-usd"
-                                    type="button"
-                                    onClick={() => dispatch({ type: 'SET_CURRENCY', payload: 'USD' })}
-                                    className={`h-11 rounded-xl border text-xs font-black transition-colors cursor-pointer ${
-                                        preferredCurrency === 'USD'
-                                            ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)] text-[var(--apex-gold)]'
-                                            : 'bg-white/[0.02] border-white/10 text-slate-300 hover:border-white/25'
-                                    }`}
-                                >
-                                    $ Dólar (USD)
-                                </button>
-                            </div>
+                            <button
+                                id="currency-usd"
+                                type="button"
+                                onClick={() => dispatch({ type: 'SET_CURRENCY', payload: 'USD' })}
+                                className={`h-11 rounded-xl border text-xs font-black transition-colors cursor-pointer ${
+                                    preferredCurrency === 'USD'
+                                        ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)] text-[var(--apex-gold)]'
+                                        : 'bg-white/[0.02] border-white/10 text-slate-300 hover:border-white/25'
+                                }`}
+                            >
+                                $ Dólar (USD)
+                            </button>
                         </div>
                     </div>
 

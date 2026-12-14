@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback } from 'react';
+import { playConfirmSound, playErrorSound } from '../services/soundService';
 
 interface NotificationContextType {
     notification: { message: string; type: 'success' | 'error' } | null;
@@ -24,6 +25,11 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
     const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
     const showNotification = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+        if (type === 'error') {
+            playErrorSound();
+        } else {
+            playConfirmSound();
+        }
         setNotification({ message, type });
         setTimeout(() => setNotification(null), 3000);
     }, []);

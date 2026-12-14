@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import { playConfirmSound, playErrorSound } from '../../services/soundService';
 
 interface Toast {
     id: string;
@@ -25,6 +26,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const [toasts, setToasts] = useState<Toast[]>([]);
 
     const showToast = useCallback((message: string, type: Toast['type'], duration = 3000) => {
+        if (type === 'error' || type === 'warning') {
+            playErrorSound();
+        } else if (type === 'success') {
+            playConfirmSound();
+        }
         const id = `toast-${Date.now()}-${Math.random()}`;
         const newToast: Toast = { id, message, type, duration };
 

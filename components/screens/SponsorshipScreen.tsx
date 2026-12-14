@@ -4,6 +4,7 @@ import { GameAction } from '../../state/reducer';
 import { ArrowLeft } from 'lucide-react';
 import { formatCurrencyShort } from '../../utils';
 import { useToast } from '../common/ToastProvider';
+import { playCashTransfer } from '../../services/soundService';
 import { useGameStore } from '../../state/gameStore';
 import { FinancesSponsorsTab } from './finances/FinancesSponsorsTab';
 import { SponsorNegotiationModal, SponsorTerminationModal } from './finances/FinancesModals';
@@ -52,6 +53,7 @@ export const SponsorshipScreen: React.FC<SponsorshipScreenProps> = ({ gameState,
             payload: { sponsorId, negotiatedIncome, customSigningBonus, fanImpact, bonus, clauses, performanceCommitment }
         });
         showToast('Contrato de patrocinio firmado.', 'success');
+        playCashTransfer();
     }, [dispatch, showToast]);
 
     const handleRejectSponsor = useCallback((sponsorId: string) => {
