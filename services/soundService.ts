@@ -78,6 +78,13 @@ function clamp01(value: number): number {
     return Math.min(1, Math.max(0, value));
 }
 
+/** Converts a 0..1 UI slider value into a perceptual Web Audio amplitude gain (quadratic curve). */
+function toPerceptualGain(sliderValue: number): number {
+    const v = clamp01(sliderValue);
+    if (v <= 0.001) return 0;
+    return v * v;
+}
+
 function readBool(key: string, fallback: boolean): boolean {
     if (typeof window === 'undefined') return fallback;
     try {
@@ -264,7 +271,10 @@ export function setSfxVolume(volume: number): void {
     const next = clamp01(volume);
     writeStorage(SFX_VOLUME_KEY, next.toFixed(2));
     if (crowdGainNode && audioCtx) {
-        crowdGainNode.gain.setValueAtTime(clamp01(SFX_CATALOG.crowdAmbient.gain * next), audioCtx.currentTime);
+        crowdGainNode.gain.setValueAtTime(
+            clamp01(SFX_CATALOG.crowdAmbient.gain * toPerceptualGain(next)),
+            audioCtx.currentTime
+        );
     }
     notifyListeners();
 }
@@ -335,11 +345,12 @@ export function toggleTrackEnabled(trackId: string): boolean {
 // --- Web Audio Synth Fallbacks ---
 
 function playTone(freq: number, durationSec: number, type: OscillatorType = 'sine', peakGain = 0.08, delaySec = 0): void {
-    if (!isSoundEnabled() || isAppBackgrounded) return;
+    const sfxGainScale = toPerceptualGain(getSfxVolume());
+    if (!isSoundEnabled() || isAppBackgrounded || sfxGainScale <= 0) return;
     const ctx = getAudioContext();
     if (!ctx) return;
 
-    const scaledGain = Math.max(0.002, peakGain * getSfxVolume());
+    const scaledGain = Math.max(0.002, peakGain * sfxGainScale);
     try {
         const start = ctx.currentTime + delaySec;
         const osc = ctx.createOscillator();
@@ -377,7 +388,8 @@ function playDecodedSfx(
     id: SfxId,
     options?: { playbackRate?: number; maxDurationSec?: number; fallback?: () => void; cooldownMs?: number }
 ): void {
-    if (!isSoundEnabled() || isAppBackgrounded) return;
+    const sfxGainScale = toPerceptualGain(getSfxVolume());
+    if (!isSoundEnabled() || isAppBackgrounded || sfxGainScale <= 0) return;
     if (!canPlayWithCooldown(id, options?.cooldownMs ?? 45)) return;
 
     const spec = SFX_CATALOG[id];
@@ -401,7 +413,7 @@ function playDecodedSfx(
             source.playbackRate.value = options.playbackRate;
         }
         const gainNode = ctx.createGain();
-        const targetGain = clamp01(spec.gain * getSfxVolume());
+        const targetGain = clamp01(spec.gain * sfxGainScale);
         gainNode.gain.setValueAtTime(targetGain, ctx.currentTime);
 
         source.connect(gainNode);
@@ -558,7 +570,7 @@ export function startCrowdAmbient(): void {
             source.buffer = entry.buffer;
             source.loop = true;
             const gain = ctx.createGain();
-            const target = clamp01(SFX_CATALOG.crowdAmbient.gain * getSfxVolume());
+            const target = clamp01(SFX_CATALOG.crowdAmbient.gain * toPerceptualGain(getSfxVolume()));
             gain.gain.setValueAtTime(0.001, ctx.currentTime);
             gain.gain.linearRampToValueAtTime(target, ctx.currentTime + 0.8);
             source.connect(gain);
@@ -635,7 +647,7 @@ export function playTrophyFanfare(): void {
             const source = ctx.createBufferSource();
             source.buffer = entry.buffer;
             const gain = ctx.createGain();
-            gain.gain.setValueAtTime(clamp01(spec.gain * getSfxVolume()), ctx.currentTime);
+            gain.gain.setValueAtTime(clamp01(spec.gain * toPerceptualGain(getSfxVolume())), ctx.currentTime);
             source.connect(gain);
             gain.connect(ctx.destination);
             source.onended = () => {
