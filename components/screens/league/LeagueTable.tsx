@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { LeagueTableRow, GameState } from '../../../types';
+import { LeagueTableRow, GameState, LeagueId } from '../../../types';
 import { TeamForm } from '../../ui/TeamForm';
 import { TrophyIcon } from '../../icons';
 import { TeamLogo, usePacksVersion } from '../../../data/teams/helpers';
@@ -8,7 +8,12 @@ import { customPacksService } from '../../../services/customPacks/packService';
 import { ResourceFallback } from '../../../services/resources/ResourceFallback';
 import { Trophy, Shield, Flame, Activity } from 'lucide-react';
 import { TournamentBracket } from '../../ui/TournamentBracket';
-import { computeArgentineInternationalQualification, computeArgentineRelegation } from '../../../services/argentinaRegulations';
+import {
+    computeArgentineInternationalQualification,
+    computeArgentineRelegation,
+    computeSouthAmericanQualification,
+} from '../../../services/argentinaRegulations';
+import { LEAGUE_REGISTRY } from '../../../services/simulation/leagueRegistry';
 
 interface LeagueTableProps {
     table?: LeagueTableRow[];
@@ -82,6 +87,36 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
 
         return table;
     }, [table, isZonalLeague, argView]);
+
+    const isSouthAmericanFirstDiv = [
+        LeagueId.BRASILEIRAO,
+        LeagueId.COPA_DE_PRIMERA,
+        LeagueId.PRIMERA_DIVISION_CHILE,
+        LeagueId.PRIMERA_A_COLOMBIA,
+        LeagueId.LIGA_URUGUAYA,
+        LeagueId.LIGA_ECUADOR,
+    ].includes(leagueId as LeagueId);
+    const isNorthAmericanFirstDiv = leagueId === LeagueId.LIGA_MX || leagueId === LeagueId.MLS;
+    const leagueReg = LEAGUE_REGISTRY[leagueId as LeagueId];
+    const relegationCount = leagueReg?.relegationSlots ?? (isFirstDiv ? 3 : 2);
+    const promotionCount = leagueReg?.promotionSlots ?? 2;
+
+    const southAmericanQual = useMemo(() => {
+        if (!isSouthAmericanFirstDiv || !table) return null;
+        return computeSouthAmericanQualification(leagueId, table, gameState.cups);
+    }, [isSouthAmericanFirstDiv, leagueId, table, gameState.cups]);
+
+    const southAmericanQualMap = useMemo(() => {
+        if (!southAmericanQual) return null;
+        const map = new Map<number, { type: 'libertadores' | 'sudamericana'; reason: string }>();
+        for (const l of southAmericanQual.libertadores) {
+            map.set(l.teamId, { type: 'libertadores', reason: l.reason });
+        }
+        for (const s of southAmericanQual.sudamericana) {
+            map.set(s.teamId, { type: 'sudamericana', reason: s.reason });
+        }
+        return map;
+    }, [southAmericanQual]);
 
     const argInternationalQual = useMemo(() => {
         if (!isArgentina || !table) return null;
@@ -528,15 +563,37 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
                                             zoneLabel = 'Zona de Descenso';
                                         }
                                     }
+                                } else if (isSouthAmericanFirstDiv) {
+                                    const saQual = southAmericanQualMap?.get(row.teamId);
+                                    if (saQual?.type === 'libertadores') {
+                                        zoneColor = 'bg-amber-500';
+                                        zoneLabel = `Copa Libertadores (${saQual.reason})`;
+                                    } else if (saQual?.type === 'sudamericana') {
+                                        zoneColor = 'bg-blue-500';
+                                        zoneLabel = `Copa Sudamericana (${saQual.reason})`;
+                                    } else if (relegationCount > 0 && row.position > displayedRows.length - relegationCount) {
+                                        zoneColor = 'bg-red-500';
+                                        zoneLabel = 'Descenso';
+                                    }
+                                } else if (isNorthAmericanFirstDiv) {
+                                    const playoffCut = leagueId === LeagueId.LIGA_MX ? 8 : 4;
+                                    if (row.position <= playoffCut) {
+                                        zoneColor = 'bg-emerald-500';
+                                        zoneLabel = leagueId === LeagueId.LIGA_MX ? 'Liguilla / Concachampions' : 'Playoffs MLS';
+                                    } else if (relegationCount > 0 && row.position > displayedRows.length - relegationCount) {
+                                        zoneColor = 'bg-red-500';
+                                        zoneLabel = 'Descenso';
+                                    }
                                 } else {
                                     if (isFirstDiv) {
-                                        if (row.position <= 4) { zoneColor = 'bg-purple-500'; zoneLabel = 'Champions League'; }
-                                        else if (row.position === 5) { zoneColor = 'bg-orange-500'; zoneLabel = 'Europa League'; }
-                                        else if (row.position >= displayedRows.length - 2) { zoneColor = 'bg-red-500'; zoneLabel = 'Descenso'; }
+                                        const uclCut = (leagueId === LeagueId.LIGUE_1 || leagueId === LeagueId.PRIMEIRA_LIGA || leagueId === LeagueId.EREDIVISIE) ? 3 : 4;
+                                        if (row.position <= uclCut) { zoneColor = 'bg-purple-500'; zoneLabel = 'Champions League'; }
+                                        else if (row.position === uclCut + 1) { zoneColor = 'bg-orange-500'; zoneLabel = 'Europa League'; }
+                                        else if (relegationCount > 0 && row.position > displayedRows.length - relegationCount) { zoneColor = 'bg-red-500'; zoneLabel = 'Descenso'; }
                                     } else {
-                                        if (row.position <= 2) { zoneColor = 'bg-green-500'; zoneLabel = 'Ascenso Directo'; }
-                                        else if (row.position >= 3 && row.position <= 6) { zoneColor = 'bg-blue-500'; zoneLabel = 'Play-offs'; }
-                                        else if (row.position >= displayedRows.length - 2) { zoneColor = 'bg-red-500'; zoneLabel = 'Descenso'; }
+                                        if (row.position <= promotionCount) { zoneColor = 'bg-green-500'; zoneLabel = 'Ascenso Directo'; }
+                                        else if (row.position <= promotionCount + 4) { zoneColor = 'bg-blue-500'; zoneLabel = 'Play-offs'; }
+                                        else if (relegationCount > 0 && row.position > displayedRows.length - relegationCount) { zoneColor = 'bg-red-500'; zoneLabel = 'Descenso'; }
                                     }
                                 }
 
@@ -603,11 +660,11 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
                                     <>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-amber-500"></div>
-                                            <span>6 cupos Copa Libertadores (Campeones y Mejores Anual con Cascada AFA)</span>
+                                            <span>{argInternationalQual?.libertadores.length || 6} cupos Copa Libertadores (Campeones y Cascada AFA)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
-                                            <span>6 cupos Copa Sudamericana (Siguientes 6 de la Tabla Anual)</span>
+                                            <span>{argInternationalQual?.sudamericana.length || 6} cupos Copa Sudamericana (Siguientes de Tabla Anual)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
@@ -653,37 +710,71 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
                                     </>
                                 )}
                             </>
+                        ) : isSouthAmericanFirstDiv ? (
+                            <>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-amber-500"></div>
+                                    <span>{southAmericanQual?.libertadores.length || (leagueId === LeagueId.BRASILEIRAO ? 7 : 4)} cupos Copa Libertadores</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
+                                    <span>{southAmericanQual?.sudamericana.length || (leagueId === LeagueId.BRASILEIRAO ? 6 : 4)} cupos Copa Sudamericana</span>
+                                </div>
+                                {relegationCount > 0 && (
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
+                                        <span>Descenso ({relegationCount} plazas)</span>
+                                    </div>
+                                )}
+                            </>
+                        ) : isNorthAmericanFirstDiv ? (
+                            <>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
+                                    <span>{leagueId === LeagueId.LIGA_MX ? 'Liguilla / Concachampions (1º - 8º)' : 'Playoffs MLS (1º - 4º)'}</span>
+                                </div>
+                                {relegationCount > 0 && (
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
+                                        <span>Descenso</span>
+                                    </div>
+                                )}
+                            </>
                         ) : (
                             <>
                                 {isFirstDiv ? (
                                     <>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-purple-500"></div>
-                                            <span>Champions League (1º - 4º)</span>
+                                            <span>Champions League (1º - {(leagueId === LeagueId.LIGUE_1 || leagueId === LeagueId.PRIMEIRA_LIGA || leagueId === LeagueId.EREDIVISIE) ? 3 : 4}º)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-orange-500"></div>
-                                            <span>Europa League (5º)</span>
+                                            <span>Europa League ({(leagueId === LeagueId.LIGUE_1 || leagueId === LeagueId.PRIMEIRA_LIGA || leagueId === LeagueId.EREDIVISIE) ? 4 : 5}º)</span>
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
-                                            <span>Descenso</span>
-                                        </div>
+                                        {relegationCount > 0 && (
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
+                                                <span>Descenso</span>
+                                            </div>
+                                        )}
                                     </>
                                 ) : (
                                     <>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-green-500"></div>
-                                            <span>Ascenso Directo (1º - 2º)</span>
+                                            <span>Ascenso Directo (1º - {promotionCount}º)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
-                                            <span>Play-offs (3º - 6º)</span>
+                                            <span>Play-offs</span>
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
-                                            <span>Descenso</span>
-                                        </div>
+                                        {relegationCount > 0 && (
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-2.5 h-2.5 rounded-full bg-red-500"></div>
+                                                <span>Descenso</span>
+                                            </div>
+                                        )}
                                     </>
                                 )}
                             </>

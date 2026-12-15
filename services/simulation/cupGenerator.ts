@@ -10,6 +10,13 @@ import {
     generateSudamericanaPlayoff,
     drawSudamericanaOctavos
 } from '../sudamericanaEngine';
+import {
+    hasExtraTimeBeforePenalties,
+    isNeutralVenueMatch,
+    isTwoLeggedRound,
+    shouldRedrawCupRound,
+    getCupDrawMode,
+} from '../competitionRules';
 
 const SECOND_DIV_LEAGUES = new Set<string>(PROMOTION_RELEGATION_PAIRS.map(p => p[1]));
 
@@ -42,7 +49,7 @@ export const generateCupDraw = (
     competition: Match['competition'] = 'FA_Cup',
     playerTeamId?: number
 ): Match[] => {
-    const allowedSizes = [32, 16, 8, 4, 2];
+    const allowedSizes = competition === 'Copa_Argentina' ? [64, 32, 16, 8, 4, 2] : [32, 16, 8, 4, 2];
     const targetSize = allowedSizes.find(size => teams.length >= size) || (teams.length >= 2 ? 2 : 0);
     
     if (targetSize < 2) return [];
@@ -90,16 +97,39 @@ export const generateCupDraw = (
     const pot1 = ranked.slice(0, half).sort(() => 0.5 - Math.random());
     const pot2 = ranked.slice(half).sort(() => 0.5 - Math.random());
 
+    // Copa Argentina: keep Boca (701) and River (702) in opposite halves of the fixed bracket
+    if (competition === 'Copa_Argentina' && half >= 2) {
+        const bocaIdx = pot1.findIndex(t => t.id === 701);
+        const riverIdx = pot1.findIndex(t => t.id === 702);
+        const mid = Math.floor(half / 2);
+        if (bocaIdx !== -1 && riverIdx !== -1 && (bocaIdx < mid) === (riverIdx < mid)) {
+            const targetIdx = riverIdx < mid ? half - 1 : 0;
+            [pot1[riverIdx], pot1[targetIdx]] = [pot1[targetIdx], pot1[riverIdx]];
+        }
+    }
+
+    const enforceLowerDivHome = competition === 'Copa_del_Rey' || competition === 'DFB_Pokal';
     const fixtures: Match[] = [];
     for (let i = 0; i < half; i++) {
         const t1 = pot1[i];
         const t2 = pot2[i];
         if (!t1 || !t2) continue;
-        const flipHome = Math.random() < 0.5;
+        const t1Second = SECOND_DIV_LEAGUES.has(t1.leagueId as string);
+        const t2Second = SECOND_DIV_LEAGUES.has(t2.leagueId as string);
+        let homeId: number;
+        let awayId: number;
+        if (enforceLowerDivHome && t1Second !== t2Second) {
+            homeId = t2Second ? t2.id : t1.id;
+            awayId = t2Second ? t1.id : t2.id;
+        } else {
+            const flipHome = Math.random() < 0.5;
+            homeId = flipHome ? t2.id : t1.id;
+            awayId = flipHome ? t1.id : t2.id;
+        }
         fixtures.push({
             week: 0,
-            homeTeamId: flipHome ? t2.id : t1.id,
-            awayTeamId: flipHome ? t1.id : t2.id,
+            homeTeamId: homeId,
+            awayTeamId: awayId,
             competition: competition,
             isCupMatch: true,
             isMidweek: true
@@ -141,7 +171,7 @@ export const determineCupWinner = (match: Match): number | null => {
  */
 export const isInternationalCompetition = (cupId?: string): boolean => {
     if (!cupId) return false;
-    return ['champions_league', 'europa_league', 'copa_libertadores', 'copa_sudamericana', 'recopa_sudamericana'].includes(cupId);
+    return ['champions_league', 'europa_league', 'copa_libertadores', 'copa_sudamericana', 'recopa_sudamericana', 'uefa_super_cup', 'club_world_cup'].includes(cupId);
 };
 
 /**
@@ -445,10 +475,30 @@ export const progressInternationalCup = (
             }
         }
 
+        let seedRankByTeamId: Record<number, number> | undefined;
+        if (!isClubWorldCup && (cup.id === 'copa_libertadores' || cup.id === 'copa_sudamericana')) {
+            const rankMap: Record<number, number> = {};
+            const rowById = new Map<number, LeagueTableRow>();
+            groups.forEach(g => g.table.forEach(r => rowById.set(r.teamId, r)));
+            const sortByGroupPerf = (list: Team[]) =>
+                [...list].sort((a, b) => {
+                    const ra = rowById.get(a.id);
+                    const rb = rowById.get(b.id);
+                    if (!ra || !rb) return 0;
+                    if (rb.points !== ra.points) return rb.points - ra.points;
+                    if (rb.goalDifference !== ra.goalDifference) return rb.goalDifference - ra.goalDifference;
+                    return rb.goalsFor - ra.goalsFor;
+                });
+            sortByGroupPerf(firsts).forEach((t, idx) => { rankMap[t.id] = idx + 1; });
+            sortByGroupPerf(seconds).forEach((t, idx) => { rankMap[t.id] = idx + 9; });
+            seedRankByTeamId = rankMap;
+        }
+
         return {
             ...cup,
             phase: 'knockout',
             ...(isClubWorldCup ? { fairPlayByTeamId: aggregatedFairPlay } : {}),
+            ...(seedRankByTeamId ? { seedRankByTeamId } : {}),
             rounds: [{ 
                 name: 'Round of 16', 
                 fixtures: fixturesWithWeek, 
@@ -649,25 +699,50 @@ export const advanceCupRound = (
     const winnerTeams = winners.map(id => allTeams.find(t => t.id === id)!).filter(Boolean);
     const nextRoundName = getNextRoundName(winners.length);
     const isFinalRound = winners.length === 2;
+    const drawMode = getCupDrawMode(cup.id);
+    const twoLeggedNext = isTwoLeggedRound(cup.id, nextRoundName, winnerTeams.length);
+    const seedRanks = cup.seedRankByTeamId;
 
-    // Domestic cups perform a seeded pot re-draw each knockout round (Octavos/Cuartos/Semis)
-    // so powerhouse clubs don't wipe out one bracket side and leave an empty path to the final.
     let orderedTeams = winnerTeams;
-    if (!isInternational && !isFinalRound && winnerTeams.length >= 4) {
-        const ranked = [...winnerTeams].sort((a, b) => getTeamHierarchyScore(b) - getTeamHierarchyScore(a));
-        const half = Math.floor(ranked.length / 2);
-        const pot1 = ranked.slice(0, half).sort(() => 0.5 - Math.random());
-        const pot2 = ranked.slice(half).sort(() => 0.5 - Math.random());
-        orderedTeams = [];
-        for (let i = 0; i < half; i++) {
-            const flipHome = Math.random() < 0.5;
-            if (pot1[i] && pot2[i]) {
-                orderedTeams.push(flipHome ? pot2[i] : pot1[i], flipHome ? pot1[i] : pot2[i]);
+    if (!isFinalRound && winnerTeams.length >= 4 && shouldRedrawCupRound(cup.id, cup.currentRoundIndex)) {
+        if (drawMode === 'points_reseed' && seedRanks) {
+            // Primera Nacional Reducido: re-seed by general table points (1st vs last, 2nd vs second-last)
+            const seeded = [...winnerTeams].sort((a, b) => (seedRanks[a.id] ?? 999) - (seedRanks[b.id] ?? 999));
+            orderedTeams = [];
+            let l = 0;
+            let r = seeded.length - 1;
+            while (l < r) {
+                orderedTeams.push(seeded[l], seeded[r]);
+                l++;
+                r--;
             }
-        }
-        if (orderedTeams.length < winnerTeams.length) {
-            const used = new Set(orderedTeams.map(t => t.id));
-            orderedTeams.push(...winnerTeams.filter(t => !used.has(t.id)));
+            if (l === r) orderedTeams.push(seeded[l]);
+        } else {
+            // Open/directed re-draw (FA Cup, Carabao Cup, Copa del Rey, DFB-Pokal)
+            const ranked = [...winnerTeams].sort((a, b) => getTeamHierarchyScore(b) - getTeamHierarchyScore(a));
+            const half = Math.floor(ranked.length / 2);
+            const pot1 = ranked.slice(0, half).sort(() => 0.5 - Math.random());
+            const pot2 = ranked.slice(half).sort(() => 0.5 - Math.random());
+            orderedTeams = [];
+            for (let i = 0; i < half; i++) {
+                const t1 = pot1[i];
+                const t2 = pot2[i];
+                if (!t1 || !t2) continue;
+                if (drawMode === 'second_div_home_redraw' && !twoLeggedNext) {
+                    const t1Second = SECOND_DIV_LEAGUES.has(t1.leagueId as string);
+                    const t2Second = SECOND_DIV_LEAGUES.has(t2.leagueId as string);
+                    if (t1Second !== t2Second) {
+                        orderedTeams.push(t2Second ? t2 : t1, t2Second ? t1 : t2);
+                        continue;
+                    }
+                }
+                const flipHome = Math.random() < 0.5;
+                orderedTeams.push(flipHome ? t2 : t1, flipHome ? t1 : t2);
+            }
+            if (orderedTeams.length < winnerTeams.length) {
+                const used = new Set(orderedTeams.map(t => t.id));
+                orderedTeams.push(...winnerTeams.filter(t => !used.has(t.id)));
+            }
         }
     }
 
@@ -676,12 +751,27 @@ export const advanceCupRound = (
 
     for (let i = 0; i < orderedTeams.length; i += 2) {
         if (i + 1 < orderedTeams.length) {
-            if (isInternational && !isFinalRound) {
-                // Two-legged ties for international competitions before the final
+            let teamA = orderedTeams[i];
+            let teamB = orderedTeams[i + 1];
+
+            // Fixed-bracket home advantage by zone/group seed rank (LPF Playoffs & CONMEBOL)
+            if (seedRanks && !isFinalRound && (cup.id === 'apertura_playoffs' || cup.id === 'clausura_playoffs' || cup.id === 'copa_libertadores' || cup.id === 'copa_sudamericana')) {
+                const rankA = seedRanks[teamA.id] ?? 999;
+                const rankB = seedRanks[teamB.id] ?? 999;
+                if (cup.id === 'apertura_playoffs' || cup.id === 'clausura_playoffs') {
+                    // Single leg: better zone seed plays at home
+                    if (rankB < rankA) [teamA, teamB] = [teamB, teamA];
+                } else {
+                    // Two-legged CONMEBOL: worse seed hosts Leg 1, better seed hosts Leg 2
+                    if (rankA < rankB) [teamA, teamB] = [teamB, teamA];
+                }
+            }
+
+            if (twoLeggedNext) {
                 nextRoundFixtures.push({
                     week: nextWeek,
-                    homeTeamId: orderedTeams[i].id,
-                    awayTeamId: orderedTeams[i + 1].id,
+                    homeTeamId: teamA.id,
+                    awayTeamId: teamB.id,
                     competition: competitionType,
                     isCupMatch: true,
                     isMidweek: isMidweekCompetition,
@@ -689,19 +779,19 @@ export const advanceCupRound = (
                 });
                 nextRoundSecondLeg.push({
                     week: nextWeek + 2,
-                    homeTeamId: orderedTeams[i + 1].id,
-                    awayTeamId: orderedTeams[i].id,
+                    homeTeamId: teamB.id,
+                    awayTeamId: teamA.id,
                     competition: competitionType,
                     isCupMatch: true,
                     isMidweek: isMidweekCompetition,
                     leg: 2
                 });
             } else {
-                // Single match for Final or domestic cups (e.g. FA Cup, Coppa Italia, Copa Argentina)
+                // Single match (Final or single-leg knockout round)
                 nextRoundFixtures.push({
                     week: nextWeek,
-                    homeTeamId: orderedTeams[i].id,
-                    awayTeamId: orderedTeams[i + 1].id,
+                    homeTeamId: teamA.id,
+                    awayTeamId: teamB.id,
                     competition: competitionType,
                     isCupMatch: true,
                     isMidweek: isMidweekCompetition
@@ -774,12 +864,12 @@ export const resolveUnplayedCupMatch = (match: Match, allTeams: Team[]): void =>
     const homeTeam = allTeams.find(t => t.id === match.homeTeamId);
     const awayTeam = allTeams.find(t => t.id === match.awayTeamId);
     if (homeTeam && awayTeam) {
-        const compLower = match.competition?.toLowerCase() || '';
-        const isNeutralFinal =
-            compLower === 'copa_intercontinental' ||
-            compLower === 'club_world_cup' ||
-            (!match.leg && Boolean(match.stageName?.toLowerCase().includes('final')) && !match.stageName?.toLowerCase().includes('semi'));
-        const sim = simulateMacroMatch(homeTeam, awayTeam, undefined, undefined, true, undefined, { isNeutralVenue: isNeutralFinal });
+        const isNeutral = isNeutralVenueMatch(match.competition, match.stageName);
+        const skipExtraTime = !hasExtraTimeBeforePenalties(match.competition, match.stageName);
+        const sim = simulateMacroMatch(homeTeam, awayTeam, undefined, undefined, true, undefined, {
+            isNeutralVenue: isNeutral,
+            skipExtraTime,
+        });
         match.result = {
             homeScore: sim.homeScore,
             awayScore: sim.awayScore,
@@ -1176,6 +1266,41 @@ export const finalizeSeasonCompetitions = (
                     currentRoundIndex: 0
                 };
             }
+        }
+    }
+
+    // Ensure Trofeo de Campeones resolves before Supercopa Internacional if both are pending
+    if (cups.trofeoCampeones && !cups.trofeoCampeones.winnerId && cups.trofeoCampeones.rounds?.length > 0) {
+        cups.trofeoCampeones = finalizeSingleCupCompetition(cups.trofeoCampeones, allTeams, season);
+    }
+    if (
+        cups.supercopaInternacional &&
+        !cups.supercopaInternacional.winnerId &&
+        (!cups.supercopaInternacional.rounds || cups.supercopaInternacional.rounds.length === 0)
+    ) {
+        const seeded = cups.supercopaInternacional.seededTeamIds || [];
+        const anualTop1 = seeded[0];
+        const anualTop2 = seeded[1];
+        const trofeoWinner = cups.trofeoCampeones?.winnerId;
+        const teamAId = anualTop1 || trofeoWinner;
+        const teamBId = (trofeoWinner && trofeoWinner !== teamAId) ? trofeoWinner : anualTop2;
+        if (teamAId && teamBId && teamAId !== teamBId) {
+            cups.supercopaInternacional = {
+                ...cups.supercopaInternacional,
+                rounds: [{
+                    name: 'Final',
+                    fixtures: [{
+                        week: 11,
+                        homeTeamId: teamAId,
+                        awayTeamId: teamBId,
+                        competition: 'Supercopa_Internacional',
+                        isCupMatch: true,
+                        isMidweek: true
+                    }],
+                    completed: false
+                }],
+                currentRoundIndex: 0
+            };
         }
     }
 

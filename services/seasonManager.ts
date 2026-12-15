@@ -146,8 +146,8 @@ export function startNewSeason(currentState: GameState): GameState {
 
     const updatedPlayerTeamWithTrophies = processedTeams.find(t => t.id === currentState.team.id)!;
 
-    // 3. Process Promotion / Relegation
-    const teamsAfterProRel = handlePromotionRelegation(processedTeams, workingLeagueTables);
+    // 3. Process Promotion / Relegation (honoring exact Apertura/Nacional Ascenso & Reducido champions)
+    const teamsAfterProRel = handlePromotionRelegation(processedTeams, workingLeagueTables, workingCups);
     const userLeagueId = currentState.team.leagueId;
     const {
         allMovementNews,

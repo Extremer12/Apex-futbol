@@ -1,5 +1,5 @@
 import { CupCompetition, GameState, LeagueId, Team, Match, Player } from '../types';
-import { computeArgentineRelegation, computeArgentineInternationalQualification } from './argentinaRegulations';
+import { computeArgentineRelegation, computeSouthAmericanQualification } from './argentinaRegulations';
 import { finalizeSeasonCompetitions, determineTwoLeggedTieWinner, determineCupWinner } from './simulation';
 import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
 
@@ -58,7 +58,8 @@ function getMaxLeagueWeek(userLeagueId: LeagueId | string): number {
     if (userLeagueId === LeagueId.SEGUNDA_DIVISION_ESP) return 42;
     if (userLeagueId === LeagueId.BUNDESLIGA || userLeagueId === LeagueId.ZWEITE_BUNDESLIGA || userLeagueId === LeagueId.LIGUE_1 || userLeagueId === LeagueId.LIGUE_2 || userLeagueId === LeagueId.LIGA_MX) return 34;
     if (userLeagueId === LeagueId.PRIMERA_DIVISION_CHILE || userLeagueId === LeagueId.PRIMERA_B_CHILE || userLeagueId === LeagueId.PRIMERA_B_COLOMBIA) return 30;
-    if (userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.EREDIVISIE || userLeagueId === LeagueId.MLS || userLeagueId === LeagueId.LIGA_EXPANSION_MX || userLeagueId === LeagueId.COPA_DE_PRIMERA) return 26;
+    if (userLeagueId === LeagueId.COPA_DE_PRIMERA) return 44;
+    if (userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.EREDIVISIE || userLeagueId === LeagueId.MLS || userLeagueId === LeagueId.LIGA_EXPANSION_MX) return 26;
     if (userLeagueId === LeagueId.LIGA_URUGUAYA || userLeagueId === LeagueId.LIGA_ECUADOR) return 22;
     return 38;
 }
@@ -113,9 +114,9 @@ export const isSeasonCompleted = (gameState: GameState | null): boolean => {
                 const leg2 = currentRound.secondLegFixtures?.find(f => f.homeTeamId === gameState.team.id || f.awayTeamId === gameState.team.id);
 
                 if (leg1 || leg2) {
-                    // If either leg has not been played yet, user is actively alive in this round
-                    if (leg1 && leg1.result === undefined) return true;
-                    if (leg2 && leg2.result === undefined) return true;
+                    // If either leg is scheduled for current or future week and not yet played, user is actively alive in this round
+                    if (leg1 && leg1.result === undefined && (!leg1.week || leg1.week >= currentWeek)) return true;
+                    if (leg2 && leg2.result === undefined && (!leg2.week || leg2.week >= currentWeek)) return true;
 
                     // If the final round has already concluded for the user, cup has ended for user
                     if (isLastRound) return false;
@@ -395,6 +396,10 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         ['UEFA Champions League', workingCups?.championsLeague],
         ['UEFA Europa League', workingCups?.europaLeague],
         ['Recopa Sudamericana', workingCups?.recopaSudamericana],
+        ['UEFA Super Cup', workingCups?.uefaSuperCup],
+        ['Trofeo de Campeones LPF', workingCups?.trofeoCampeones],
+        ['Supercopa Argentina', workingCups?.supercopaArgentina],
+        ['Supercopa Internacional', workingCups?.supercopaInternacional],
         ['Mundial de Clubes FIFA', workingCups?.clubWorldCup],
         ['Copa Intercontinental', workingCups?.copaIntercontinental],
     ];
@@ -458,6 +463,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         buildCupChamp('Recopa Sudamericana', 'RECOPA_SUDAMERICANA', 'Internacional', 'Copa', workingCups?.recopaSudamericana, 'Campeón Recopa'),
         buildCupChamp('UEFA Champions League', 'CHAMPIONS_LEAGUE', 'Internacional', 'Copa', workingCups?.championsLeague, 'Campeón Europeo'),
         buildCupChamp('UEFA Europa League', 'EUROPA_LEAGUE', 'Internacional', 'Copa', workingCups?.europaLeague, 'Campeón'),
+        buildCupChamp('UEFA Super Cup', 'UEFA_SUPER_CUP', 'Internacional', 'Copa', workingCups?.uefaSuperCup, 'Supercampeón UEFA'),
         ...(workingCups?.clubWorldCup && workingCups.clubWorldCup.phase !== 'qualifying'
             ? [buildCupChamp('Mundial de Clubes FIFA', 'CLUB_WORLD_CUP', 'Internacional', 'Copa', workingCups.clubWorldCup, 'Campeón Mundial')]
             : []),
@@ -467,6 +473,9 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         buildCupChamp('Torneo Apertura', 'LIGA_ARGENTINA', 'Argentina', 'Liga', workingCups?.aperturaPlayoffs, 'Campeón Apertura'),
         buildCupChamp('Torneo Clausura', 'LIGA_ARGENTINA', 'Argentina', 'Liga', workingCups?.clausuraPlayoffs, 'Campeón Clausura'),
         buildCupChamp('Copa Argentina', 'COPA_ARGENTINA', 'Argentina', 'Copa', workingCups?.copaArgentina, 'Campeón Copa'),
+        buildCupChamp('Trofeo de Campeones LPF', 'TROFEO_DE_CAMPEONES', 'Argentina', 'Copa', workingCups?.trofeoCampeones, 'Supercampeón LPF'),
+        buildCupChamp('Supercopa Argentina', 'SUPERCOPA_ARGENTINA', 'Argentina', 'Copa', workingCups?.supercopaArgentina, 'Supercampeón'),
+        buildCupChamp('Supercopa Internacional', 'SUPERCOPA_INTERNACIONAL', 'Argentina', 'Copa', workingCups?.supercopaInternacional, 'Campeón Internacional'),
         buildLeagueChamp('Liga Argentina (Tabla Anual)', 'Argentina', 'Liga', LeagueId.LIGA_ARGENTINA, '1º Tabla Anual'),
         {
             name: 'Primera Nacional (1º Ascenso)',
@@ -618,9 +627,9 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         LeagueId.EREDIVISIE,
     ].includes(userLeagueId as LeagueId);
 
-    if (isArgentina) {
-        const argTable = gameState.leagueTables[LeagueId.LIGA_ARGENTINA] || [];
-        const qualification = computeArgentineInternationalQualification(argTable, workingCups);
+    if (isSouthAmericanFirstDiv) {
+        const saTable = gameState.leagueTables[userLeagueId] || [];
+        const qualification = computeSouthAmericanQualification(userLeagueId, saTable, workingCups);
         qualification.libertadores.forEach(entry => {
             const t = findTeam(entry.teamId);
             if (t && !libertadoresQualified.some(q => q.id === t.id)) libertadoresQualified.push(t);
@@ -628,15 +637,6 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         qualification.sudamericana.forEach(entry => {
             const t = findTeam(entry.teamId);
             if (t && !sudamericanaQualified.some(q => q.id === t.id)) sudamericanaQualified.push(t);
-        });
-    } else if (isSouthAmericanFirstDiv) {
-        sortedTable.slice(0, 4).forEach(r => {
-            const t = findTeam(r.teamId);
-            if (t) libertadoresQualified.push(t);
-        });
-        sortedTable.slice(4, 8).forEach(r => {
-            const t = findTeam(r.teamId);
-            if (t) sudamericanaQualified.push(t);
         });
     } else if (isEuropeanFirstDiv) {
         sortedTable.slice(0, 4).forEach(r => {

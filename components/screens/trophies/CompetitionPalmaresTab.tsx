@@ -40,10 +40,14 @@ export const CompetitionPalmaresTab: React.FC<CompetitionPalmaresTabProps> = ({ 
     const intercontinentalComp = validCompetitions.find(c => c.id === 'COPA_INTERCONTINENTAL');
     const clubWorldCupComp = validCompetitions.find(c => c.id === 'CLUB_WORLD_CUP');
     const recopaComp = (!isEuropean && !isNorthAmerica) ? validCompetitions.find(c => c.id === 'RECOPA_SUDAMERICANA') : undefined;
+    const uefaSuperCupComp = isEuropean ? validCompetitions.find(c => c.id === 'UEFA_SUPER_CUP') : undefined;
+    const argSuperCups = userCountry === 'Argentina'
+        ? validCompetitions.filter(c => ['TROFEO_DE_CAMPEONES', 'SUPERCOPA_ARGENTINA', 'SUPERCOPA_INTERNACIONAL'].includes(c.id))
+        : [];
 
     const quickShortcutComps = useMemo(() => {
-        return [userLeagueComp, userCupComp, userContinentalComp, recopaComp, clubWorldCupComp, intercontinentalComp].filter(Boolean) as CompetitionItem[];
-    }, [userLeagueComp, userCupComp, userContinentalComp, recopaComp, clubWorldCupComp, intercontinentalComp]);
+        return [userLeagueComp, userCupComp, ...argSuperCups, userContinentalComp, recopaComp, uefaSuperCupComp, clubWorldCupComp, intercontinentalComp].filter(Boolean) as CompetitionItem[];
+    }, [userLeagueComp, userCupComp, argSuperCups, userContinentalComp, recopaComp, uefaSuperCupComp, clubWorldCupComp, intercontinentalComp]);
 
     const filteredCompetitions = useMemo(() => {
         let list = validCompetitions;

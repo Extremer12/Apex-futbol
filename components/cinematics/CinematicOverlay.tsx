@@ -21,6 +21,22 @@ const resolveCompetitionLogos = (comp?: string, title?: string, compId?: string)
         const logo = resourceManager.competitionLogo('RECOPA_SUDAMERICANA', 'Recopa Sudamericana');
         return { id: 'RECOPA_SUDAMERICANA', primary: logo, fallback: logo, badge: 'CONMEBOL RECOPA', accent: '#EAB308' };
     }
+    if (raw.includes('uefa_super_cup') || raw.includes('uefa super cup')) {
+        const logo = resourceManager.competitionLogo('UEFA_SUPER_CUP', 'UEFA Super Cup');
+        return { id: 'UEFA_SUPER_CUP', primary: logo, fallback: logo, badge: 'UEFA SUPER CUP', accent: '#38BDF8' };
+    }
+    if (raw.includes('trofeo_de_campeones') || raw.includes('trofeo de campeones')) {
+        const logo = resourceManager.competitionLogo('TROFEO_DE_CAMPEONES', 'Trofeo de Campeones LPF');
+        return { id: 'TROFEO_DE_CAMPEONES', primary: logo, fallback: logo, badge: 'TROFEO DE CAMPEONES LPF', accent: '#38BDF8' };
+    }
+    if (raw.includes('supercopa_internacional') || raw.includes('supercopa internacional')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_INTERNACIONAL', 'Supercopa Internacional');
+        return { id: 'SUPERCOPA_INTERNACIONAL', primary: logo, fallback: logo, badge: 'SUPERCOPA INTERNACIONAL', accent: '#3B82F6' };
+    }
+    if (raw.includes('supercopa_argentina') || raw.includes('supercopa argentina')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_ARGENTINA', 'Supercopa Argentina');
+        return { id: 'SUPERCOPA_ARGENTINA', primary: logo, fallback: logo, badge: 'SUPERCOPA ARGENTINA', accent: '#FACC15' };
+    }
     if (raw.includes('club_world') || raw.includes('club world') || raw.includes('mundial de clubes') || raw.includes('mundial_de_clubes')) {
         const logo = resourceManager.competitionLogo('CLUB_WORLD_CUP', 'Mundial de Clubes FIFA');
         return { id: 'CLUB_WORLD_CUP', primary: logo, fallback: logo, badge: 'MUNDIAL DE CLUBES FIFA', accent: '#F59E0B' };

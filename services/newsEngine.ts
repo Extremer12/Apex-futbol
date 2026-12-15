@@ -697,7 +697,7 @@ export function buildPostMatchNews(params: PostMatchNewsParams): NewsItem {
 
 function isInternationalLike(competition?: string): boolean {
     if (!competition) return false;
-    return ['Champions_League', 'Europa_League', 'Copa_Libertadores', 'Copa_Sudamericana', 'Recopa_Sudamericana', 'Copa_Intercontinental', 'Club_World_Cup'].includes(competition);
+    return ['Champions_League', 'Europa_League', 'UEFA_Super_Cup', 'Copa_Libertadores', 'Copa_Sudamericana', 'Recopa_Sudamericana', 'Copa_Intercontinental', 'Club_World_Cup'].includes(competition);
 }
 
 /**

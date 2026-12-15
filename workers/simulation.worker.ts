@@ -3,6 +3,7 @@
 
 import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult, GameState, WorldTransferRecord } from '../types';
 import { simulateMatch, simulateMacroMatch } from '../services/simulation';
+import { hasExtraTimeBeforePenalties, isNeutralVenueMatch } from '../services/competitionRules';
 import { updateTeamMorale } from '../services/morale';
 import { applyTurnSquadRecovery, decrementServedSuspensions, advanceScoutTargets } from './workerSquadRecovery';
 import { handleCupProgression } from '../services/simulation/cupProgressionHandler';
@@ -441,9 +442,10 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
 
                 const isKnockoutMatch = !isKnownFirstLeg && isCupComp && (!isKnownSecondLeg || !!aggregateContext);
 
-                // Single-leg cup finals & Club World Cup / Intercontinental are played on neutral venues
+                // Resolve neutral venue & extra-time vs direct penalties from official competition rules
                 let isNeutralFinal = false;
-                if (isKnockoutMatch && !isKnownSecondLeg) {
+                let skipExtraTime = false;
+                if (isKnockoutMatch) {
                     const cupKeyRef = match.competition ? COMPETITION_TO_CUP_KEY[match.competition] : undefined;
                     const cupObj = cupKeyRef ? updatedCups[cupKeyRef] : undefined;
                     const activeRoundName = (cupObj?.rounds?.[cupObj.currentRoundIndex]?.name || match.stageName || '').toLowerCase();
@@ -456,7 +458,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                             !activeRoundName.includes('cuarto') &&
                             !activeRoundName.includes('octavo') &&
                             !activeRoundName.includes('16'));
-                    isNeutralFinal = Boolean(isSingleFinal);
+                    isNeutralFinal = !isKnownSecondLeg && isNeutralVenueMatch(match.competition, activeRoundName, isSingleFinal);
+                    skipExtraTime = !hasExtraTimeBeforePenalties(match.competition, activeRoundName, isSingleFinal);
                 }
 
                 const isUserLeagueMatch = !!(playerLeagueId && (homeTeam.leagueId === playerLeagueId || awayTeam.leagueId === playerLeagueId));
@@ -466,8 +469,8 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 const useMacroSimulation = !isUserMatch && !isUserLeagueMatch;
 
                 const result = useMacroSimulation
-                    ? simulateMacroMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, aggregateContext, { isNeutralVenue: isNeutralFinal })
-                    : simulateMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, isUserMatch, aggregateContext, { isNeutralVenue: isNeutralFinal });
+                    ? simulateMacroMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, aggregateContext, { isNeutralVenue: isNeutralFinal, skipExtraTime })
+                    : simulateMatch(homeTeam, awayTeam, homeRow || dummyRow, awayRow || dummyRow, isKnockoutMatch, isUserMatch, aggregateContext, { isNeutralVenue: isNeutralFinal, skipExtraTime });
 
                 if (aggregateContext) {
                     match.aggregateScore = {

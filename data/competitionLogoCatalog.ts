@@ -93,6 +93,7 @@ const COMPETITION_BADGE_SPECS: CompetitionBadgeSpec[] = [
     { id: 'COPA_ARGENTINA', label: 'COPA ARG', primaryHex: '#0284c7', secondaryHex: '#0f172a', accentHex: '#38bdf8', motif: 'star' },
     // Internacionales sin CDN válido o Ranking
     { id: 'RECOPA_SUDAMERICANA', label: 'RECOPA', primaryHex: '#1e1b4b', secondaryHex: '#78350f', accentHex: '#eab308', motif: 'star' },
+    { id: 'UEFA_SUPER_CUP', label: 'SUP. UEFA', primaryHex: '#1e1b4b', secondaryHex: '#0f172a', accentHex: '#38bdf8', motif: 'star' },
     { id: 'CLUB_RANKINGS', label: 'RANKING', primaryHex: '#0f172a', secondaryHex: '#1e293b', accentHex: '#eab308', motif: 'globe' },
     // Supercopas Nacionales (usadas en CompSelectorBar)
     { id: 'COMMUNITY_SHIELD', label: 'SHIELD', primaryHex: '#881337', secondaryHex: '#0f172a', accentHex: '#fda4af', motif: 'shield' },

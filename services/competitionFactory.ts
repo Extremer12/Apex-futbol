@@ -90,6 +90,15 @@ const selectClubsByTable = (
         .filter(Boolean) as Team[];
 };
 
+const SUPER_CUP_IDS = new Set([
+    'copa_intercontinental',
+    'recopa_sudamericana',
+    'uefa_super_cup',
+    'trofeo_de_campeones',
+    'supercopa_argentina',
+    'supercopa_internacional',
+]);
+
 const buildKnockoutCup = (
     id: string,
     name: string,
@@ -97,7 +106,7 @@ const buildKnockoutCup = (
     championsHistory: CupChampion[],
     secondLegFixtures?: Match[]
 ): CupCompetition => {
-    const roundName = id === 'copa_intercontinental' || id === 'recopa_sudamericana' ? 'Final' : 'Round 1';
+    const roundName = SUPER_CUP_IDS.has(id) ? 'Final' : 'Round 1';
     const rounds =
         fixtures.length > 0
             ? [{ name: roundName, fixtures, ...(secondLegFixtures ? { secondLegFixtures } : {}), completed: false }]
@@ -298,6 +307,84 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     }
 
     const recopaFixtures = generateRecopaSudamericanaFixtures(prevLibWinner, prevSudWinner, allTeams, 3);
+
+    // 4b. UEFA Super Cup (W1): Campeón Champions vs Campeón Europa League
+    const uefaSuperCupFixtures: Match[] = [];
+    {
+        const clTeam = allTeams.find(t => t.id === prevClWinner) || clTeams[0];
+        const elTeam = (prevElWinner ? allTeams.find(t => t.id === prevElWinner && t.id !== clTeam?.id) : undefined)
+            || elTeams.find(t => t.id !== clTeam?.id);
+        if (clTeam && elTeam) {
+            uefaSuperCupFixtures.push({
+                week: 1,
+                homeTeamId: clTeam.id,
+                awayTeamId: elTeam.id,
+                competition: 'UEFA_Super_Cup',
+                isCupMatch: true,
+                isMidweek: true
+            });
+        }
+    }
+
+    // 4c. Copas Oficiales Argentinas: Trofeo de Campeones LPF (W1), Supercopa Argentina (W9), Supercopa Internacional (se programa tras Trofeo de Campeones)
+    const argFirstDiv = byLeague(LeagueId.LIGA_ARGENTINA);
+    const tierScore = (t: Team) => (t.tier === 'Top' ? 3 : t.tier === 'Mid' ? 2 : 1);
+    const argAnualOrder = (leagueTables?.[LeagueId.LIGA_ARGENTINA]?.length
+        ? leagueTables[LeagueId.LIGA_ARGENTINA].map(r => allTeams.find(t => t.id === r.teamId)).filter(Boolean) as Team[]
+        : [...argFirstDiv].sort((a, b) => tierScore(b) - tierScore(a) || (b.budget || 0) - (a.budget || 0)));
+
+    const getRunnerUpId = (cup?: CupCompetition, excludeId?: number): number | undefined => {
+        if (!cup?.rounds?.length) return undefined;
+        const lastRound = cup.rounds[cup.rounds.length - 1];
+        const finalFix = lastRound?.fixtures?.[0];
+        if (!finalFix) return undefined;
+        const candidate = finalFix.homeTeamId === excludeId ? finalFix.awayTeamId : finalFix.homeTeamId;
+        return candidate && candidate !== excludeId ? candidate : undefined;
+    };
+
+    const prevAperturaWinner = previousCups ? getTeamCupWinnerId(previousCups.aperturaPlayoffs) : argAnualOrder[0]?.id;
+    const prevClausuraWinner = previousCups ? getTeamCupWinnerId(previousCups.clausuraPlayoffs) : argAnualOrder[1]?.id;
+    const trofeoTeamA = prevAperturaWinner ? allTeams.find(t => t.id === prevAperturaWinner) : argAnualOrder[0];
+    const trofeoOpponentId = (prevClausuraWinner && prevClausuraWinner !== trofeoTeamA?.id)
+        ? prevClausuraWinner
+        : (getRunnerUpId(previousCups?.clausuraPlayoffs, trofeoTeamA?.id) || argAnualOrder.find(t => t.id !== trofeoTeamA?.id)?.id);
+    const trofeoTeamB = trofeoOpponentId ? allTeams.find(t => t.id === trofeoOpponentId) : argAnualOrder[1];
+
+    const trofeoCampeonesFixtures: Match[] = (trofeoTeamA && trofeoTeamB && trofeoTeamA.id !== trofeoTeamB.id)
+        ? [{
+            week: 1,
+            homeTeamId: trofeoTeamA.id,
+            awayTeamId: trofeoTeamB.id,
+            competition: 'Trofeo_de_Campeones',
+            isCupMatch: true,
+            isMidweek: true
+        }]
+        : [];
+
+    const prevLigaArgWinner = previousCups
+        ? (getTeamCupWinnerId(previousCups.trofeoCampeones) || getTeamCupWinnerId(previousCups.clausuraPlayoffs) || getTeamCupWinnerId(previousCups.aperturaPlayoffs))
+        : argAnualOrder[0]?.id;
+    const prevCopaArgWinner = previousCups ? getTeamCupWinnerId(previousCups.copaArgentina) : argAnualOrder[2]?.id;
+    const supArgTeamA = prevLigaArgWinner ? allTeams.find(t => t.id === prevLigaArgWinner) : argAnualOrder[0];
+    const supArgOppId = (prevCopaArgWinner && prevCopaArgWinner !== supArgTeamA?.id)
+        ? prevCopaArgWinner
+        : (getRunnerUpId(previousCups?.copaArgentina, supArgTeamA?.id) || argAnualOrder.find(t => t.id !== supArgTeamA?.id)?.id);
+    const supArgTeamB = supArgOppId ? allTeams.find(t => t.id === supArgOppId) : argAnualOrder[1];
+
+    const supercopaArgentinaFixtures: Match[] = (supArgTeamA && supArgTeamB && supArgTeamA.id !== supArgTeamB.id)
+        ? [{
+            week: 9,
+            homeTeamId: supArgTeamA.id,
+            awayTeamId: supArgTeamB.id,
+            competition: 'Supercopa_Argentina',
+            isCupMatch: true,
+            isMidweek: true
+        }]
+        : [];
+
+    const anualTop1Id = argAnualOrder[0]?.id;
+    const anualTop2Id = argAnualOrder[1]?.id;
+
     const isCwcYear = isClubWorldCupSeason(season);
     const cwcInit = isCwcYear
         ? initializeClubWorldCupSeason(
@@ -376,6 +463,33 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             hist(previousCups?.recopaSudamericana),
             recopaFixtures.length === 2 ? [recopaFixtures[1]] : undefined
         ),
+        uefaSuperCup: buildKnockoutCup(
+            'uefa_super_cup',
+            'UEFA Super Cup',
+            uefaSuperCupFixtures,
+            hist(previousCups?.uefaSuperCup)
+        ),
+        trofeoCampeones: buildKnockoutCup(
+            'trofeo_de_campeones',
+            'Trofeo de Campeones LPF',
+            trofeoCampeonesFixtures,
+            hist(previousCups?.trofeoCampeones)
+        ),
+        supercopaArgentina: buildKnockoutCup(
+            'supercopa_argentina',
+            'Supercopa Argentina',
+            supercopaArgentinaFixtures,
+            hist(previousCups?.supercopaArgentina)
+        ),
+        supercopaInternacional: {
+            ...buildKnockoutCup(
+                'supercopa_internacional',
+                'Supercopa Internacional',
+                [],
+                hist(previousCups?.supercopaInternacional)
+            ),
+            seededTeamIds: [anualTop1Id, anualTop2Id].filter((id): id is number => Boolean(id)),
+        },
         clubWorldCup: cwcInit
             ? {
                 ...cwcInit.cup,
@@ -405,6 +519,9 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...(cwcInit ? cwcInit.fixtures : []),
         ...intercontinentalFixtures,
         ...recopaFixtures,
+        ...uefaSuperCupFixtures,
+        ...trofeoCampeonesFixtures,
+        ...supercopaArgentinaFixtures,
         ...faCupFixtures,
         ...carabaoCupFixtures,
         ...copaDelReyFixtures,

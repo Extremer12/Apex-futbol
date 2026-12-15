@@ -17,6 +17,8 @@ export function classifyTrophyBucket(trophy: Pick<Trophy, 'name' | 'type'>): Tro
     if (
         lower.includes('champions league') ||
         lower.includes('europa league') ||
+        lower.includes('uefa super cup') ||
+        lower.includes('supercopa de europa') ||
         lower.includes('libertadores') ||
         lower.includes('sudamericana') ||
         lower.includes('recopa')
@@ -91,9 +93,13 @@ function normalizeCompFamilyKey(name: string): string {
     if (lower.includes('intercontinental')) return 'intercontinental';
     if (lower.includes('champions league')) return 'champions_league';
     if (lower.includes('europa league')) return 'europa_league';
+    if (lower.includes('uefa super cup') || lower.includes('supercopa de europa')) return 'uefa_super_cup';
     if (lower.includes('libertadores')) return 'copa_libertadores';
     if (lower.includes('recopa')) return 'recopa_sudamericana';
     if (lower.includes('sudamericana')) return 'copa_sudamericana';
+    if (lower.includes('trofeo de campeones')) return 'trofeo_de_campeones';
+    if (lower.includes('supercopa internacional')) return 'supercopa_internacional';
+    if (lower.includes('supercopa argentina')) return 'supercopa_argentina';
     if (lower.includes('fa cup')) return 'fa_cup';
     if (lower.includes('carabao') || lower.includes('league cup')) return 'carabao_cup';
     if (lower.includes('copa del rey')) return 'copa_del_rey';

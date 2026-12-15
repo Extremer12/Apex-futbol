@@ -502,6 +502,54 @@ export function handleCupProgression(
         }
     }
 
+    // 5b2. UEFA Super Cup & Supercopas Oficiales Argentinas
+    const singleFinalSupercups: Array<{ key: 'uefaSuperCup' | 'trofeoCampeones' | 'supercopaArgentina' | 'supercopaInternacional'; comp: string }> = [
+        { key: 'uefaSuperCup', comp: 'UEFA_Super_Cup' },
+        { key: 'trofeoCampeones', comp: 'Trofeo_de_Campeones' },
+        { key: 'supercopaArgentina', comp: 'Supercopa_Argentina' },
+        { key: 'supercopaInternacional', comp: 'Supercopa_Internacional' },
+    ];
+    for (const sc of singleFinalSupercups) {
+        const cupObj = updatedCups[sc.key];
+        if (cupObj && !cupObj.winnerId) {
+            const scMatches = justPlayedMatches.filter(m => m.competition === sc.comp);
+            if (scMatches.length > 0) {
+                updatedCups[sc.key] = advanceCupRound(cupObj, teams, newWeek, updatedSchedule, season);
+            }
+        }
+    }
+
+    // Programar Supercopa Internacional (1.º Tabla Anual vs Campeón Trofeo de Campeones / 2.º Tabla Anual)
+    if (
+        updatedCups.trofeoCampeones?.winnerId &&
+        updatedCups.supercopaInternacional &&
+        !updatedCups.supercopaInternacional.winnerId &&
+        (!updatedCups.supercopaInternacional.rounds || updatedCups.supercopaInternacional.rounds.length === 0)
+    ) {
+        const seeded = updatedCups.supercopaInternacional.seededTeamIds || [];
+        const anualTop1 = seeded[0];
+        const anualTop2 = seeded[1];
+        const trofeoWinner = updatedCups.trofeoCampeones.winnerId;
+        const teamAId = anualTop1 || trofeoWinner;
+        const teamBId = trofeoWinner !== teamAId ? trofeoWinner : anualTop2;
+        if (teamAId && teamBId && teamAId !== teamBId) {
+            const supIntFixture: Match = {
+                week: Math.max(11, newWeek + 2),
+                homeTeamId: teamAId,
+                awayTeamId: teamBId,
+                competition: 'Supercopa_Internacional',
+                isCupMatch: true,
+                isMidweek: true
+            };
+            updatedCups.supercopaInternacional = {
+                ...updatedCups.supercopaInternacional,
+                rounds: [{ name: 'Final', fixtures: [supIntFixture], completed: false }],
+                currentRoundIndex: 0
+            };
+            pushToSchedule(supIntFixture);
+        }
+    }
+
     // 5c. Mundial de Clubes FIFA (32 Equipos: 8 Grupos -> Octavos -> Cuartos -> Semis -> Final, solo años cuatrienales)
     if (updatedCups.clubWorldCup && !updatedCups.clubWorldCup.winnerId && updatedCups.clubWorldCup.phase !== 'qualifying') {
         const cwcMatches = justPlayedMatches.filter(m => m.competition === 'Club_World_Cup');
@@ -580,6 +628,9 @@ export function handleCupProgression(
 
         if (zoneA.length >= 8 && zoneB.length >= 8) {
             const octavosFixtures = generateArgentinePlayoffs(zoneA.slice(0, 8), zoneB.slice(0, 8), 'Playoffs_Apertura', 17);
+            const seedRankByTeamId: Record<number, number> = {};
+            zoneA.slice(0, 8).forEach((t, idx) => { seedRankByTeamId[t.id] = idx + 1; });
+            zoneB.slice(0, 8).forEach((t, idx) => { seedRankByTeamId[t.id] = idx + 1; });
             updatedCups.aperturaPlayoffs = {
                 id: 'apertura_playoffs',
                 name: 'Playoffs Apertura',
@@ -587,6 +638,7 @@ export function handleCupProgression(
                 phase: 'knockout',
                 rounds: [{ name: 'Round of 16', fixtures: octavosFixtures, completed: false }],
                 currentRoundIndex: 0,
+                seedRankByTeamId,
                 statistics: { topScorers: [], championsHistory: updatedCups.aperturaPlayoffs?.statistics?.championsHistory || [] }
             };
             pushToSchedule(...octavosFixtures);
@@ -621,6 +673,9 @@ export function handleCupProgression(
 
         if (zoneA.length >= 8 && zoneB.length >= 8) {
             const octavosFixtures = generateArgentinePlayoffs(zoneA.slice(0, 8), zoneB.slice(0, 8), 'Playoffs_Clausura', 37);
+            const seedRankByTeamId: Record<number, number> = {};
+            zoneA.slice(0, 8).forEach((t, idx) => { seedRankByTeamId[t.id] = idx + 1; });
+            zoneB.slice(0, 8).forEach((t, idx) => { seedRankByTeamId[t.id] = idx + 1; });
             updatedCups.clausuraPlayoffs = {
                 id: 'clausura_playoffs',
                 name: 'Playoffs Clausura',
@@ -628,6 +683,7 @@ export function handleCupProgression(
                 phase: 'knockout',
                 rounds: [{ name: 'Round of 16', fixtures: octavosFixtures, completed: false }],
                 currentRoundIndex: 0,
+                seedRankByTeamId,
                 statistics: { topScorers: [], championsHistory: updatedCups.clausuraPlayoffs?.statistics?.championsHistory || [] }
             };
             pushToSchedule(...octavosFixtures);
@@ -676,6 +732,9 @@ export function handleCupProgression(
             pushToSchedule(finalPrimerAscensoFixture);
 
             const reducidoPhase1Fixtures = generateNacionalReducidoPhase1(zoneATeams, zoneBTeams, 35);
+            const sortedGeneralPn = [...pnTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
+            const pnSeedRankByTeamId: Record<number, number> = {};
+            sortedGeneralPn.forEach((r, idx) => { pnSeedRankByTeamId[r.teamId] = idx + 1; });
             updatedCups.nacionalReducido = {
                 id: 'nacional_reducido',
                 name: 'Torneo Reducido',
@@ -683,6 +742,7 @@ export function handleCupProgression(
                 phase: 'knockout',
                 rounds: [{ name: 'Round of 16', fixtures: reducidoPhase1Fixtures, completed: false }],
                 currentRoundIndex: 0,
+                seedRankByTeamId: pnSeedRankByTeamId,
                 statistics: { topScorers: [], championsHistory: [] }
             };
             pushToSchedule(...reducidoPhase1Fixtures);
@@ -710,7 +770,12 @@ export function handleCupProgression(
                 return teams.find(t => t.id === wId)!;
             }).filter(Boolean);
 
-            const cuartosFixtures = generateNacionalReducidoCuartos(winnersPhase1, loserTeam, 36);
+            const cuartosFixtures = generateNacionalReducidoCuartos(
+                winnersPhase1,
+                loserTeam,
+                36,
+                updatedCups.nacionalReducido?.seedRankByTeamId
+            );
             updatedCups.nacionalReducido = {
                 ...updatedCups.nacionalReducido,
                 rounds: [

@@ -53,6 +53,7 @@ const INTERNATIONAL_CUP_KEYS = new Set<CupKey>([
     'copaSudamericana',
     'europaLeague',
     'recopaSudamericana',
+    'uefaSuperCup',
     'copaIntercontinental',
     'clubWorldCup',
 ]);
@@ -63,6 +64,7 @@ const ALL_CUP_KEYS: CupKey[] = [
     'copaSudamericana',
     'europaLeague',
     'recopaSudamericana',
+    'uefaSuperCup',
     'copaIntercontinental',
     'clubWorldCup',
     'aperturaPlayoffs',
@@ -75,6 +77,9 @@ const ALL_CUP_KEYS: CupKey[] = [
     'dfbPokal',
     'coppaItalia',
     'copaArgentina',
+    'trofeoCampeones',
+    'supercopaArgentina',
+    'supercopaInternacional',
     'copaMx',
 ];
 

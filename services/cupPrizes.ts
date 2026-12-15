@@ -67,6 +67,14 @@ function getRoundAdvancementPrize(
         case 'recopaSudamericana':
         case 'copaIntercontinental':
             return { label: 'Participación en Final Internacional', amount: 1_500_000 };
+        case 'uefaSuperCup':
+            return { label: 'Participación en Supercopa de Europa', amount: 4_000_000 };
+        case 'trofeoCampeones':
+            return { label: 'Final Trofeo de Campeones LPF', amount: 500_000 };
+        case 'supercopaArgentina':
+            return { label: 'Final Supercopa Argentina', amount: 400_000 };
+        case 'supercopaInternacional':
+            return { label: 'Final Supercopa Internacional', amount: 800_000 };
         default: {
             // Domestic cups & playoffs scaled regionally
             if (teamsInRound === 2 || roundName === 'Final') {
@@ -91,6 +99,10 @@ function getChampionBonus(cupKey: keyof GameState['cups'], leagueScale: number):
         case 'copaSudamericana': return 4_000_000;
         case 'clubWorldCup': return 40_000_000;
         case 'recopaSudamericana': return 2_000_000;
+        case 'uefaSuperCup': return 5_000_000;
+        case 'trofeoCampeones': return 1_200_000;
+        case 'supercopaArgentina': return 1_000_000;
+        case 'supercopaInternacional': return 1_800_000;
         case 'copaIntercontinental': return 5_000_000;
         default:
             return Math.max(250_000, Math.round(2_200_000 * leagueScale));

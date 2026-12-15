@@ -58,6 +58,7 @@ const getCompAccent = (comp: CompetitionItem): AccentStyle => {
         case 'COPA_LIBERTADORES': return ACCENTS.amber;
         case 'COPA_SUDAMERICANA': return ACCENTS.sky;
         case 'RECOPA_SUDAMERICANA': return ACCENTS.yellow;
+        case 'UEFA_SUPER_CUP': return ACCENTS.sky;
         case 'COPA_INTERCONTINENTAL': return ACCENTS.emerald;
         case 'CLUB_WORLD_CUP': return ACCENTS.amber;
         case 'FA_CUP': return ACCENTS.rose;
@@ -66,6 +67,9 @@ const getCompAccent = (comp: CompetitionItem): AccentStyle => {
         case 'DFB_POKAL': return ACCENTS.yellow;
         case 'COPPA_ITALIA': return ACCENTS.green;
         case 'COPA_ARGENTINA': return ACCENTS.cyan;
+        case 'TROFEO_DE_CAMPEONES': return ACCENTS.sky;
+        case 'SUPERCOPA_ARGENTINA': return ACCENTS.yellow;
+        case 'SUPERCOPA_INTERNACIONAL': return ACCENTS.blue;
         case 'COPA_MX': return ACCENTS.emerald;
         default: return ACCENTS.amber;
     }

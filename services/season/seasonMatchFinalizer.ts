@@ -198,6 +198,10 @@ export const finalizeTablesAndCups = (params: {
         { cup: workingCups.copaSudamericana, name: 'Copa Sudamericana', type: 'cup' },
         { cup: workingCups.copaIntercontinental, name: 'Copa Intercontinental', type: 'cup' },
         { cup: workingCups.recopaSudamericana, name: 'Recopa Sudamericana', type: 'cup' },
+        { cup: workingCups.uefaSuperCup, name: 'UEFA Super Cup', type: 'cup' },
+        { cup: workingCups.trofeoCampeones, name: 'Trofeo de Campeones LPF', type: 'cup' },
+        { cup: workingCups.supercopaArgentina, name: 'Supercopa Argentina', type: 'cup' },
+        { cup: workingCups.supercopaInternacional, name: 'Supercopa Internacional', type: 'cup' },
         { cup: workingCups.clubWorldCup, name: 'Mundial de Clubes FIFA', type: 'cup' },
     ];
 

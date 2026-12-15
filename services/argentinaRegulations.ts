@@ -104,14 +104,17 @@ export function computeArgentineInternationalQualification(
 
     const isLibertadores = (id: number) => libertadores.some(q => q.teamId === id);
 
-    // 0. Continental Champions priority (if Argentine clubs won Libertadores or Sudamericana)
+    // 0. Continental Champions priority (if Argentine clubs won Libertadores or Sudamericana, they grant +1 extra CONMEBOL slot each)
+    let extraContinentalSlots = 0;
     const continentalWinner = cups.copaLibertadores?.winnerId;
     if (continentalWinner && sortedAnual.some(r => r.teamId === continentalWinner)) {
         libertadores.push({ teamId: continentalWinner, reason: 'Campeón Copa Libertadores' });
+        extraContinentalSlots++;
     }
     const sudamericanaWinner = cups.copaSudamericana?.winnerId;
     if (sudamericanaWinner && sortedAnual.some(r => r.teamId === sudamericanaWinner) && !isLibertadores(sudamericanaWinner)) {
         libertadores.push({ teamId: sudamericanaWinner, reason: 'Campeón Copa Sudamericana' });
+        extraContinentalSlots++;
     }
 
     // 1. Campeón Torneo Apertura
@@ -132,10 +135,11 @@ export function computeArgentineInternationalQualification(
         libertadores.push({ teamId: copaArgWinner, reason: 'Campeón Copa Argentina' });
     }
 
-    // 4. Fill remaining Libertadores spots (up to 6) via Tabla Anual in order (La Cascada)
+    // 4. Fill remaining Libertadores spots (6 domestic base + extra CONMEBOL champion slots) via Tabla Anual (La Cascada)
+    const targetLibertadoresSlots = 6 + extraContinentalSlots;
     let anualLibertadoresIndex = 1;
     for (const row of sortedAnual) {
-        if (libertadores.length >= 6) break;
+        if (libertadores.length >= targetLibertadoresSlots) break;
         if (!isLibertadores(row.teamId)) {
             libertadores.push({ teamId: row.teamId, reason: `${anualLibertadoresIndex}° Tabla Anual` });
             anualLibertadoresIndex++;
@@ -149,6 +153,72 @@ export function computeArgentineInternationalQualification(
         if (!isLibertadores(row.teamId) && !sudamericana.some(q => q.teamId === row.teamId)) {
             sudamericana.push({ teamId: row.teamId, reason: `${anualSudamericanaIndex}° Sudamericana (Tabla Anual)` });
             anualSudamericanaIndex++;
+        }
+    }
+
+    return { libertadores, sudamericana };
+}
+
+/**
+ * Computes CONMEBOL Libertadores + Sudamericana spots for ANY South American 1st-division league,
+ * honoring +1/+2 extra slots when local clubs win Libertadores or Sudamericana.
+ */
+export function computeSouthAmericanQualification(
+    leagueId: LeagueId | string,
+    table: LeagueTableRow[],
+    cups: {
+        aperturaPlayoffs?: CupCompetition;
+        clausuraPlayoffs?: CupCompetition;
+        copaArgentina?: CupCompetition;
+        copaLibertadores?: CupCompetition;
+        copaSudamericana?: CupCompetition;
+    }
+): ArgentineQualification {
+    if (leagueId === LeagueId.LIGA_ARGENTINA) {
+        return computeArgentineInternationalQualification(table, cups);
+    }
+
+    const sorted = [...(table || [])].sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
+        return b.goalsFor - a.goalsFor;
+    });
+
+    const baseLib = leagueId === LeagueId.BRASILEIRAO ? 7 : 4;
+    const baseSud = leagueId === LeagueId.BRASILEIRAO ? 6 : 4;
+
+    const libertadores: { teamId: number; reason: string }[] = [];
+    const sudamericana: { teamId: number; reason: string }[] = [];
+    const isLib = (id: number) => libertadores.some(q => q.teamId === id);
+
+    let extra = 0;
+    const libChampId = cups?.copaLibertadores?.winnerId;
+    if (libChampId && sorted.some(r => r.teamId === libChampId)) {
+        libertadores.push({ teamId: libChampId, reason: 'Campeón Copa Libertadores' });
+        extra++;
+    }
+    const sudChampId = cups?.copaSudamericana?.winnerId;
+    if (sudChampId && sorted.some(r => r.teamId === sudChampId) && !isLib(sudChampId)) {
+        libertadores.push({ teamId: sudChampId, reason: 'Campeón Copa Sudamericana' });
+        extra++;
+    }
+
+    const targetLib = baseLib + extra;
+    let posIdx = 1;
+    for (const row of sorted) {
+        if (libertadores.length >= targetLib) break;
+        if (!isLib(row.teamId)) {
+            libertadores.push({ teamId: row.teamId, reason: `${posIdx}° Liga` });
+        }
+        posIdx++;
+    }
+
+    let sudIdx = 1;
+    for (const row of sorted) {
+        if (sudamericana.length >= baseSud) break;
+        if (!isLib(row.teamId) && !sudamericana.some(s => s.teamId === row.teamId)) {
+            sudamericana.push({ teamId: row.teamId, reason: `${sudIdx}° Sudamericana` });
+            sudIdx++;
         }
     }
 

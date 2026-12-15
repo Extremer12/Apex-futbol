@@ -261,6 +261,7 @@ export function detectCinematicEvents(
         { key: 'copaLibertadores' as const, name: `Copa Libertadores ${seasonYear}`, compId: 'COPA_LIBERTADORES', accent: '#F59E0B' },
         { key: 'copaSudamericana' as const, name: `Copa Sudamericana ${seasonYear}`, compId: 'COPA_SUDAMERICANA', accent: '#D97706' },
         { key: 'recopaSudamericana' as const, name: `Recopa Sudamericana ${seasonYear}`, compId: 'RECOPA_SUDAMERICANA', accent: '#EAB308' },
+        { key: 'uefaSuperCup' as const, name: `UEFA Super Cup ${seasonYear}`, compId: 'UEFA_SUPER_CUP', accent: '#38BDF8' },
         { key: 'championsLeague' as const, name: `UEFA Champions League ${seasonYear}`, compId: 'CHAMPIONS_LEAGUE', accent: '#6366F1' },
         { key: 'europaLeague' as const, name: `UEFA Europa League ${seasonYear}`, compId: 'EUROPA_LEAGUE', accent: '#F97316' },
         { key: 'copaIntercontinental' as const, name: `Copa Intercontinental ${seasonYear}`, compId: 'COPA_INTERCONTINENTAL', accent: '#10B981' },
@@ -271,6 +272,9 @@ export function detectCinematicEvents(
         { key: 'dfbPokal' as const, name: `DFB-Pokal ${seasonYear}`, compId: 'DFB_POKAL', accent: '#059669' },
         { key: 'coppaItalia' as const, name: `Coppa Italia ${seasonYear}`, compId: 'COPPA_ITALIA', accent: '#2563EB' },
         { key: 'copaArgentina' as const, name: `Copa Argentina ${seasonYear}`, compId: 'COPA_ARGENTINA', accent: '#0284C7' },
+        { key: 'trofeoCampeones' as const, name: `Trofeo de Campeones LPF ${seasonYear}`, compId: 'TROFEO_DE_CAMPEONES', accent: '#38BDF8' },
+        { key: 'supercopaArgentina' as const, name: `Supercopa Argentina ${seasonYear}`, compId: 'SUPERCOPA_ARGENTINA', accent: '#FACC15' },
+        { key: 'supercopaInternacional' as const, name: `Supercopa Internacional ${seasonYear}`, compId: 'SUPERCOPA_INTERNACIONAL', accent: '#3B82F6' },
         { key: 'copaMx' as const, name: `Copa MX ${seasonYear}`, compId: 'COPA_MX', accent: '#059669' },
     ];
 

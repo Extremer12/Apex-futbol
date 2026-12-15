@@ -1,4 +1,4 @@
-import { Team, LeagueTableRow, LeagueId } from '../../types';
+import { Team, LeagueTableRow, LeagueId, GameState } from '../../types';
 import { computeArgentineRelegation } from '../argentinaRegulations';
 
 // Map of all promotion/relegation pairs: [First Division, Second Division]
@@ -39,7 +39,11 @@ export const getPromotionRelegationSlots = (div1: LeagueId): number => {
     return 3;
 };
 
-export const handlePromotionRelegation = (allTeams: Team[], leagueTables: Record<LeagueId, LeagueTableRow[]>): Team[] => {
+export const handlePromotionRelegation = (
+    allTeams: Team[],
+    leagueTables: Record<LeagueId, LeagueTableRow[]>,
+    cups?: Partial<GameState['cups']>
+): Team[] => {
     let updatedTeams = [...allTeams];
 
     for (const [div1, div2] of PROMOTION_RELEGATION_PAIRS) {
@@ -65,12 +69,19 @@ export const handlePromotionRelegation = (allTeams: Team[], leagueTables: Record
             const argRelegation = computeArgentineRelegation(div1Table);
             relegatedIds = [...argRelegation.relegatedIds];
 
-            // 2 Promoted teams from Primera Nacional (Leaders of Reducido/Final or top positions)
+            // Official AFA Primera Nacional: 1st Promotion (Final 1º Ascenso winner) + 2nd Promotion (Torneo Reducido winner)
             const zoneATable = div2Table.filter(r => r.zone === 'A').sort((a, b) => b.points - a.points);
             const zoneBTable = div2Table.filter(r => r.zone === 'B').sort((a, b) => b.points - a.points);
-            
-            const promo1 = zoneATable[0]?.teamId || sortedDiv2[0]?.teamId;
-            const promo2 = zoneBTable[0]?.teamId || sortedDiv2[1]?.teamId;
+
+            const primerAscensoWinnerId = cups?.nacionalPrimerAscenso?.winnerId;
+            const reducidoWinnerId = cups?.nacionalReducido?.winnerId;
+
+            const promo1 = (primerAscensoWinnerId && div2Table.some(r => r.teamId === primerAscensoWinnerId) ? primerAscensoWinnerId : undefined)
+                || zoneATable[0]?.teamId
+                || sortedDiv2[0]?.teamId;
+            const promo2 = (reducidoWinnerId && reducidoWinnerId !== promo1 && div2Table.some(r => r.teamId === reducidoWinnerId) ? reducidoWinnerId : undefined)
+                || (zoneBTable[0]?.teamId !== promo1 ? zoneBTable[0]?.teamId : undefined)
+                || sortedDiv2.find(r => r.teamId !== promo1)?.teamId;
             if (promo1) promotedIds.push(promo1);
             if (promo2 && promo2 !== promo1) promotedIds.push(promo2);
         } else {

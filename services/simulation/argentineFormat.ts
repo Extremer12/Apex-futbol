@@ -329,9 +329,18 @@ export const generateNacionalReducidoPhase1 = (zoneATeams: Team[], zoneBTeams: T
         }));
 };
 
-export const generateNacionalReducidoCuartos = (winnersPhase1: Team[], loserPrimerAscenso: Team, week: number): Match[] => {
+export const generateNacionalReducidoCuartos = (
+    winnersPhase1: Team[],
+    loserPrimerAscenso: Team,
+    week: number,
+    seedRankByTeamId?: Record<number, number>
+): Match[] => {
     const all8 = [loserPrimerAscenso, ...winnersPhase1].filter(Boolean);
-    all8.sort((a, b) => b.budget - a.budget);
+    if (seedRankByTeamId) {
+        all8.sort((a, b) => (seedRankByTeamId[a.id] ?? 999) - (seedRankByTeamId[b.id] ?? 999));
+    } else {
+        all8.sort((a, b) => b.budget - a.budget);
+    }
 
     const fixtures: Match[] = [];
     const pairs: [number, number][] = [

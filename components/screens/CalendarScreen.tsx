@@ -44,9 +44,9 @@ function getCompetitionDetails(compName?: string, isCupMatch?: boolean, isMidwee
     let isInt = false;
     let isDomesticCup = false;
 
-    if (comp.includes('Champions') || comp.includes('Europa') || comp.includes('Libertadores') || comp.includes('Sudamericana') || comp.includes('Recopa') || comp.includes('Club_World') || comp.includes('Mundial') || comp.includes('Intercontinental')) {
+    if (comp.includes('Champions') || comp.includes('Europa') || comp.includes('UEFA_Super') || comp.includes('Libertadores') || comp.includes('Sudamericana') || comp.includes('Recopa') || comp.includes('Club_World') || comp.includes('Mundial') || comp.includes('Intercontinental')) {
         isInt = true;
-    } else if (isCupMatch || comp.includes('Cup') || comp.includes('Copa') || comp.includes('Pokal') || comp.includes('Playoffs') || comp.includes('Reducido')) {
+    } else if (isCupMatch || comp.includes('Cup') || comp.includes('Copa') || comp.includes('Supercopa') || comp.includes('Trofeo') || comp.includes('Pokal') || comp.includes('Playoffs') || comp.includes('Reducido')) {
         isDomesticCup = true;
     }
 
@@ -54,6 +54,10 @@ function getCompetitionDetails(compName?: string, isCupMatch?: boolean, isMidwee
     else if (comp.includes('Torneo_Clausura') || comp.includes('Torneo Clausura')) label = 'Torneo Clausura';
     else if (comp.includes('Club_World_Cup')) label = 'Mundial de Clubes';
     else if (comp.includes('Recopa_Sudamericana')) label = 'Recopa Sudamericana';
+    else if (comp.includes('UEFA_Super_Cup')) label = 'UEFA Super Cup';
+    else if (comp.includes('Trofeo_de_Campeones')) label = 'Trofeo de Campeones LPF';
+    else if (comp.includes('Supercopa_Argentina')) label = 'Supercopa Argentina';
+    else if (comp.includes('Supercopa_Internacional')) label = 'Supercopa Internacional';
     else if (comp.includes('FA_Cup') || comp.includes('FA Cup')) label = 'FA Cup';
     else if (comp.includes('Carabao_Cup') || comp.includes('Carabao Cup')) label = 'Carabao Cup';
     else if (comp.includes('Copa_Argentina') || comp.includes('Copa Argentina')) label = 'Copa Argentina';

@@ -313,7 +313,7 @@ export const simulateMatch = (
     isCupMatch: boolean = false,
     isUserMatch: boolean = false,
     aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number },
-    options?: { isNeutralVenue?: boolean }
+    options?: { isNeutralVenue?: boolean; skipExtraTime?: boolean }
 ): { 
     homeScore: number; 
     awayScore: number; 
@@ -733,50 +733,52 @@ export const simulateMatch = (
         : (homeScore === awayScore);
 
     if (isCupMatch && isTied) {
-        if (isUserMatch) {
-            const extraTimeNotice = aggregateContext
-                ? `90' ⏱️ ¡Empate en el marcador global (${aggregateContext.firstLegAwayScore + homeScore}-${aggregateContext.firstLegHomeScore + awayScore})! Nos vamos a la prórroga.`
-                : `90' ⏱️ Final del tiempo reglamentario. ¡Nos vamos a la prórroga!`;
-            events.push(extraTimeNotice);
-        }
-
-        // Extra-time physical drain (+7% for players on pitch) and 30 extra minutes
-        const applyExtraTimeDrain = (squad: { starters: Player[]; subs: Player[] }, usedSubs: Set<number>) => {
-            squad.starters.forEach(p => {
-                p.condition = Math.round(Math.max(10, (p.condition ?? 100) - 7));
-                if (p.stats) p.stats.minutes += 30;
-            });
-            squad.subs.forEach(p => {
-                if (usedSubs.has(p.id)) {
-                    p.condition = Math.round(Math.max(10, (p.condition ?? 100) - 5));
-                    if (p.stats) p.stats.minutes += 30;
-                }
-            });
-        };
-        applyExtraTimeDrain(homeSquad, homeUsedSubIds);
-        applyExtraTimeDrain(awaySquad, awayUsedSubIds);
-
-        const etHomeChances = Math.max(1, homeChances / 4);
-        const etAwayChances = Math.max(1, awayChances / 4);
-
-        for (let i = 0; i < Math.round(etHomeChances); i++) {
-            if (Math.random() < homeConversionRate) {
-                homeScore++;
-                const minute = 90 + Math.floor(Math.random() * 30);
-                const scorer = getScorer(homeSquad);
-                if (scorer.stats) scorer.stats.goals++;
-                scorers.push({ playerId: scorer.id, playerName: scorer.name, minute });
-                if (isUserMatch) events.push(`${minute}' ⚽ ¡GOL EN PRÓRROGA! ${homeTeam.name} se pone en ventaja con un tanto de ${scorer.name}.`);
+        if (!options?.skipExtraTime) {
+            if (isUserMatch) {
+                const extraTimeNotice = aggregateContext
+                    ? `90' ⏱️ ¡Empate en el marcador global (${aggregateContext.firstLegAwayScore + homeScore}-${aggregateContext.firstLegHomeScore + awayScore})! Nos vamos a la prórroga.`
+                    : `90' ⏱️ Final del tiempo reglamentario. ¡Nos vamos a la prórroga!`;
+                events.push(extraTimeNotice);
             }
-        }
-        for (let i = 0; i < Math.round(etAwayChances); i++) {
-            if (Math.random() < awayConversionRate) {
-                awayScore++;
-                const minute = 90 + Math.floor(Math.random() * 30);
-                const scorer = getScorer(awaySquad);
-                if (scorer.stats) scorer.stats.goals++;
-                scorers.push({ playerId: scorer.id, playerName: scorer.name, minute });
-                if (isUserMatch) events.push(`${minute}' ⚽ ¡GOL EN PRÓRROGA! ${awayTeam.name} empata el partido con un tanto de ${scorer.name}.`);
+
+            // Extra-time physical drain (+7% for players on pitch) and 30 extra minutes
+            const applyExtraTimeDrain = (squad: { starters: Player[]; subs: Player[] }, usedSubs: Set<number>) => {
+                squad.starters.forEach(p => {
+                    p.condition = Math.round(Math.max(10, (p.condition ?? 100) - 7));
+                    if (p.stats) p.stats.minutes += 30;
+                });
+                squad.subs.forEach(p => {
+                    if (usedSubs.has(p.id)) {
+                        p.condition = Math.round(Math.max(10, (p.condition ?? 100) - 5));
+                        if (p.stats) p.stats.minutes += 30;
+                    }
+                });
+            };
+            applyExtraTimeDrain(homeSquad, homeUsedSubIds);
+            applyExtraTimeDrain(awaySquad, awayUsedSubIds);
+
+            const etHomeChances = Math.max(1, homeChances / 4);
+            const etAwayChances = Math.max(1, awayChances / 4);
+
+            for (let i = 0; i < Math.round(etHomeChances); i++) {
+                if (Math.random() < homeConversionRate) {
+                    homeScore++;
+                    const minute = 90 + Math.floor(Math.random() * 30);
+                    const scorer = getScorer(homeSquad);
+                    if (scorer.stats) scorer.stats.goals++;
+                    scorers.push({ playerId: scorer.id, playerName: scorer.name, minute });
+                    if (isUserMatch) events.push(`${minute}' ⚽ ¡GOL EN PRÓRROGA! ${homeTeam.name} se pone en ventaja con un tanto de ${scorer.name}.`);
+                }
+            }
+            for (let i = 0; i < Math.round(etAwayChances); i++) {
+                if (Math.random() < awayConversionRate) {
+                    awayScore++;
+                    const minute = 90 + Math.floor(Math.random() * 30);
+                    const scorer = getScorer(awaySquad);
+                    if (scorer.stats) scorer.stats.goals++;
+                    scorers.push({ playerId: scorer.id, playerName: scorer.name, minute });
+                    if (isUserMatch) events.push(`${minute}' ⚽ ¡GOL EN PRÓRROGA! ${awayTeam.name} empata el partido con un tanto de ${scorer.name}.`);
+                }
             }
         }
 
@@ -785,7 +787,13 @@ export const simulateMatch = (
             : (homeScore === awayScore);
 
         if (isStillTied) {
-            if (isUserMatch) events.push(`120' ⏱️ Final de la prórroga. ¡La serie se decidirá en los penales!`);
+            if (isUserMatch) {
+                events.push(
+                    options?.skipExtraTime
+                        ? `90' ⏱️ Empate en el tiempo reglamentario. ¡Definición directa por penales!`
+                        : `120' ⏱️ Final de la prórroga. ¡La serie se decidirá en los penales!`
+                );
+            }
             const homeAvgOvr = homeSquad.starters.reduce((s, p) => s + p.rating, 0) / Math.max(1, homeSquad.starters.length);
             const awayAvgOvr = awaySquad.starters.reduce((s, p) => s + p.rating, 0) / Math.max(1, awaySquad.starters.length);
             const homeGkRating = (homeSquad.starters[0]?.rating ?? 74);

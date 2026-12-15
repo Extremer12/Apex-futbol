@@ -513,6 +513,8 @@ export interface CupCompetition {
   winnerId?: number;
   statistics?: CupStatistics;
   seededTeamIds?: number[];
+  /** Lower number = higher seed (e.g., zone/group rank) for deterministic bracket home-advantage & re-seeding */
+  seedRankByTeamId?: Record<number, number>;
   targetEditionYear?: number;
   hostCountry?: string;
   hostTeamId?: number;
@@ -602,6 +604,10 @@ export type CupKey =
   | 'copaLibertadores'
   | 'copaSudamericana'
   | 'recopaSudamericana'
+  | 'uefaSuperCup'
+  | 'trofeoCampeones'
+  | 'supercopaArgentina'
+  | 'supercopaInternacional'
   | 'copaIntercontinental'
   | 'clubWorldCup';
 
@@ -622,6 +628,10 @@ export const COMPETITION_TO_CUP_KEY: Record<string, CupKey> = {
   'Copa_Libertadores': 'copaLibertadores',
   'Copa_Sudamericana': 'copaSudamericana',
   'Recopa_Sudamericana': 'recopaSudamericana',
+  'UEFA_Super_Cup': 'uefaSuperCup',
+  'Trofeo_de_Campeones': 'trofeoCampeones',
+  'Supercopa_Argentina': 'supercopaArgentina',
+  'Supercopa_Internacional': 'supercopaInternacional',
   'Copa_Intercontinental': 'copaIntercontinental',
   'Club_World_Cup': 'clubWorldCup',
 };
@@ -861,6 +871,10 @@ export interface GameState {
     copaLibertadores: CupCompetition;
     copaSudamericana?: CupCompetition;
     recopaSudamericana?: CupCompetition;
+    uefaSuperCup?: CupCompetition;
+    trofeoCampeones?: CupCompetition;
+    supercopaArgentina?: CupCompetition;
+    supercopaInternacional?: CupCompetition;
     copaIntercontinental: CupCompetition;
     clubWorldCup?: CupCompetition;
   };

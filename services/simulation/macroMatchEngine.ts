@@ -16,7 +16,7 @@ export const simulateMacroMatch = (
     awayTableRow?: LeagueTableRow,
     isCupMatch: boolean = false,
     aggregateContext?: { firstLegHomeScore: number; firstLegAwayScore: number },
-    options?: { isNeutralVenue?: boolean }
+    options?: { isNeutralVenue?: boolean; skipExtraTime?: boolean }
 ): {
     homeScore: number;
     awayScore: number;
@@ -240,15 +240,17 @@ export const simulateMacroMatch = (
         : (homeScore === awayScore);
 
     if (isCupMatch && isTied) {
-        const etHomeGoals = samplePoisson(homeLambda * 0.28);
-        const etAwayGoals = samplePoisson(awayLambda * 0.28);
-        if (etHomeGoals > 0) {
-            homeScore = Math.min(8, homeScore + etHomeGoals);
-            assignGoals(homeTeam, etHomeGoals);
-        }
-        if (etAwayGoals > 0) {
-            awayScore = Math.min(8, awayScore + etAwayGoals);
-            assignGoals(awayTeam, etAwayGoals);
+        if (!options?.skipExtraTime) {
+            const etHomeGoals = samplePoisson(homeLambda * 0.28);
+            const etAwayGoals = samplePoisson(awayLambda * 0.28);
+            if (etHomeGoals > 0) {
+                homeScore = Math.min(8, homeScore + etHomeGoals);
+                assignGoals(homeTeam, etHomeGoals);
+            }
+            if (etAwayGoals > 0) {
+                awayScore = Math.min(8, awayScore + etAwayGoals);
+                assignGoals(awayTeam, etAwayGoals);
+            }
         }
 
         const isStillTied = aggregateContext
