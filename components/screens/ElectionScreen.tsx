@@ -5,6 +5,8 @@ import { GameAction } from '../../state/reducer';
 import { formatCurrency } from '../../utils';
 import { TeamLogo } from '../../data/teams/helpers';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../services/leaderboard';
+import { computeClubNetWorth } from '../../services/economy';
+import { getDynastyExpectationPenalty } from '../../services/political';
 import { generateAssemblyQuestions, AssemblyOption } from '../../services/electionDebate';
 import { buildMandatePromises } from '../gameflow/PromiseSelection';
 import {
@@ -78,7 +80,12 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     const fanApproval = gameState.fanApproval?.rating ?? 50;
     const boardConfidence = gameState.boardConfidence ?? 50;
     const balance = gameState.finances?.balance ?? 0;
-    const clubValue = gameState.finances?.clubValue ?? 10000000;
+    const clubValue = computeClubNetWorth({
+        balance,
+        team,
+        stadium: gameState.stadium,
+        activeLoans: gameState.finances?.activeLoans || [],
+    });
 
     // Filter trophies won in current 4-year mandate
     const mandateStartSeason = mandate.startYear || (gameState.season - 4);
@@ -117,14 +124,18 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
         // Board backing bonus
         const boardBonus = boardConfidence >= 75 ? 5 : boardConfidence <= 30 ? -8 : 0;
 
-        const projected = Math.max(15, Math.min(95, base + trophyBonus + financeBonus + promisesBonus + boardBonus + assemblyDelta));
+        // Opposition & dynasty pressure in election year
+        const dynastyPressure = getDynastyExpectationPenalty({ team });
+
+        const projected = Math.max(15, Math.min(95, base + trophyBonus + financeBonus + promisesBonus + boardBonus + assemblyDelta - dynastyPressure));
         return {
             projected,
             trophyBonus,
             financeBonus,
             promisesBonus,
             boardBonus,
-            assemblyDelta
+            assemblyDelta,
+            dynastyPressure
         };
     };
 

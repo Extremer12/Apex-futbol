@@ -2,6 +2,7 @@ import { CupCompetition, GameState, LeagueId, Team, Match, Player } from '../typ
 import { computeArgentineRelegation, computeSouthAmericanQualification } from './argentinaRegulations';
 import { finalizeSeasonCompetitions, determineTwoLeggedTieWinner, determineCupWinner } from './simulation';
 import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
+import { computeSeasonIndividualAwards } from './seasonAwardsEngine';
 
 export interface CompetitionChampionItem {
     name: string;
@@ -18,6 +19,9 @@ export interface SeasonAwardLeader {
     player: Player;
     team: Team;
     value: number;
+    weightedPoints?: number;
+    coefficient?: number;
+    titlesScore?: number;
 }
 
 export interface SeasonSummaryData {
@@ -649,30 +653,12 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     const userTitlesWon = allChampions.filter(item => item.team?.id === gameState.team.id);
 
     // Individual awards preview (before START_NEW_SEASON resets stats)
-    let goldenBoot: SeasonAwardLeader | null = null;
-    let leagueGoldenBoot: SeasonAwardLeader | null = null;
-    let ballonDor: SeasonAwardLeader | null = null;
-
-    for (const t of (gameState.allTeams || [])) {
-        for (const p of (t.squad || [])) {
-            const st = p.stats;
-            if (!st) continue;
-            if (st.goals > 0) {
-                if (!goldenBoot || st.goals > goldenBoot.value) {
-                    goldenBoot = { player: p, team: t, value: st.goals };
-                }
-                if (t.leagueId === userLeagueId && (!leagueGoldenBoot || st.goals > leagueGoldenBoot.value)) {
-                    leagueGoldenBoot = { player: p, team: t, value: st.goals };
-                }
-            }
-            if ((st.appearances || 0) > 0 || (st.goals || 0) > 0) {
-                const score = (st.goals || 0) * 2 + (st.assists || 0) + (p.rating / 10) + ((st.appearances || 0) / 2);
-                if (!ballonDor || score > ballonDor.value) {
-                    ballonDor = { player: p, team: t, value: Math.round(score * 10) / 10 };
-                }
-            }
-        }
-    }
+    const { goldenBoot, leagueGoldenBoot, ballonDor } = computeSeasonIndividualAwards({
+        teams: gameState.allTeams || [],
+        userLeagueId,
+        leagueTables: gameState.leagueTables,
+        cups: workingCups,
+    });
 
     return {
         season: gameState.season,

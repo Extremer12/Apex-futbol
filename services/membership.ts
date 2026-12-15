@@ -411,16 +411,19 @@ export const processWeeklyMembershipUpdate = (
         rate *= policyMeta.churnMultiplier;
     }
 
-    // 5. Soft ceiling & floor so membership grows realistically without exploding infinitely
-    const softCap = Math.max(
-        Math.round(base * 1.90),
-        Math.round(stadiumCapacity * (3.8 + (facilityLevel - 1) * 0.45))
-    );
+    // 5. Realistic demographic ceiling (S-curve saturation ~400k-430k max worldwide)
+    const softCap = getMembershipDemographicCeiling(base, stadiumCapacity, facilityLevel);
     const floor = Math.max(800, Math.round(base * 0.45));
 
-    if (rate > 0 && current > softCap * 0.85) {
-        const headroom = Math.max(0.1, (softCap - current) / (softCap * 0.15));
-        rate *= Math.min(1, headroom);
+    // Natural slight annual attrition when operating above initial historical base
+    if (current > base * 1.08 && fanApprovalRating < 88) {
+        rate -= 0.0005;
+    }
+
+    if (rate > 0) {
+        const saturationHeadroom = Math.max(0.05, 1 - current / softCap);
+        const logisticFactor = Math.min(1.0, saturationHeadroom * saturationHeadroom * 2.2);
+        rate *= logisticFactor;
     }
 
     let rawDelta = Math.round(current * rate);
@@ -453,6 +456,27 @@ export type MembershipEventType =
     | 'RELEGATION'
     | 'STAR_SIGNING';
 
+export const getMembershipDemographicCeiling = (
+    baseMembers: number,
+    stadiumCapacity: number,
+    facilityLevel: number = 1
+): number => {
+    const base = Math.max(1_000, baseMembers);
+    if (base >= 250_000) {
+        return Math.min(430_000, Math.round(base * 1.28));
+    }
+    if (base >= 100_000) {
+        return Math.min(350_000, Math.round(base * 1.55));
+    }
+    return Math.min(
+        280_000,
+        Math.max(
+            Math.round(base * 1.85),
+            Math.round(stadiumCapacity * (3.0 + (facilityLevel - 1) * 0.35))
+        )
+    );
+};
+
 export const applyMembershipEventBoost = (
     membership: ClubMembership,
     eventType: MembershipEventType,
@@ -460,7 +484,7 @@ export const applyMembershipEventBoost = (
 ): { updatedMembership: ClubMembership; delta: number; reason: string } => {
     const current = Math.max(500, membership.activeMembers);
     const base = Math.max(1_000, membership.baseMembers);
-    const hardCap = Math.round(base * 2.35);
+    const hardCap = getMembershipDemographicCeiling(base, base, 3);
     const floor = Math.max(800, Math.round(base * 0.42));
 
     let pct = 0;

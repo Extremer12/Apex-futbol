@@ -2,6 +2,8 @@ import { GameState, NewsItem } from '../../types';
 import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
 import {
     generateSponsorMarket,
+    getMaxStadiumCapacity,
+    getNextStadiumExpansionCapacity,
     getStadiumExpansionCost,
     computeInitialWageBudget,
     evaluateFinancialHealth,
@@ -510,10 +512,12 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
         }
 
         case 'EXPAND_STADIUM': {
-            if (state.stadium.capacity >= 120_000) return state;
+            const maxCap = getMaxStadiumCapacity(state.team.leagueId);
+            if (state.stadium.capacity >= maxCap) return state;
             if ((state.stadium.constructionWeeksRemaining || 0) > 0) return state;
-            const expansionCost = state.stadium.expansionCost ?? getStadiumExpansionCost(state.stadium.capacity, state.team.tier, state.team.leagueId);
-            const expansionCapacity = state.stadium.expansionCapacity ?? Math.min(120_000, Math.floor(state.stadium.capacity * 1.25));
+            const expansionCost = getStadiumExpansionCost(state.stadium.capacity, state.team.tier, state.team.leagueId);
+            const expansionCapacity = getNextStadiumExpansionCapacity(state.stadium.capacity, state.team.leagueId);
+            if (expansionCapacity <= state.stadium.capacity) return state;
             if (state.finances.balance < expansionCost) return state;
 
             const buildWeeks = 10;

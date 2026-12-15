@@ -1,8 +1,9 @@
-import { Team, LeagueTableRow, MatchLiveStats, CwcCardEvent } from '../../types';
+import { Team, LeagueTableRow, MatchLiveStats, CwcCardEvent, Player } from '../../types';
 import { getFitnessEffect } from '../staffService';
 import { checkDerbyMatch } from './derbyRegistry';
 import { getConditionMultiplier } from '../tacticsService';
 import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
+import { pickWeightedAssister, pickWeightedScorer } from './matchEngine';
 
 /**
  * Fast Poisson-based macro-simulation for distant AI-only leagues.
@@ -129,8 +130,8 @@ export const simulateMacroMatch = (
     const fairPlayDelta = { home: 0, away: 0 };
 
     // Award appearances, minutes, cards, and fatigue drain to top 11 active squad members (resets streak for rotated players)
-    const processMacroSquadParticipation = (team: Team, concededGoals: number, side: 'home' | 'away') => {
-        if (!team.squad || team.squad.length === 0) return;
+    const processMacroSquadParticipation = (team: Team, concededGoals: number, side: 'home' | 'away'): Player[] => {
+        if (!team.squad || team.squad.length === 0) return [];
         const { fatigueResistancePct } = getFitnessEffect(team.clubStaff?.fitnessCoach);
         const fatigueMitigation = fatigueResistancePct / 100;
 
@@ -177,52 +178,29 @@ export const simulateMacroMatch = (
                 gk.stats.cleanSheets = (gk.stats.cleanSheets || 0) + 1;
             }
         }
+
+        return starters;
     };
 
-    processMacroSquadParticipation(homeTeam, awayScore, 'home');
-    processMacroSquadParticipation(awayTeam, homeScore, 'away');
+    const homeStarters = processMacroSquadParticipation(homeTeam, awayScore, 'home');
+    const awayStarters = processMacroSquadParticipation(awayTeam, homeScore, 'away');
 
-    // Weighted goal and assist assignment based on player ratings
-    const assignGoals = (team: Team, count: number) => {
-        if (count <= 0 || !team.squad || team.squad.length === 0) return;
-        const attackers = team.squad.filter(p => p.position === 'DEL' || p.position === 'CEN');
-        const pool = attackers.length > 0 ? attackers : team.squad;
-
-        // Weight exponentially by rating: rating 85 gets ~3.5x weight of rating 70
-        const weights = pool.map(p => Math.pow(Math.max(45, p.rating) - 40, 2.5));
-        const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    // Weighted goal and assist assignment strictly among players who played the match
+    const assignGoals = (starters: Player[], count: number) => {
+        if (count <= 0 || starters.length === 0) return;
 
         for (let i = 0; i < count; i++) {
             const minute = Math.floor(Math.random() * 90) + 1;
-            let rand = Math.random() * totalWeight;
-            let scorer = pool[0];
-            for (let j = 0; j < pool.length; j++) {
-                rand -= weights[j];
-                if (rand <= 0) {
-                    scorer = pool[j];
-                    break;
-                }
-            }
+            const scorer = pickWeightedScorer(starters);
 
             scorer.stats = scorer.stats ? { ...scorer.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
             scorer.stats.goals++;
             scorers.push({ playerId: scorer.id, playerName: scorer.name, minute });
 
             // Assign assist in ~65% of goals
-            if (Math.random() < 0.65 && pool.length > 1) {
-                const assisterCandidates = team.squad.filter(p => p.id !== scorer.id && (p.position === 'CEN' || p.position === 'DEL' || p.position === 'DEF'));
-                if (assisterCandidates.length > 0) {
-                    const assisterWeights = assisterCandidates.map(p => Math.pow(Math.max(45, p.rating) - 40, 2));
-                    const totalAssisterWeight = assisterWeights.reduce((s, w) => s + w, 0);
-                    let aRand = Math.random() * totalAssisterWeight;
-                    let assister = assisterCandidates[0];
-                    for (let k = 0; k < assisterCandidates.length; k++) {
-                        aRand -= assisterWeights[k];
-                        if (aRand <= 0) {
-                            assister = assisterCandidates[k];
-                            break;
-                        }
-                    }
+            if (Math.random() < 0.65 && starters.length > 1) {
+                const assister = pickWeightedAssister(starters, scorer.id);
+                if (assister) {
                     assister.stats = assister.stats ? { ...assister.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
                     assister.stats.assists++;
                 }
@@ -230,8 +208,8 @@ export const simulateMacroMatch = (
         }
     };
 
-    assignGoals(homeTeam, homeScore);
-    assignGoals(awayTeam, awayScore);
+    assignGoals(homeStarters, homeScore);
+    assignGoals(awayStarters, awayScore);
 
     const ninetyMinScore = { home: homeScore, away: awayScore };
     let penaltiesResult: { home: number; away: number } | undefined;
@@ -245,11 +223,11 @@ export const simulateMacroMatch = (
             const etAwayGoals = samplePoisson(awayLambda * 0.28);
             if (etHomeGoals > 0) {
                 homeScore = Math.min(8, homeScore + etHomeGoals);
-                assignGoals(homeTeam, etHomeGoals);
+                assignGoals(homeStarters, etHomeGoals);
             }
             if (etAwayGoals > 0) {
                 awayScore = Math.min(8, awayScore + etAwayGoals);
-                assignGoals(awayTeam, etAwayGoals);
+                assignGoals(awayStarters, etAwayGoals);
             }
         }
 

@@ -9,6 +9,7 @@ import {
 } from '../../types';
 import { normalizeMonetaryValue } from '../../utils';
 import { finalizeSeasonCompetitions, simulateMacroMatch } from '../simulation';
+import { computeSeasonIndividualAwards } from '../seasonAwardsEngine';
 
 export const LEAGUE_TROPHY_NAMES: Record<string, string> = {
     [LeagueId.PREMIER_LEAGUE]: 'Premier League',
@@ -244,17 +245,10 @@ export const finalizeTablesAndCups = (params: {
 export const processEndOfSeasonAwardsAndReset = (params: {
     processedTeams: Team[];
     userTeamId: number;
+    leagueTables?: Partial<Record<LeagueId, LeagueTableRow[]>>;
+    cups?: Partial<GameState['cups']>;
 }) => {
-    const { processedTeams, userTeamId } = params;
-
-    let ballonDorWinner: Player | null = null;
-    let ballonDorTeamName = '';
-    let ballonDorGoals = 0;
-    let ballonDorAssists = 0;
-    let goldenBootWinner: Player | null = null;
-    let goldenBootTeamName = '';
-    let maxGoals = 0;
-    let bestScore = 0;
+    const { processedTeams, userTeamId, leagueTables, cups } = params;
 
     const preResetUserTeam = processedTeams.find(t => t.id === userTeamId);
     let userTopScorer: { playerId?: number; name: string; goals: number; photo?: string } | undefined;
@@ -280,26 +274,20 @@ export const processEndOfSeasonAwardsAndReset = (params: {
         }
     }
 
-    processedTeams.forEach(t => {
-        t.squad.forEach(p => {
-            if (!p.stats) return;
-
-            if (p.stats.goals > maxGoals) {
-                maxGoals = p.stats.goals;
-                goldenBootWinner = p;
-                goldenBootTeamName = t.name;
-            }
-
-            const score = (p.stats.goals * 2) + p.stats.assists + (p.rating / 10) + (p.stats.appearances / 2);
-            if (score > bestScore) {
-                bestScore = score;
-                ballonDorWinner = p;
-                ballonDorTeamName = t.name;
-                ballonDorGoals = p.stats.goals;
-                ballonDorAssists = p.stats.assists;
-            }
-        });
+    const awards = computeSeasonIndividualAwards({
+        teams: processedTeams,
+        userLeagueId: preResetUserTeam?.leagueId,
+        leagueTables,
+        cups,
     });
+
+    const ballonDorWinner: Player | null = awards.ballonDor?.player || null;
+    const ballonDorTeamName = awards.ballonDor?.team.name || '';
+    const ballonDorGoals = ballonDorWinner?.stats?.goals || 0;
+    const ballonDorAssists = ballonDorWinner?.stats?.assists || 0;
+    const goldenBootWinner: Player | null = awards.goldenBoot?.player || null;
+    const goldenBootTeamName = awards.goldenBoot?.team.name || '';
+    const maxGoals = awards.goldenBoot?.value || 0;
 
     const allPlayers = processedTeams.flatMap(t => t.squad);
     allPlayers.forEach(p => {
@@ -308,11 +296,11 @@ export const processEndOfSeasonAwardsAndReset = (params: {
     });
 
     return {
-        ballonDorWinner: ballonDorWinner as Player | null,
+        ballonDorWinner,
         ballonDorTeamName,
         ballonDorGoals,
         ballonDorAssists,
-        goldenBootWinner: goldenBootWinner as Player | null,
+        goldenBootWinner,
         goldenBootTeamName,
         maxGoals,
         userTopScorer,

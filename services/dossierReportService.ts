@@ -7,9 +7,9 @@ import {
     WorldTransferRecord,
 } from '../types';
 import { getClubHistoricalHonours, ClubHonours } from '../data/historicalHonours';
-import { formatCurrencyShort, formatDate, formatWeeklyWage } from '../utils';
+import { formatCurrency, formatCurrencyShort, formatDate, formatWeeklyWage } from '../utils';
 import { calculateBaselinePresidentXp, getPresidentLevelInfo } from './presidentialProgression';
-import { evaluateClubFfpSnapshot } from './economy';
+import { computeClubNetWorth, evaluateClubFfpSnapshot } from './economy';
 
 export type DossierScope = 'LATEST_SEASON' | 'CURRENT_STINT' | 'FULL_CAREER';
 export type DossierAiPersona = 'ANALYST' | 'JOURNALIST' | 'HISTORIAN';
@@ -164,13 +164,26 @@ export function buildCareerDossierData(
             : (inheritedHonours?.totalOfficialTitles || 0);
     const wonTitlesCount = (state.team.trophyCabinet || []).length;
 
+    const netWorth = computeClubNetWorth({
+        balance: state.finances.balance,
+        team: state.team,
+        stadium: state.stadium,
+        activeLoans: state.finances.activeLoans || [],
+    });
+
     const beforeAfterRows: BeforeAfterMetricRow[] = baseline
         ? [
             {
                 label: 'Tesorería / Caja',
-                before: formatCurrencyShort(baseline.initialBalance),
-                after: formatCurrencyShort(state.finances.balance),
-                delta: formatSignedDelta(state.finances.balance - baseline.initialBalance, formatCurrencyShort),
+                before: formatCurrency(baseline.initialBalance),
+                after: formatCurrency(state.finances.balance),
+                delta: formatSignedDelta(state.finances.balance - baseline.initialBalance, formatCurrency),
+            },
+            {
+                label: 'Patrimonio Neto',
+                before: 'Base',
+                after: formatCurrency(netWorth),
+                delta: 'Caja + Plantel + Estadio - Deuda',
             },
             {
                 label: 'Deuda Bancaria',

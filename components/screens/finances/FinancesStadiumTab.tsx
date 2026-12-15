@@ -1,7 +1,7 @@
 import React from 'react';
 import { Stadium, Team } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
-import { getFacilityUpgradeCost, getStadiumExpansionCost, computeStadiumMaintenance } from '../../../services/economy';
+import { getFacilityUpgradeCost, getMaxStadiumCapacity, getNextStadiumExpansionCapacity, getStadiumExpansionCost, computeStadiumMaintenance } from '../../../services/economy';
 import { Building2, Hammer, Star, Award, Clock } from 'lucide-react';
 import { StatCell } from '../transfers/TransferUI';
 
@@ -22,8 +22,9 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
 }) => {
     const nextFacilityLevel = stadium.facilityLevel + 1;
     const facilityCost = getFacilityUpgradeCost(nextFacilityLevel, team.tier, team.leagueId);
-    const expansionCost = stadium.expansionCost || getStadiumExpansionCost(stadium.capacity, team.tier, team.leagueId);
-    const expansionCapacity = stadium.expansionCapacity || Math.min(120_000, Math.floor(stadium.capacity * 1.25));
+    const maxStadiumCap = getMaxStadiumCapacity(team.leagueId);
+    const expansionCost = getStadiumExpansionCost(stadium.capacity, team.tier, team.leagueId);
+    const expansionCapacity = getNextStadiumExpansionCapacity(stadium.capacity, team.leagueId);
     const vipBonusPct = Math.floor((stadium.facilityLevel - 1) * 12.5);
     const maxMatchdayRevenue = Math.floor(stadium.capacity * stadium.ticketPrice * (1 + (stadium.facilityLevel - 1) * 0.125));
     const isExpanding = (stadium.constructionWeeksRemaining || 0) > 0;
@@ -67,7 +68,7 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
                                 />
                             </div>
                         </div>
-                    ) : stadium.capacity < 120_000 ? (
+                    ) : stadium.capacity < maxStadiumCap ? (
                         <div className="space-y-2.5">
                             <div className="flex justify-between items-center text-xs">
                                 <span className="text-slate-400">Ampliación a {expansionCapacity.toLocaleString()} (10 sem)</span>

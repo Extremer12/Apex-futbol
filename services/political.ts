@@ -37,6 +37,16 @@ const calculateTransferFactor = (gameState: GameState): number => {
 };
 
 /**
+ * Dynamic "Exigencia de Hegemonía" penalty: the more titles a club accumulates,
+ * the higher the bar set by socios, board and opposition.
+ */
+export const getDynastyExpectationPenalty = (gameState: Pick<GameState, 'team'>): number => {
+    const trophies = gameState.team.trophyCabinet?.length || 0;
+    if (trophies < 3) return 0;
+    return Math.min(12, Math.floor(trophies / 3) * 2);
+};
+
+/**
  * Calculate fan approval based on team performance
  */
 export const calculateFanApproval = (gameState: GameState): FanApproval => {
@@ -107,8 +117,12 @@ export const calculateFanApproval = (gameState: GameState): FanApproval => {
     // Factor Transferencias (-10 a +10)
     const transfers = calculateTransferFactor(gameState);
 
+    // Exigencia de Hegemonía (cuantos más títulos acumulas, más alta es la vara)
+    const dynastyPenalty = getDynastyExpectationPenalty(gameState);
+    const extraPositionPressure = (dynastyPenalty >= 4 && matchesPlayed >= 5 && playerPosition > 2) ? 4 : 0;
+
     // Total
-    const baseRating = 60; // Start at 60%
+    const baseRating = 60 - dynastyPenalty - extraPositionPressure;
     const totalRating = Math.max(10, Math.min(100,
         baseRating + results + finances + promises + transfers + ticketBonus + membershipPolicyBonus
     ));
@@ -144,11 +158,11 @@ export const updateFanApprovalAfterMatch = (
         delta = 2;
         reason = 'Victoria del equipo';
     } else if (draw) {
-        delta = 0;
-        reason = 'Empate';
+        delta = (gameState.team.trophyCabinet?.length || 0) >= 6 ? -1 : 0;
+        reason = delta < 0 ? 'Empate insuficiente para la exigencia del club' : 'Empate';
     } else {
-        delta = -2;
-        reason = 'Derrota del equipo';
+        delta = (gameState.team.trophyCabinet?.length || 0) >= 6 ? -4 : -2;
+        reason = delta <= -4 ? 'Derrota dura ante la exigencia de la hinchada' : 'Derrota del equipo';
     }
 
     // Bonus/penalty based on opponent strength

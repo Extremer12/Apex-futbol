@@ -9,7 +9,7 @@ import {
 import { resolvePlayerNationality } from '../../services/nationalityService';
 import { applyMembershipEventBoost, generateClubMembership } from '../../services/membership';
 import { calculateFanApproval } from '../../services/political';
-import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, evaluateClubFfpSnapshot, appendLedgerEntry, calculateIntrinsicPlayerValue } from '../../services/economy';
+import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, getTransferSaleTaxRate, evaluateClubFfpSnapshot, appendLedgerEntry, calculateIntrinsicPlayerValue } from '../../services/economy';
 import { calculateSquadPower } from '../../services/squadProgressionService';
 import type { GameAction } from '../reducer';
 
@@ -89,7 +89,8 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             // Update finances with honest single-cash accounting + solidarity tax + solvency retention %
             const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget);
             const currentBalance = normalizeMonetaryValue(state.finances.balance);
-            const taxAndSolidarity = Math.round(finalFee * 0.10);
+            const saleTaxRate = getTransferSaleTaxRate(state.team.leagueId, finalFee);
+            const taxAndSolidarity = Math.round(finalFee * saleTaxRate);
             const netProceeds = Math.max(0, finalFee - taxAndSolidarity);
 
             const playerTable = state.leagueTables[state.team.leagueId] || [];
@@ -143,9 +144,10 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             });
 
             // Create news item
+            const taxPctLabel = Math.round(saleTaxRate * 100);
             const retentionNote = retentionRate < 1
-                ? ` Neto en caja: ${formatCurrency(netProceeds)} tras retención del ${Math.round(retentionRate * 100)}% para fichajes (solvencia ${health.grade}).`
-                : ` Neto en caja: ${formatCurrency(netProceeds)} tras 10% de solidaridad e impuestos.`;
+                ? ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% fiscal/federativo y retención del ${Math.round(retentionRate * 100)}% para fichajes (solvencia ${health.grade}).`
+                : ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% de impuestos, agencia y solidaridad.`;
             const newsItem: NewsItem = {
                 id: `news_${Date.now()}_${player.id}`,
                 headline: `¡OFICIAL! ${player.name} traspasado al ${offeringTeam?.name || 'otro club'}`,
@@ -218,9 +220,61 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
         }
 
         case 'REJECT_OFFER': {
+            const offer = state.incomingOffers.find(o => o.id === action.payload.offerId);
+            const remainingOffers = state.incomingOffers.filter(o => o.id !== action.payload.offerId);
+            if (!offer) {
+                return { ...state, incomingOffers: remainingOffers };
+            }
+
+            const targetPlayer = state.team.squad.find(p => p.id === offer.playerId);
+            const offeringTeam = state.allTeams.find(t => t.id === offer.offeringTeamId);
+            const euroTopLeagues = new Set(['PREMIER_LEAGUE', 'LA_LIGA', 'BUNDESLIGA', 'SERIE_A', 'LIGUE_1']);
+            const isSellingLeague = !euroTopLeagues.has(state.team.leagueId);
+            const isEuroRaid = Boolean(
+                targetPlayer &&
+                offeringTeam &&
+                isSellingLeague &&
+                euroTopLeagues.has(offeringTeam.leagueId) &&
+                offeringTeam.tier === 'Top' &&
+                targetPlayer.rating >= 79 &&
+                (offer.offerValue || 0) >= (targetPlayer.value || 0) * 0.90
+            );
+
+            if (!isEuroRaid || !targetPlayer || !offeringTeam) {
+                return { ...state, incomingOffers: remainingOffers };
+            }
+
+            const euroBenchmarkWage = Math.max(45_000, (targetPlayer.rating - 68) * 5_500);
+            if ((targetPlayer.wage || 0) >= euroBenchmarkWage * 0.75) {
+                return { ...state, incomingOffers: remainingOffers };
+            }
+
+            const moraleOrder: Player['morale'][] = ['Enojado', 'Descontento', 'Normal', 'Contento', 'Feliz'];
+            const idx = moraleOrder.indexOf(targetPlayer.morale);
+            const nextMorale = moraleOrder[Math.max(0, (idx >= 0 ? idx : 2) - 1)];
+
+            const updatedSquad = state.team.squad.map(p =>
+                p.id === targetPlayer.id ? { ...p, morale: nextMorale } : p
+            );
+            const updatedTeam = { ...state.team, squad: updatedSquad };
+            const updatedAllTeams = state.allTeams.map(t => (t.id === updatedTeam.id ? updatedTeam : t));
+
+            const pressureNews: NewsItem = {
+                id: `euro_pressure_${Date.now()}_${targetPlayer.id}`,
+                headline: `Tensión por ${targetPlayer.name} tras rechazar al ${offeringTeam.name}`,
+                body: `El entorno de ${targetPlayer.name} mostró malestar tras frenar su salto a Europa (${formatCurrency(offer.offerValue)}). Exige una renovación con salario europeo (~${formatCurrency(euroBenchmarkWage)}/sem) para recuperar su mejor ánimo.`,
+                date: formatDate(state.currentDate),
+                type: 'transfer',
+                sourceName: 'Mercado Internacional',
+                playerId: targetPlayer.id,
+            };
+
             return {
                 ...state,
-                incomingOffers: state.incomingOffers.filter(o => o.id !== action.payload.offerId)
+                team: updatedTeam,
+                allTeams: updatedAllTeams,
+                incomingOffers: remainingOffers,
+                newsFeed: [pressureNews, ...state.newsFeed].slice(0, 25),
             };
         }
 

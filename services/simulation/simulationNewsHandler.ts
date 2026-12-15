@@ -586,27 +586,41 @@ export async function generateWeeklyNewsAndOffers(
             }
         }
 
-        if (totalActiveAfterNew() < MAX_TOTAL_ACTIVE_OFFERS && Math.random() < 0.18) {
+        const euroTopLeagues = new Set(['PREMIER_LEAGUE', 'LA_LIGA', 'BUNDESLIGA', 'SERIE_A', 'LIGUE_1']);
+        const isSellingLeague = !euroTopLeagues.has(gameState.team.leagueId);
+        const raidChance = isSellingLeague ? 0.36 : 0.18;
+
+        if (totalActiveAfterNew() < MAX_TOTAL_ACTIVE_OFFERS && Math.random() < raidChance) {
             const spontaneousTargets = allUserPlayers.filter(p =>
                 !p.isTransferListed &&
-                !p.isUntouchable &&
+                (!p.isUntouchable || (isSellingLeague && p.rating >= 80)) &&
                 (p.rating >= 78 || (p.age !== undefined && p.age <= 22 && p.rating >= 74))
             );
-            const shuffledTargets = [...spontaneousTargets].sort(() => 0.5 - Math.random());
+            const shuffledTargets = [...spontaneousTargets].sort((a, b) => (b.rating - a.rating) + (Math.random() - 0.5) * 4);
 
             for (const player of shuffledTargets) {
                 const { total, usedClubs } = countAndClubCheck(player.id);
                 if (total >= MAX_OFFERS_PER_PLAYER) continue;
 
-                const eligibleBuyers = potentialBuyers.filter(b => !usedClubs.has(b.id));
+                const isStarRaid = isSellingLeague && player.rating >= 80;
+                const euroGiants = potentialBuyers.filter(b =>
+                    !usedClubs.has(b.id) && euroTopLeagues.has(b.leagueId) && b.tier === 'Top'
+                );
+                const eligibleBuyers = (isStarRaid && euroGiants.length > 0)
+                    ? euroGiants
+                    : potentialBuyers.filter(b => !usedClubs.has(b.id));
                 const offer = await generateTransferOffer(player, gameState.team, eligibleBuyers);
                 if (offer) {
+                    const boostedValue = isStarRaid
+                        ? Math.round(offer.offerValue * 1.15)
+                        : offer.offerValue;
                     generatedOffers.push({
                         id: `offer_${Date.now()}_${Math.random().toString(36).substring(2, 6)}_${player.id}`,
                         playerId: player.id,
                         createdWeek: simulatedWeek,
                         expiresWeek: simulatedWeek + OFFER_EXPIRY_WEEKS,
-                        ...offer
+                        ...offer,
+                        offerValue: boostedValue
                     });
                     break;
                 }

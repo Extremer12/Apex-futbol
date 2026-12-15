@@ -59,6 +59,87 @@ export const getTransferRetentionRate = (grade: FinancialHealthEvaluation['grade
     }
 };
 
+/**
+ * Official fiscal, agent & solidarity deductions on outgoing transfers (15% - 22%).
+ */
+export const getTransferSaleTaxRate = (leagueId?: string, fee: number = 0): number => {
+    const scale = getRegionalFinancialScale(leagueId);
+    const megaThreshold = Math.round(25_000_000 * scale);
+    let rate = isSouthAmericanClubLeague(leagueId) ? 0.16 : 0.15;
+    if (fee >= megaThreshold) {
+        rate += 0.04;
+    } else if (fee >= megaThreshold * 0.5) {
+        rate += 0.02;
+    }
+    if (!isSouthAmericanClubLeague(leagueId) && fee >= 40_000_000) {
+        rate += 0.03;
+    }
+    return Math.min(0.22, Number(rate.toFixed(2)));
+};
+
+/**
+ * Computes real club net worth: Cash Balance + Squad Valuation + Stadium/Facilities - Bank Debt.
+ */
+export const computeClubNetWorth = (params: {
+    balance: number;
+    team: Team;
+    stadium: Stadium;
+    activeLoans?: BankLoan[];
+}): number => {
+    const { balance, team, stadium, activeLoans = [] } = params;
+    const scale = getRegionalFinancialScale(team.leagueId);
+    const squadValue = (team.squad || []).reduce((sum, p) => sum + (p.value || 0), 0);
+    const perSeatVal = isSouthAmericanClubLeague(team.leagueId) ? 350 : 750;
+    const stadiumValue = Math.round((stadium?.capacity || 20_000) * perSeatVal + (stadium?.facilityLevel || 1) * 3_000_000 * scale);
+    const totalDebt = activeLoans.reduce((sum, l) => sum + (l.remainingAmount || 0), 0);
+    return Math.round(balance + squadValue + stadiumValue - totalDebt);
+};
+
+/**
+ * Applies realistic dynasty wage inflation when a club accumulates mega-surpluses and trophies.
+ */
+export const applyDynastyWageInflation = (
+    team: Team,
+    balance: number,
+    leagueId?: string
+): { updatedTeam: Team; inflationPct: number } => {
+    const scale = getRegionalFinancialScale(leagueId || team.leagueId);
+    const surplusThreshold = 60_000_000 * scale;
+    const trophiesCount = team.trophyCabinet?.length || 0;
+
+    let inflationPct = 0;
+    if (balance > surplusThreshold * 3) {
+        inflationPct += 0.08;
+    } else if (balance > surplusThreshold * 1.5) {
+        inflationPct += 0.05;
+    } else if (balance > surplusThreshold) {
+        inflationPct += 0.025;
+    }
+
+    if (trophiesCount >= 6) {
+        inflationPct += 0.05;
+    } else if (trophiesCount >= 3) {
+        inflationPct += 0.025;
+    }
+
+    inflationPct = Math.min(0.14, inflationPct);
+    if (inflationPct <= 0 || !team.squad?.length) {
+        return { updatedTeam: team, inflationPct: 0 };
+    }
+
+    const updatedSquad = team.squad.map(p => {
+        // Star & core players demand higher share of dynasty wealth
+        const starFactor = p.rating >= 80 ? 1.25 : p.rating >= 75 ? 1.0 : 0.65;
+        const nextWage = Math.round((p.wage || 1000) * (1 + inflationPct * starFactor));
+        return { ...p, wage: nextWage };
+    });
+
+    return {
+        updatedTeam: { ...team, squad: updatedSquad },
+        inflationPct,
+    };
+};
+
 export const getCreditLimit = (
     team: Team,
     leagueId: string,

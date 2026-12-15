@@ -32,6 +32,8 @@ export {
     calculateMatchdayRevenue,
     getFacilityUpgradeCost,
     getStadiumExpansionCost,
+    getMaxStadiumCapacity,
+    getNextStadiumExpansionCapacity,
     getDirectiveCosts,
 } from './economy/sponsorsAndStadium';
 export type {
@@ -44,6 +46,9 @@ export {
     FFP_WAGE_SEVERE_RATIO,
     MAX_LEDGER_ENTRIES,
     getTransferRetentionRate,
+    getTransferSaleTaxRate,
+    computeClubNetWorth,
+    applyDynastyWageInflation,
     getCreditLimit,
     calculateFinancialBreakdown,
     getNetWeeklyIncome,

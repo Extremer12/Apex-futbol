@@ -305,6 +305,60 @@ export const getTeamStatsFromSquad = (
     };
 };
 
+const SCORER_POSITION_WEIGHT: Record<Player['position'], number> = {
+    DEL: 4.5,
+    CEN: 1.0,
+    DEF: 0.22,
+    POR: 0,
+};
+
+const ASSISTER_POSITION_WEIGHT: Record<Player['position'], number> = {
+    CEN: 2.6,
+    DEL: 1.5,
+    DEF: 0.65,
+    POR: 0,
+};
+
+/**
+ * Selects a goal scorer from players who actually played the match using realistic positional weights.
+ */
+export function pickWeightedScorer(playedPlayers: Player[]): Player {
+    const outfield = playedPlayers.filter(p => p.position !== 'POR');
+    const pool = outfield.length > 0 ? outfield : playedPlayers;
+    const weights = pool.map(p => {
+        const posWeight = SCORER_POSITION_WEIGHT[p.position] ?? 0.5;
+        const ratingWeight = Math.pow(Math.max(45, p.rating) - 40, 1.8);
+        return Math.max(0.01, posWeight * ratingWeight);
+    });
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    let rand = Math.random() * total;
+    for (let i = 0; i < pool.length; i++) {
+        rand -= weights[i];
+        if (rand <= 0) return pool[i];
+    }
+    return pool[0];
+}
+
+/**
+ * Selects an assister from players who actually played the match (excluding the scorer).
+ */
+export function pickWeightedAssister(playedPlayers: Player[], scorerId: number): Player | null {
+    const candidates = playedPlayers.filter(p => p.id !== scorerId && p.position !== 'POR');
+    if (candidates.length === 0) return null;
+    const weights = candidates.map(p => {
+        const posWeight = ASSISTER_POSITION_WEIGHT[p.position] ?? 0.5;
+        const ratingWeight = Math.pow(Math.max(45, p.rating) - 40, 1.5);
+        return Math.max(0.01, posWeight * ratingWeight);
+    });
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    let rand = Math.random() * total;
+    for (let i = 0; i < candidates.length; i++) {
+        rand -= weights[i];
+        if (rand <= 0) return candidates[i];
+    }
+    return candidates[0];
+}
+
 export const simulateMatch = (
     homeTeam: Team,
     awayTeam: Team,
@@ -526,22 +580,14 @@ export const simulateMatch = (
     const awayConversionRate = Math.max(0.04, Math.min(0.38, 0.115 + ((awayAttackerRating - 72) / 180) + (attVsDefAway / convDivisor)));
 
     const getScorer = (squad: { starters: Player[], subs: Player[] }): Player => {
-        const potential = squad.starters.filter(p => p.position === 'DEL' || p.position === 'CEN');
-        if (potential.length === 0) return squad.starters[0] || squad.subs[0];
-        const totalRating = potential.reduce((sum, p) => sum + p.rating, 0);
-        let random = Math.random() * totalRating;
-        for (const p of potential) {
-            random -= p.rating;
-            if (random <= 0) return p;
-        }
-        return potential[0];
+        const pool = squad.starters.length > 0 ? squad.starters : squad.subs;
+        return pickWeightedScorer(pool);
     };
 
     const getAssister = (squad: { starters: Player[], subs: Player[] }, scorer: Player): Player | null => {
         if (Math.random() > 0.7) return null;
-        const potential = squad.starters.filter(p => p.id !== scorer.id && (p.position === 'CEN' || p.position === 'DEF' || p.position === 'DEL'));
-        if (potential.length === 0) return null;
-        return potential[Math.floor(Math.random() * potential.length)];
+        const pool = squad.starters.length > 0 ? squad.starters : squad.subs;
+        return pickWeightedAssister(pool, scorer.id);
     };
 
     const cardEvents: CwcCardEvent[] = [];

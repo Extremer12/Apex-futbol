@@ -20,6 +20,8 @@ import {
     isSouthAmericanClubLeague,
     isNorthAmericanClubLeague,
     computeInitialWageBudget,
+    applyDynastyWageInflation,
+    computeClubNetWorth,
 } from './economy';
 import { generateClubMembership, applyMembershipEventBoost } from './membership';
 import { generateCoachMarket } from './coaching';
@@ -142,6 +144,8 @@ export function startNewSeason(currentState: GameState): GameState {
     } = processEndOfSeasonAwardsAndReset({
         processedTeams,
         userTeamId: currentState.team.id,
+        leagueTables: workingLeagueTables,
+        cups: workingCups,
     });
 
     const updatedPlayerTeamWithTrophies = processedTeams.find(t => t.id === currentState.team.id)!;
@@ -473,11 +477,20 @@ export function startNewSeason(currentState: GameState): GameState {
                 Math.max(0, newBalance),
                 Math.max(500_000, Math.round(newBalance * (isSouthAm ? 0.25 : 0.40)))
             );
+            const { updatedTeam: inflatedUserTeam } = applyDynastyWageInflation(updatedPlayerTeamWithTrophies, newBalance, userLeagueId);
+            updatedPlayerTeamWithTrophies.squad = inflatedUserTeam.squad;
             const nextWageBudget = computeInitialWageBudget(updatedPlayerTeamWithTrophies, userLeagueId);
+            const nextClubValue = computeClubNetWorth({
+                balance: newBalance,
+                team: updatedPlayerTeamWithTrophies,
+                stadium: currentState.stadium,
+                activeLoans: currentState.finances.activeLoans || [],
+            });
 
             return {
                 ...currentState.finances,
                 balance: newBalance,
+                clubValue: nextClubValue,
                 transferBudget: boardTransferBudget,
                 wageBudget: nextWageBudget,
                 activeEventEffects: undefined

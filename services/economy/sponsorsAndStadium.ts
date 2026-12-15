@@ -339,7 +339,19 @@ export const computeStadiumMaintenance = (
     const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string);
     const maintenancePerSeat = isSouthAm ? 1.5 : isNorthAm ? 1.75 : isEuroMid ? 1.9 : 2.6;
     const facilityUpkeepFactor = 1 + (Math.max(1, facilityLevel) - 1) * 0.08;
-    return Math.max(10_000, Math.floor(capacity * maintenancePerSeat * facilityUpkeepFactor));
+    const megaScaleFactor = capacity >= 85_000 ? 1.55 : capacity >= 70_000 ? 1.25 : 1.0;
+    return Math.max(10_000, Math.floor(capacity * maintenancePerSeat * facilityUpkeepFactor * megaScaleFactor));
+};
+
+export const getMaxStadiumCapacity = (leagueId?: string): number => {
+    if (isSouthAmericanClubLeague(leagueId)) return 88_000;
+    if (isNorthAmericanClubLeague(leagueId) || EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string)) return 92_000;
+    return 105_000;
+};
+
+export const getNextStadiumExpansionCapacity = (currentCapacity: number, leagueId?: string): number => {
+    const cap = getMaxStadiumCapacity(leagueId);
+    return Math.min(cap, Math.floor(currentCapacity * 1.20));
 };
 
 export const generateStadium = (team: Team): Stadium => {
@@ -656,8 +668,9 @@ export const getStadiumExpansionCost = (
     const isSouthAm = isSouthAmericanClubLeague(leagueId);
     const isNorthAm = isNorthAmericanClubLeague(leagueId);
     const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string);
-    const perSeat = isSouthAm ? 400 : isNorthAm ? 600 : isEuroMid ? 700 : 1000;
-    return Math.floor(capacity * perSeat);
+    const perSeat = isSouthAm ? 450 : isNorthAm ? 650 : isEuroMid ? 750 : 1100;
+    const trancheMultiplier = capacity >= 80_000 ? 2.8 : capacity >= 65_000 ? 1.9 : capacity >= 52_000 ? 1.35 : 1.0;
+    return Math.floor(capacity * perSeat * trancheMultiplier);
 };
 
 export const getDirectiveCosts = (

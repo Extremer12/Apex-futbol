@@ -956,7 +956,7 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
                                                 </span>
                                             </div>
                                             <div className="text-xs font-black text-emerald-400 mt-1 tabular-nums">
-                                                {summary.seasonAwards.goldenBoot.value} goles oficiales
+                                                {summary.seasonAwards.goldenBoot.value} goles · {(summary.seasonAwards.goldenBoot.weightedPoints ?? summary.seasonAwards.goldenBoot.value).toFixed(1)} pts (×{(summary.seasonAwards.goldenBoot.coefficient ?? 1).toFixed(1)})
                                             </div>
                                         </div>
                                     </div>
