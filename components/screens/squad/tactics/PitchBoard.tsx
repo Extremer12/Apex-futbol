@@ -7,7 +7,7 @@ interface PitchBoardProps {
     slots: FormationSlot[];
     starters: Player[];
     pitchTheme: PitchTheme;
-    xiMetrics: {
+    xiMetrics?: {
         attack: number;
         midfield: number;
         defense: number;
@@ -16,6 +16,8 @@ interface PitchBoardProps {
         avgCondition: number;
         fatiguedCount: number;
     };
+    compact?: boolean;
+    className?: string;
     selectedPlayerForSwap: Player | null;
     draggedPlayer: { id: number; source: 'starter' | 'sub' | 'uncalled'; slotIndex?: number } | null;
     dragOverSlotIndex: number | null;
@@ -32,6 +34,8 @@ export const PitchBoard: React.FC<PitchBoardProps> = React.memo(({
     starters,
     pitchTheme,
     xiMetrics,
+    compact = false,
+    className,
     selectedPlayerForSwap,
     draggedPlayer,
     dragOverSlotIndex,
@@ -43,36 +47,44 @@ export const PitchBoard: React.FC<PitchBoardProps> = React.memo(({
     onPlayerClick
 }) => {
     return (
-        <div className="lg:col-span-7 flex flex-col items-center space-y-3">
-            {/* XI Metrics Strip */}
-            <div className="w-full max-w-[500px] grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                {[
-                    { label: 'XI', value: xiMetrics.avgRating, accent: 'text-[var(--apex-gold)]' },
-                    { label: 'ATA', value: xiMetrics.attack, accent: 'text-white' },
-                    { label: 'MED', value: xiMetrics.midfield, accent: 'text-white' },
-                    { label: 'DEF', value: xiMetrics.defense, accent: 'text-white' },
-                    {
-                        label: 'Físico',
-                        value: `${xiMetrics.avgCondition}%`,
-                        accent: xiMetrics.avgCondition >= 78 ? 'text-emerald-400' : xiMetrics.avgCondition >= 65 ? 'text-amber-300' : 'text-rose-400'
-                    },
-                    { label: 'Edad', value: `${xiMetrics.avgAge}a`, accent: 'text-slate-300' },
-                ].map(item => (
-                    <div key={item.label} className="py-2 px-2 rounded-xl bg-[#0D1220] border border-white/10 text-center">
-                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">{item.label}</span>
-                        <span className={`text-sm font-black leading-none ${item.accent}`}>{item.value}</span>
+        <div className={className || 'lg:col-span-7 flex flex-col items-center space-y-3'}>
+            {!compact && xiMetrics && (
+                <>
+                    {/* XI Metrics Strip */}
+                    <div className="w-full max-w-[500px] grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                        {[
+                            { label: 'XI', value: xiMetrics.avgRating, accent: 'text-[var(--apex-gold)]' },
+                            { label: 'ATA', value: xiMetrics.attack, accent: 'text-white' },
+                            { label: 'MED', value: xiMetrics.midfield, accent: 'text-white' },
+                            { label: 'DEF', value: xiMetrics.defense, accent: 'text-white' },
+                            {
+                                label: 'Físico',
+                                value: `${xiMetrics.avgCondition}%`,
+                                accent: xiMetrics.avgCondition >= 78 ? 'text-emerald-400' : xiMetrics.avgCondition >= 65 ? 'text-amber-300' : 'text-rose-400'
+                            },
+                            { label: 'Edad', value: `${xiMetrics.avgAge}a`, accent: 'text-slate-300' },
+                        ].map(item => (
+                            <div key={item.label} className="py-2 px-2 rounded-xl bg-[#0D1220] border border-white/10 text-center">
+                                <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">{item.label}</span>
+                                <span className={`text-sm font-black leading-none ${item.accent}`}>{item.value}</span>
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </div>
 
-            {xiMetrics.fatiguedCount > 0 && (
-                <div className="w-full max-w-[500px] px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-semibold text-amber-200 text-center">
-                    {xiMetrics.fatiguedCount} {xiMetrics.fatiguedCount === 1 ? 'titular llega' : 'titulares llegan'} con fatiga o sobrecarga (&lt;65% o 3+ partidos seguidos). Usa <strong>Rotar Cansados</strong>.
-                </div>
+                    {xiMetrics.fatiguedCount > 0 && (
+                        <div className="w-full max-w-[500px] px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-semibold text-amber-200 text-center">
+                            {xiMetrics.fatiguedCount} {xiMetrics.fatiguedCount === 1 ? 'titular llega' : 'titulares llegan'} con fatiga o sobrecarga (&lt;70% o 3+ partidos seguidos). Usa <strong>Rotar Cansados</strong>.
+                        </div>
+                    )}
+                </>
             )}
 
             {/* Pitch Field Container */}
-            <div className="apex-layout-isolated relative w-full max-w-[500px] aspect-[2160/3270] rounded-2xl overflow-hidden border border-white/15 shadow-xl select-none bg-[#0a521e]">
+            <div className={`apex-layout-isolated relative aspect-[2160/3270] rounded-2xl overflow-hidden border border-white/15 shadow-2xl select-none bg-[#0a521e] ${
+                compact
+                    ? 'w-full max-w-[440px] lg:w-auto lg:h-full lg:max-h-[calc(100dvh-168px)] lg:max-w-full'
+                    : 'w-full max-w-[500px]'
+            }`}>
                 {pitchTheme === 'simple-svg' ? (
                     <img
                         src="/pitch-field-vertical.svg"
@@ -113,10 +125,6 @@ export const PitchBoard: React.FC<PitchBoardProps> = React.memo(({
                 )}
 
                 <div className="absolute inset-0 bg-radial-gradient from-transparent via-black/10 to-black/55 pointer-events-none" />
-
-                <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none text-[10px] font-semibold text-white/70 bg-black/60 backdrop-blur-sm px-2.5 py-0.5 rounded-full border border-white/10 whitespace-nowrap">
-                    Toca o arrastra un jugador para cambiar puestos
-                </div>
 
                 {slots.map((slot, index) => {
                     const player = starters[index];
