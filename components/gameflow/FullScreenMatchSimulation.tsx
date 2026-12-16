@@ -400,6 +400,17 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
     }, [commentary]);
     const progressPct = Math.min(100, Math.max(0, (minute / totalMatchMinutes) * 100));
 
+    const liveAggregateScore = React.useMemo(() => {
+        if (!finalResult?.aggregateScore) return undefined;
+        if (isFinished) return finalResult.aggregateScore;
+        const leg1Home = Math.max(0, finalResult.aggregateScore.home - finalResult.homeScore);
+        const leg1Away = Math.max(0, finalResult.aggregateScore.away - finalResult.awayScore);
+        return {
+            home: leg1Home + displayScore.home,
+            away: leg1Away + displayScore.away,
+        };
+    }, [finalResult, isFinished, displayScore.home, displayScore.away]);
+
     return (
         <div
             className={`fixed inset-0 z-50 flex flex-col bg-[#04060E] text-white overflow-hidden select-none ${
@@ -448,7 +459,7 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                 displayScore={displayScore}
                 playerWon={playerWon}
                 isDraw={isDraw}
-                aggregateScore={finalResult?.aggregateScore}
+                aggregateScore={liveAggregateScore}
                 penalties={finalResult?.penalties}
                 liveGoals={liveGoals}
                 homeGoals={homeGoals}

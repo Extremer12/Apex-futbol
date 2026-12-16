@@ -174,6 +174,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                                     Cantera
                                 </span>
                             )}
+                            {(player.rebornCount ?? 0) > 0 && (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/35 tabular-nums">
+                                    Renacido ×{player.rebornCount}
+                                </span>
+                            )}
                         </div>
                         <div className="flex items-center gap-2 mt-1.5 text-[11px]">
                             <span className={`font-bold ${MORALE_COLORS[player.morale]}`}>Moral: {player.morale}</span>
@@ -256,6 +261,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                             <span className="font-bold text-white flex items-center gap-1.5">
                                 <span className="w-4 h-4 inline-flex"><TeamLogo team={ownerTeam} /></span>
                                 {ownerTeam.name}
+                            </span>
+                        </div>
+                    )}
+                    {(player.rebornCount ?? 0) > 0 && (
+                        <div className="flex justify-between items-center">
+                            <span className="text-slate-400">Ciclo de Renacimiento:</span>
+                            <span className="font-bold text-cyan-300 tabular-nums">
+                                {player.rebornCount} {player.rebornCount === 1 ? 'vez' : 'veces'}
+                                {player.previousPeakRating ? ` · Máx. anterior ${player.previousPeakRating} OVR` : ''}
                             </span>
                         </div>
                     )}

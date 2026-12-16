@@ -61,7 +61,10 @@ export class ResourceManager {
      * 1. Player Face (Rostros de jugadores)
      * e.g. ResourceManager.playerFace(101, { name: 'B. Saka', position: 'DEL' })
      */
-    public playerFace(playerId?: number | string, playerMeta?: { name?: string; position?: string; photo?: string; isAcademyProduct?: boolean }): string {
+    public playerFace(
+        playerId?: number | string,
+        playerMeta?: { name?: string; position?: string; photo?: string; isAcademyProduct?: boolean; rebornCount?: number; originalPlayerId?: number }
+    ): string {
         // Data URIs (procedural or user-provided SVG/base64) are safe locally;
         // external HTTP URLs in playerMeta.photo are routed through PackResolver so Base Mode stays compliant.
         if (playerMeta?.photo && playerMeta.photo.startsWith('data:')) {

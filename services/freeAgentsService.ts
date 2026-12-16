@@ -81,6 +81,7 @@ export function processSeasonContractExpirations(params: {
     updatedFreeAgents: Player[];
     expiredUserPlayers: Player[];
     expiringNextYearUserPlayers: Player[];
+    retiredFreeAgents: Player[];
 } {
     const {
         allTeams,
@@ -94,11 +95,15 @@ export function processSeasonContractExpirations(params: {
     const newlyReleased: Player[] = [];
     const expiredUserPlayers: Player[] = [];
 
-    // 1. Age existing free agents cleanly and remove veterans 37+ or duplicate IDs
+    // 1. Age existing free agents cleanly and capture 37+ veterans for 1:1 rebirth
     const survivingFreeAgents: Player[] = [];
+    const retiredFreeAgents: Player[] = [];
     for (const fa of existingFreeAgents) {
         const nextAge = (fa.age || 27) + 1;
-        if (nextAge >= 37) continue;
+        if (nextAge >= 37) {
+            retiredFreeAgents.push(fa);
+            continue;
+        }
         const nextRating = nextAge >= 33 ? Math.max(52, fa.rating - 1) : fa.rating;
         const nextVal = Math.max(100_000, Math.round((fa.value * (nextAge >= 31 ? 0.75 : 0.92)) / 50_000) * 50_000);
         survivingFreeAgents.push({
@@ -247,6 +252,7 @@ export function processSeasonContractExpirations(params: {
         updatedUserReserve,
         updatedFreeAgents,
         expiredUserPlayers,
-        expiringNextYearUserPlayers
+        expiringNextYearUserPlayers,
+        retiredFreeAgents
     };
 }

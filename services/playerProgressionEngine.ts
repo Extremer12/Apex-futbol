@@ -154,6 +154,7 @@ export function evolvePlayerSeason(
     context?: PlayerProgressionContext
 ): { updatedPlayer: Player; retired: boolean } {
     const oldRating = player.rating;
+    const careerPeakBefore = Math.max(player.peakRating ?? 0, oldRating);
     const age = (player.age || 24) + 1;
     let rating = player.rating;
     const inferredPotential = rating + (
@@ -369,6 +370,7 @@ export function evolvePlayerSeason(
         value,
         lastSeasonDelta: ratingDelta,
         lastPotentialDelta: potentialDelta,
+        peakRating: Math.max(careerPeakBefore, rating),
         contractYears: nextContractYears,
         condition: 100,
         isInjured: false,

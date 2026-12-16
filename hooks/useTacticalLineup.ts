@@ -31,6 +31,7 @@ export function useTacticalLineup(
     dispatch: React.Dispatch<GameAction>,
     options?: {
         onSwapCompleted?: () => void;
+        onSelectForSwap?: (player: Player) => void;
     }
 ) {
     const coach = gameState.team.coach;
@@ -307,8 +308,17 @@ export function useTacticalLineup(
 
     const handleStartSwap = useCallback((e: React.MouseEvent, player: Player) => {
         e.stopPropagation();
-        setSelectedPlayerForSwap(prev => (prev?.id === player.id ? null : player));
-    }, []);
+        if (selectedPlayerForSwap) {
+            if (selectedPlayerForSwap.id === player.id) {
+                setSelectedPlayerForSwap(null);
+            } else {
+                executeSwap(selectedPlayerForSwap.id, player.id);
+            }
+            return;
+        }
+        setSelectedPlayerForSwap(player);
+        options?.onSelectForSwap?.(player);
+    }, [selectedPlayerForSwap, executeSwap, options]);
 
     const applyComputedLineup = useCallback((formation: FormationKey, result: { starterIds: number[]; benchIds: number[] }, customEdits: boolean) => {
         setSelectedPlayerForSwap(null);

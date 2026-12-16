@@ -59,6 +59,10 @@ export interface Player {
   photo?: string; // Optional player face photo URL
   lastSeasonDelta?: number; // Último delta anual de OVR
   lastPotentialDelta?: number; // Último delta dinámico de potencial
+  peakRating?: number; // Highest OVR reached during current career
+  rebornCount?: number; // Number of times reborn after retirement (1, 2, 3...)
+  previousPeakRating?: number; // Peak OVR from previous career cycle
+  originalPlayerId?: number; // Original catalog player ID to preserve official portrait across rebirths
   loan?: LoanInfo;
 
 

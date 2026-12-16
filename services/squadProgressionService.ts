@@ -109,9 +109,9 @@ export function processPlayerAgingAndProgression(
 }
 
 /**
- * Creates a 1:1 "Regen" for a retiring veteran or star.
- * Preserves position and nationality so the global ecosystem renews in a closed loop
- * and places youth talent in clubs matching their national football culture.
+ * Creates a 1:1 Reborn ("Renacido") or Academy regen for a retiring player.
+ * Preserves position, nationality, historical peak OVR potential, and for catalog/reborn players
+ * carries forward their real name, portrait reference, and rebirth counter (`rebornCount`).
  */
 export function generateRegenPlayer(
     retiredPlayer: Player,
@@ -126,18 +126,36 @@ export function generateRegenPlayer(
 
     const nationality: PlayerNationality = retiredPlayer.nationality || fallbackNationality;
 
-    // Initial rating starts modest (55-70) so regens earn minutes to realize ceiling
-    const baseInitial = teamTier === 'Top' ? 66 : teamTier === 'Mid' ? 62 : 58;
-    const rating = Math.max(55, Math.min(70, baseInitial + Math.floor(Math.random() * 7) - 3));
+    // Historical career maximum OVR (never diluted by late-30s physical decline)
+    const prevMaxOvr = Math.max(
+        retiredPlayer.peakRating ?? 0,
+        retiredPlayer.rating,
+        retiredPlayer.potential ?? 0
+    );
 
-    // Potential reflects retired star legacy without causing 90+ OVR inflation over 5 seasons
-    const retiredLegacy = retiredPlayer.potential || (retiredPlayer.rating + 6);
-    const tierCap = teamTier === 'Top' ? 93 : teamTier === 'Mid' ? 88 : 83;
-    const variance = Math.floor(Math.random() * 7) - 4;
-    const rawPot = retiredLegacy >= 88
-        ? Math.round(retiredLegacy * 0.93 + variance)
-        : Math.round(retiredLegacy * 0.90 + variance);
-    const potential = Math.max(rating + 6, Math.min(tierCap, rawPot));
+    const rawName = (retiredPlayer.name || '').trim();
+    const isAbbreviated = /^[A-ZÁÉÍÓÚÑÜ]\.\s+/.test(rawName);
+    const isAuthenticReborn =
+        !retiredPlayer.isAcademyProduct &&
+        Boolean(rawName) &&
+        !isAbbreviated &&
+        ((retiredPlayer.id > 0 && retiredPlayer.id < 1_000_000_000) ||
+            (retiredPlayer.rebornCount ?? 0) > 0 ||
+            Boolean(retiredPlayer.originalPlayerId));
+
+    // Initial rating starts modest (55-70) scaled by previous legacy so Reborns earn minutes
+    const rawStart = prevMaxOvr >= 88 ? 67 : prevMaxOvr >= 82 ? 64 : prevMaxOvr >= 76 ? 61 : 58;
+    const tierAdj = teamTier === 'Top' ? 1 : teamTier === 'Lower' ? -1 : 0;
+    const startVariance = Math.floor(Math.random() * 5) - 2;
+    const maxStart = retiredPlayer.rating > 58 ? Math.min(70, retiredPlayer.rating - 1) : 57;
+    const rating = Math.max(55, Math.min(maxStart, rawStart + tierAdj + startVariance));
+
+    // Potential reflects previous maximum OVR (+/-2 natural variance)
+    const tierCap = teamTier === 'Top' ? 94 : teamTier === 'Mid' ? 90 : 86;
+    const potCap = Math.max(tierCap, Math.min(94, prevMaxOvr));
+    const potVariance = Math.floor(Math.random() * 5) - 2;
+    const rawPot = Math.max(72, prevMaxOvr + potVariance);
+    const potential = Math.max(rating + 6, Math.min(potCap, rawPot));
 
     const age = 17 + Math.floor(Math.random() * 3); // 17, 18, or 19
     const value = calculateIntrinsicPlayerValue(
@@ -149,18 +167,27 @@ export function generateRegenPlayer(
 
     return {
         id: generatePlayerId(),
-        name: generateNameByNationality(nationality),
+        name: isAuthenticReborn ? rawName : generateNameByNationality(nationality),
         position,
         rating,
         potential,
+        peakRating: rating,
         value,
         wage,
         morale: 'Contento',
         contractYears: 3 + Math.floor(Math.random() * 2), // 3-4 years
         age,
         nationality,
-        isAcademyProduct: true,
+        isAcademyProduct: !isAuthenticReborn,
+        ...(isAuthenticReborn ? {
+            rebornCount: (retiredPlayer.rebornCount || 0) + 1,
+            previousPeakRating: prevMaxOvr,
+            originalPlayerId: retiredPlayer.originalPlayerId
+                ?? (retiredPlayer.id > 0 && retiredPlayer.id < 1_000_000_000 ? retiredPlayer.id : undefined),
+            ...(retiredPlayer.photo ? { photo: retiredPlayer.photo } : {}),
+        } : {}),
         isTransferListed: false,
+        isUntouchable: false,
         condition: 100,
         isInjured: false,
         isSuspended: false,
@@ -550,6 +577,8 @@ export function processFullSeasonSquadProgression(
         teamsByPlayableLeagueCountry.set(leagueC, leagueList);
     }
 
+    let rebornToUserReserveCount = 0;
+
     for (const { regen, sourceTeamId } of regensPool) {
         const nat = regen.nationality || 'ARG';
         const candidateCountries = getRegenDestinationCountries(nat);
@@ -558,11 +587,15 @@ export function processFullSeasonSquadProgression(
         const userMatches = nat === userHomeCountry || candidateCountries.includes(userHomeCountry as CountryCode);
         const userFirstTeamFull = (userTeamRef?.squad.length || 0) >= MAX_FIRST_TEAM_SIZE;
         const userReserveHasRoom = updatedUserReserve.length < MAX_RESERVE_SIZE;
+        const isReborn = (regen.rebornCount ?? 0) > 0;
 
         if (userMatches && userReserveHasRoom && !(userFirstTeamFull && !userReserveHasRoom)) {
             const isFromUserClub = sourceTeamId === userTeamId;
-            if (isFromUserClub || Math.random() < 0.20) {
+            const entryChance = isReborn ? 0.35 : 0.20;
+            const underUserRebornCap = !isReborn || rebornToUserReserveCount < 3;
+            if (isFromUserClub || (underUserRebornCap && Math.random() < entryChance)) {
                 updatedUserReserve.push(regen);
+                if (isReborn && !isFromUserClub) rebornToUserReserveCount++;
                 continue;
             }
         }

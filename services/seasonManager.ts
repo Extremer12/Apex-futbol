@@ -31,9 +31,9 @@ import { formatDate, formatCurrency } from '../utils';
 import { evaluateAchievements } from './achievementService';
 import { buildSeasonCompetitions } from './competitionFactory';
 import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
-import { processFullSeasonSquadProgression, calculateSquadPower } from './squadProgressionService';
+import { processFullSeasonSquadProgression, calculateSquadPower, generateRegenPlayer } from './squadProgressionService';
 import { processSeasonContractExpirations } from './freeAgentsService';
-import { getClubCountryCode } from './nationalityService';
+import { getClubCountryCode, getRegenDestinationCountries, resolvePlayerNationality } from './nationalityService';
 import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
 import { advanceCwcCycleAtSeasonEnd } from './cwcCycleTracker';
 import { getCwcHostConfig, isClubWorldCupSeason } from './cwcCalendar';
@@ -85,7 +85,8 @@ export function startNewSeason(currentState: GameState): GameState {
         updatedUserReserve: postExpiryReserve,
         updatedFreeAgents,
         expiredUserPlayers,
-        expiringNextYearUserPlayers
+        expiringNextYearUserPlayers,
+        retiredFreeAgents = []
     } = processSeasonContractExpirations({
         allTeams: rawProcessedTeams,
         userTeamId: currentState.team.id,
@@ -102,9 +103,36 @@ export function startNewSeason(currentState: GameState): GameState {
     const updatedPlayerTeam = processedTeams.find(t => t.id === currentState.team.id)!;
     const homeCountry = getClubCountryCode(updatedPlayerTeam);
 
-    // 2. Refresh Reserve & Academy with domestic prospects up to capacity
+    // 2. Refresh Reserve & Academy: first rebirth retired Free Agents, then add limited domestic youth up to soft cap
     const updatedAcademy: Player[] = postExpiryReserve.slice(0, MAX_RESERVE_SIZE);
     let youthBlockedByFullRoster = false;
+
+    for (const rfa of retiredFreeAgents) {
+        if (rfa.isAcademyProduct) continue;
+        const nat = resolvePlayerNationality(rfa, updatedPlayerTeam.leagueId, { clubCountry: homeCountry });
+        const reborn = generateRegenPlayer(
+            { ...rfa, nationality: nat },
+            updatedPlayerTeam.tier,
+            homeCountry,
+            updatedPlayerTeam.leagueId
+        );
+        const destCountries = getRegenDestinationCountries(nat);
+        const userMatches = nat === homeCountry || (destCountries as string[]).includes(homeCountry);
+        if (userMatches && updatedAcademy.length < MAX_RESERVE_SIZE && Math.random() < 0.25) {
+            updatedAcademy.push(reborn);
+            continue;
+        }
+        const candidates = processedTeams.filter(
+            t => t.id !== currentState.team.id && t.squad.length < MAX_FIRST_TEAM_SIZE && getClubCountryCode(t) === nat
+        );
+        const fallbackCandidates = candidates.length > 0
+            ? candidates
+            : processedTeams.filter(t => t.id !== currentState.team.id && t.squad.length < MAX_FIRST_TEAM_SIZE);
+        if (fallbackCandidates.length > 0) {
+            fallbackCandidates.sort((a, b) => a.squad.length - b.squad.length);
+            fallbackCandidates[0].squad.push(reborn);
+        }
+    }
 
     const youthCoach = currentState.team.clubStaff?.youthCoach || updatedPlayerTeam.clubStaff?.youthCoach;
     const youthBonus = youthCoach ? Math.max(0, Math.min(12, Math.round(((youthCoach.power - 50) / 50) * 10))) : 0;
@@ -112,13 +140,14 @@ export function startNewSeason(currentState: GameState): GameState {
     const directiveBonus = youthInvestment === 'high' ? 6 : youthInvestment === 'medium' ? 3 : 0;
     const styleYouthBonus = getPresidentialStyleModifiers(currentState.playerProfile?.style).youthBonus;
     const totalYouthBonus = youthBonus + directiveBonus + styleYouthBonus;
-    const desiredProspects = (youthInvestment === 'high' ? 4 : 3) + Math.floor(Math.random() * 2);
+    const desiredProspects = youthInvestment === 'high' ? 2 : 1;
+    const genericSoftCap = 9;
 
     if (updatedPlayerTeam.squad.length >= MAX_FIRST_TEAM_SIZE && updatedAcademy.length >= MAX_RESERVE_SIZE) {
         youthBlockedByFullRoster = true;
     } else {
         for (let i = 0; i < desiredProspects; i++) {
-            if (updatedAcademy.length >= MAX_RESERVE_SIZE) break;
+            if (updatedAcademy.length >= genericSoftCap || updatedAcademy.length >= MAX_RESERVE_SIZE) break;
             updatedAcademy.push(generateYouthPlayer(updatedPlayerTeam.tier, totalYouthBonus, homeCountry, updatedPlayerTeam.leagueId));
         }
     }

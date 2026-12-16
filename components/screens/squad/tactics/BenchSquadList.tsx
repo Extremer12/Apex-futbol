@@ -23,6 +23,7 @@ interface BenchSquadListProps {
     onDropOnBenchZone: (e: React.DragEvent) => void;
     onPlayerClick: (player: Player) => void;
     onStartSwap: (e: React.MouseEvent, player: Player) => void;
+    swapOnRowClick?: boolean;
 }
 
 export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
@@ -41,7 +42,8 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
     onDragLeaveBenchZone,
     onDropOnBenchZone,
     onPlayerClick,
-    onStartSwap
+    onStartSwap,
+    swapOnRowClick = false
 }) => {
     const [tab, setTab] = useState<'SUBS' | 'UNCALLED'>('SUBS');
     const list = tab === 'SUBS' ? substitutes : uncalled;
@@ -110,7 +112,17 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
                                 }}
                                 onDragLeave={onDragLeavePlayer}
                                 onDrop={(e) => isAvailable && onDropOnPlayer(e, player)}
-                                onClick={() => onPlayerClick(player)}
+                                onClick={(e) => {
+                                    if (swapOnRowClick && isAvailable) {
+                                        if (selectedPlayerForSwap) {
+                                            onPlayerClick(player);
+                                        } else {
+                                            onStartSwap(e, player);
+                                        }
+                                        return;
+                                    }
+                                    onPlayerClick(player);
+                                }}
                                 className={`flex items-center gap-3 px-3 sm:px-4 py-3 transition-colors cursor-pointer select-none ${
                                     isBeingDragged
                                         ? 'opacity-40'
@@ -125,6 +137,11 @@ export const BenchSquadList: React.FC<BenchSquadListProps> = React.memo(({
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5">
                                         <p className="text-sm font-bold text-white truncate">{player.name}</p>
+                                        {(player.rebornCount ?? 0) > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0">
+                                                REN ×{player.rebornCount}
+                                            </span>
+                                        )}
                                         {player.isInjured && (
                                             <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
                                                 Lesión {player.injuryWeeksRemaining}s

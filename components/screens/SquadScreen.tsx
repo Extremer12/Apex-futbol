@@ -373,6 +373,11 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                                 <div className="flex items-center gap-1.5">
                                                     <p className="text-sm font-bold text-white truncate">{player.name}</p>
                                                     {renderNationalityPill(player)}
+                                                    {(player.rebornCount ?? 0) > 0 && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
+                                                            Renacido ×{player.rebornCount}
+                                                        </span>
+                                                    )}
                                                     {player.isInjured ? (
                                                         <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
                                                             Lesión {player.injuryWeeksRemaining}s
@@ -522,6 +527,11 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                         <div className="flex items-center gap-1.5">
                                             <h3 className="text-lg font-black text-white truncate">{selectedPlayer.name}</h3>
                                             {renderNationalityPill(selectedPlayer)}
+                                            {(selectedPlayer.rebornCount ?? 0) > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
+                                                    Renacido ×{selectedPlayer.rebornCount}
+                                                </span>
+                                            )}
                                         </div>
                                         <p className="text-xs text-slate-400">
                                             {positionLabel[selectedPlayer.position]} · {getPlayerAge(selectedPlayer)} años · {selectedPlayer.morale}
@@ -643,14 +653,21 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                                 <div className="flex items-center gap-1.5">
                                                     <p className="text-sm font-bold text-white truncate">{player.name}</p>
                                                     {renderNationalityPill(player)}
-                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
-                                                        isYouth ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-500/20 text-slate-300'
-                                                    }`}>
-                                                        {isYouth ? 'Cantera' : 'Reserva'}
-                                                    </span>
+                                                    {(player.rebornCount ?? 0) > 0 ? (
+                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
+                                                            Renacido ×{player.rebornCount}
+                                                        </span>
+                                                    ) : (
+                                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
+                                                            isYouth ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-500/20 text-slate-300'
+                                                        }`}>
+                                                            {isYouth ? 'Cantera' : 'Reserva'}
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <p className="text-[11px] text-slate-400 mt-0.5">
                                                     <span className="font-bold text-slate-300">{positionLabel[player.position]}</span> · {age} años
+                                                    {player.previousPeakRating ? ` · Máx. ant. ${player.previousPeakRating}` : ''}
                                                 </p>
                                             </div>
                                             <div className="text-right shrink-0">

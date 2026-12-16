@@ -231,6 +231,33 @@ export function buildBalancedBenchIds(squad: Player[], usedStarterIds: Set<numbe
 }
 
 /**
+ * Positional compatibility tier so natural-position players are ALWAYS preferred
+ * before adjacent lines, and opposite lines (e.g. DEL in DEF) are only used as last resort.
+ * 0 = exact natural position, 1 = adjacent outfield line, 2 = opposite line / GK out of goal.
+ */
+function getPositionalFitTier(player: Player, slotPos: Player['position']): number {
+    const actualPos = getPlayerPosition(player);
+    if (actualPos === slotPos) return 0;
+    if (actualPos === 'POR' || slotPos === 'POR') return 2;
+    if (getPositionPenalty(actualPos, slotPos) <= 10) return 1;
+    return 2;
+}
+
+function pickBestCandidateForSlot(
+    candidates: Player[],
+    slotPos: Player['position'],
+    scoreFn: (p: Player) => number
+): Player | undefined {
+    if (candidates.length === 0) return undefined;
+    const sorted = [...candidates].sort((a, b) => {
+        const tierDiff = getPositionalFitTier(a, slotPos) - getPositionalFitTier(b, slotPos);
+        if (tierDiff !== 0) return tierDiff;
+        return scoreFn(b) - scoreFn(a);
+    });
+    return sorted[0];
+}
+
+/**
  * Picks the strongest available XI considering position fit, current physical condition,
  * and neuromuscular overload, plus a balanced 7-man bench.
  */
@@ -252,13 +279,14 @@ export function computeBestXI(
     const usedIds = new Set<number>();
 
     slots.forEach(slot => {
-        if (remaining.length === 0) return;
-        remaining.sort((a, b) => {
-            const scoreA = getEffectivePlayerRating(a, slot.positionType, true);
-            const scoreB = getEffectivePlayerRating(b, slot.positionType, true);
-            return scoreB - scoreA;
-        });
-        const picked = remaining.shift()!;
+        const picked = pickBestCandidateForSlot(
+            remaining,
+            slot.positionType,
+            (p) => getEffectivePlayerRating(p, slot.positionType, true)
+        );
+        if (!picked) return;
+        const idx = remaining.findIndex(p => p.id === picked.id);
+        if (idx >= 0) remaining.splice(idx, 1);
         starterIds.push(picked.id);
         usedIds.add(picked.id);
     });
@@ -281,7 +309,7 @@ export function computeBestXI(
 
 /**
  * Keeps fresh starters (condition >= conditionThreshold and < 3 consecutive matches)
- * and replaces fatigued or overloaded starters with the best fresh (>=78%+) substitutes per position.
+ * and replaces fatigued or overloaded starters with the best fresh substitutes per natural position.
  */
 export function computeRotatedXI(
     squad: Player[],
@@ -307,25 +335,24 @@ export function computeRotatedXI(
         }
     });
 
-    // Pass 2: Fill vacated slots with freshest available players fitting the slot
+    // Pass 2: Fill vacated slots strictly preferring natural position first, then freshness & rating
     slots.forEach((slot, idx) => {
         if (nextStarterIds[idx] !== -1) return;
-        const candidates = squad
-            .filter(p => !usedIds.has(p.id) && !p.isInjured && !p.isSuspended)
-            .sort((a, b) => {
-                const aFresh = (a.condition ?? 100) >= 78 && (a.consecutiveMatches ?? 0) < 3 ? 1 : 0;
-                const bFresh = (b.condition ?? 100) >= 78 && (b.consecutiveMatches ?? 0) < 3 ? 1 : 0;
-                if (aFresh !== bFresh) return bFresh - aFresh;
-                const aScore = getEffectivePlayerRating(a, slot.positionType, true) + ((a.condition ?? 100) * 0.25);
-                const bScore = getEffectivePlayerRating(b, slot.positionType, true) + ((b.condition ?? 100) * 0.25);
-                return bScore - aScore;
-            });
+        const available = squad.filter(p => !usedIds.has(p.id) && !p.isInjured && !p.isSuspended);
+        const picked = pickBestCandidateForSlot(available, slot.positionType, (p) => {
+            const isFresh = (p.condition ?? 100) >= 78 && (p.consecutiveMatches ?? 0) < 3 ? 25 : 0;
+            return isFresh + getEffectivePlayerRating(p, slot.positionType, true) + ((p.condition ?? 100) * 0.25);
+        });
 
-        if (candidates.length > 0) {
-            nextStarterIds[idx] = candidates[0].id;
-            usedIds.add(candidates[0].id);
+        if (picked) {
+            nextStarterIds[idx] = picked.id;
+            usedIds.add(picked.id);
         } else {
-            const fallback = squad.find(p => !usedIds.has(p.id));
+            const fallback = pickBestCandidateForSlot(
+                squad.filter(p => !usedIds.has(p.id)),
+                slot.positionType,
+                (p) => getEffectivePlayerRating(p, slot.positionType, true)
+            );
             if (fallback) {
                 nextStarterIds[idx] = fallback.id;
                 usedIds.add(fallback.id);
@@ -342,7 +369,7 @@ export function computeRotatedXI(
 
 /**
  * Builds an alternative / backup XI prioritizing rested players not in primaryStarterIds
- * so the manager can rotate heavily before key cup fixtures.
+ * while strictly respecting natural positions whenever available.
  */
 export function computeAlternativeXI(
     squad: Player[],
@@ -358,20 +385,15 @@ export function computeAlternativeXI(
     const usedIds = new Set<number>();
 
     slots.forEach(slot => {
-        const candidates = pool
-            .filter(p => !usedIds.has(p.id))
-            .sort((a, b) => {
-                const aBackup = primarySet.has(a.id) ? 0 : 1;
-                const bBackup = primarySet.has(b.id) ? 0 : 1;
-                if (aBackup !== bBackup) return bBackup - aBackup;
-                const aScore = getEffectivePlayerRating(a, slot.positionType, true) + ((a.condition ?? 100) * 0.2);
-                const bScore = getEffectivePlayerRating(b, slot.positionType, true) + ((b.condition ?? 100) * 0.2);
-                return bScore - aScore;
-            });
+        const candidates = pool.filter(p => !usedIds.has(p.id));
+        const picked = pickBestCandidateForSlot(candidates, slot.positionType, (p) => {
+            const backupBonus = primarySet.has(p.id) ? 0 : 25;
+            return backupBonus + getEffectivePlayerRating(p, slot.positionType, true) + ((p.condition ?? 100) * 0.2);
+        });
 
-        if (candidates.length > 0) {
-            starterIds.push(candidates[0].id);
-            usedIds.add(candidates[0].id);
+        if (picked) {
+            starterIds.push(picked.id);
+            usedIds.add(picked.id);
         }
     });
 

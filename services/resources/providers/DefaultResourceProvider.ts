@@ -184,14 +184,21 @@ export class DefaultResourceProvider {
      * Resolve Player Face
      * Serves through community pack CDN / real photos without third-party scraping.
      */
-    public static resolvePlayerFace(playerId: number | string, meta?: { name?: string; photo?: string; isAcademyProduct?: boolean }): ResourceResolution | null {
+    public static resolvePlayerFace(
+        playerId: number | string,
+        meta?: { name?: string; photo?: string; isAcademyProduct?: boolean; rebornCount?: number; originalPlayerId?: number }
+    ): ResourceResolution | null {
         this.ensurePlayerPhotosPreload();
         const numId = Number(playerId);
-        const isGenerated = Boolean(meta?.isAcademyProduct) || (!isNaN(numId) && numId >= 1_000_000_000);
+        const isOfficialReborn = Boolean((meta?.rebornCount ?? 0) > 0 && !meta?.isAcademyProduct);
+        const lookupId = (isOfficialReborn && meta?.originalPlayerId && !isNaN(Number(meta.originalPlayerId)))
+            ? Number(meta.originalPlayerId)
+            : numId;
+        const isGenerated = Boolean(meta?.isAcademyProduct) || (!isOfficialReborn && !isNaN(numId) && numId >= 1_000_000_000);
 
-        // 1. Check playerPhotosById (only for catalog / non-generated IDs)
-        if (!isGenerated && !isNaN(numId) && numId > 0) {
-            const photoById = playerPhotosById[numId] || (playerPhotosById as Record<string, string>)[String(numId)];
+        // 1. Check playerPhotosById (only for catalog or official Reborn IDs)
+        if (!isGenerated && !isNaN(lookupId) && lookupId > 0) {
+            const photoById = playerPhotosById[lookupId] || (playerPhotosById as Record<string, string>)[String(lookupId)];
             if (photoById) {
                 return {
                     url: photoById,

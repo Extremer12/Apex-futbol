@@ -99,11 +99,15 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
         handleToggleAutoRotateTired,
     } = useTacticalLineup(gameState, dispatch, {
         onSwapCompleted: () => setMobileBenchOpen(false),
+        onSelectForSwap: () => setMobileBenchOpen(false),
     });
 
     const handlePitchPlayerTap = (player: Player) => {
-        // On mobile/touch viewports (<1024px), tapping a starter opens the quick-swap bench drawer directly
-        if (typeof window !== 'undefined' && window.innerWidth < 1024 && !selectedPlayerForSwap) {
+        if (selectedPlayerForSwap) {
+            baseHandlePlayerClick(player);
+            return;
+        }
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
             setSelectedPlayerForSwap(player);
             setMobileBenchOpen(true);
             return;
@@ -198,23 +202,97 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                 />
             </div>
 
-            {/* 1. COMPACT SINGLE-ROW BROADCAST HEADER */}
+            {/* 1. RESPONSIVE BROADCAST HEADER */}
             <header className="relative z-20 shrink-0 border-b border-white/10 bg-[#060913]/92 backdrop-blur-xl">
-                <div className="max-w-[1320px] mx-auto px-3 sm:px-5 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                    {/* Left: Back + Competition */}
-                    <div className="flex items-center gap-2 min-w-0">
+                {/* Mobile / Tablet (<1024px): 2 clean non-colliding rows */}
+                <div className="lg:hidden px-3 sm:px-5 py-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                         <button
                             type="button"
                             onClick={onBack}
                             disabled={isSimulating}
                             aria-label="Volver"
-                            className="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                            className="min-h-[36px] px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                         >
                             <ArrowLeft className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">Volver</span>
+                            <span>Volver</span>
                         </button>
-                        <div className="hidden md:flex items-center gap-1.5 min-w-0">
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border truncate max-w-[230px] ${
+
+                        <div className="flex items-center justify-center gap-1.5 min-w-0">
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                stageInfo.isPlayoffOrCup
+                                    ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)]/35 text-[var(--apex-gold)]'
+                                    : 'bg-white/5 border-white/10 text-slate-300'
+                            }`}>
+                                {stageInfo.competition} · {stageInfo.stage}
+                            </span>
+                            {stageInfo.isDerby && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-black uppercase tracking-wider shrink-0">
+                                    Clásico
+                                </span>
+                            )}
+                        </div>
+
+                        {opponentIntel ? (
+                            <button
+                                type="button"
+                                onClick={() => setMobileScoutOpen(prev => !prev)}
+                                className="min-h-[36px] px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-black tabular-nums flex items-center gap-1 cursor-pointer shrink-0"
+                                title="Ver comparativa frente al rival"
+                            >
+                                <span className="text-[var(--apex-gold)]">{xiMetrics.avgRating}</span>
+                                <span className="text-slate-500">vs</span>
+                                <span className="text-slate-200">{opponentIntel.ovr}</span>
+                            </button>
+                        ) : (
+                            <div className="w-12" />
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 pt-0.5">
+                        <div className="flex items-center justify-end gap-2 min-w-0">
+                            <span className={`text-xs sm:text-sm font-black uppercase tracking-wide leading-tight [text-wrap:balance] break-words text-right ${
+                                homeTeam?.id === gameState.team.id ? 'text-white' : 'text-slate-300'
+                            }`}>
+                                {homeTeam?.name}
+                            </span>
+                            <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center">
+                                {homeTeam && <TeamLogo team={homeTeam} priority className="w-full h-full object-contain drop-shadow" />}
+                            </div>
+                        </div>
+
+                        <span className="font-display text-xs sm:text-sm font-black italic text-[var(--apex-gold)] px-1 shrink-0">
+                            VS
+                        </span>
+
+                        <div className="flex items-center justify-start gap-2 min-w-0">
+                            <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center">
+                                {awayTeam && <TeamLogo team={awayTeam} priority className="w-full h-full object-contain drop-shadow" />}
+                            </div>
+                            <span className={`text-xs sm:text-sm font-black uppercase tracking-wide leading-tight [text-wrap:balance] break-words text-left ${
+                                awayTeam?.id === gameState.team.id ? 'text-white' : 'text-slate-300'
+                            }`}>
+                                {awayTeam?.name}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Desktop (>=1024px): Wide symmetric broadcast row */}
+                <div className="hidden lg:grid max-w-[1320px] mx-auto px-5 py-2 min-h-[3.75rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            disabled={isSimulating}
+                            aria-label="Volver"
+                            className="min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                            <span>Volver</span>
+                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                                 stageInfo.isPlayoffOrCup
                                     ? 'bg-[var(--apex-gold)]/15 border-[var(--apex-gold)]/35 text-[var(--apex-gold)]'
                                     : 'bg-white/5 border-white/10 text-slate-300'
@@ -234,58 +312,43 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                         </div>
                     </div>
 
-                    {/* Center: Symmetric Scoreboard Matchup */}
-                    <div className="flex items-center justify-center gap-2 sm:gap-3.5 min-w-0">
-                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            <span className={`text-[11px] sm:text-xs font-black uppercase tracking-wide truncate max-w-[72px] sm:max-w-[130px] text-right ${
+                    <div className="flex items-center justify-center gap-3.5">
+                        <div className="flex items-center justify-end gap-2.5">
+                            <span className={`text-sm font-black uppercase tracking-wide leading-tight [text-wrap:balance] text-right ${
                                 homeTeam?.id === gameState.team.id ? 'text-white' : 'text-slate-300'
                             }`}>
-                                {homeTeam?.shortName || homeTeam?.name}
+                                {homeTeam?.name}
                             </span>
-                            <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center">
+                            <div className="w-8 h-8 shrink-0 flex items-center justify-center">
                                 {homeTeam && <TeamLogo team={homeTeam} priority className="w-full h-full object-contain drop-shadow" />}
                             </div>
                         </div>
 
-                        <span className="font-display text-xs sm:text-sm font-black italic text-[var(--apex-gold)] px-1 shrink-0">
+                        <span className="font-display text-sm font-black italic text-[var(--apex-gold)] px-1 shrink-0">
                             VS
                         </span>
 
-                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            <div className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 flex items-center justify-center">
+                        <div className="flex items-center justify-start gap-2.5">
+                            <div className="w-8 h-8 shrink-0 flex items-center justify-center">
                                 {awayTeam && <TeamLogo team={awayTeam} priority className="w-full h-full object-contain drop-shadow" />}
                             </div>
-                            <span className={`text-[11px] sm:text-xs font-black uppercase tracking-wide truncate max-w-[72px] sm:max-w-[130px] text-left ${
+                            <span className={`text-sm font-black uppercase tracking-wide leading-tight [text-wrap:balance] text-left ${
                                 awayTeam?.id === gameState.team.id ? 'text-white' : 'text-slate-300'
                             }`}>
-                                {awayTeam?.shortName || awayTeam?.name}
+                                {awayTeam?.name}
                             </span>
                         </div>
                     </div>
 
-                    {/* Right: Stadium/Time (Desktop) or Quick Scout Trigger (Mobile) */}
                     <div className="flex items-center justify-end gap-2 min-w-0">
-                        <div className="hidden lg:block text-right min-w-0">
-                            <span className="text-[11px] font-bold text-slate-300 truncate block max-w-[230px]">
+                        <div className="text-right min-w-0">
+                            <span className="text-[11px] font-bold text-slate-300 block leading-tight [text-wrap:balance]">
                                 {stadiumName}
                             </span>
                             <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
                                 {kickoffTime} hs · {isHome ? 'Localía propia' : 'Visitante'}
                             </span>
                         </div>
-
-                        {opponentIntel && (
-                            <button
-                                type="button"
-                                onClick={() => setMobileScoutOpen(prev => !prev)}
-                                className="lg:hidden min-h-[36px] px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-black tabular-nums flex items-center gap-1 cursor-pointer shrink-0"
-                                title="Ver comparativa frente al rival"
-                            >
-                                <span className="text-[var(--apex-gold)]">{xiMetrics.avgRating}</span>
-                                <span className="text-slate-500">vs</span>
-                                <span className="text-slate-200">{opponentIntel.ovr}</span>
-                            </button>
-                        )}
                     </div>
                 </div>
             </header>
@@ -581,17 +644,17 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                         </div>
 
                         {selectedPlayerForSwap && (
-                            <div className="w-full max-w-[440px] bg-[var(--apex-gold)]/12 border border-[var(--apex-gold)]/45 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+                            <div className="w-full max-w-[440px] bg-[var(--apex-gold)]/15 border border-[var(--apex-gold)]/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2 min-w-0">
                                     <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--apex-gold)] shrink-0" />
                                     <p className="text-[11px] text-slate-100 truncate">
-                                        Cambiar a <strong className="font-black text-white">{selectedPlayerForSwap.name}</strong>
+                                        Cambiar con <strong className="font-black text-white">{selectedPlayerForSwap.name}</strong> · Toca un jugador en cancha
                                     </p>
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => setSelectedPlayerForSwap(null)}
-                                    className="px-2 py-0.5 rounded-md bg-white/10 text-[10px] font-bold text-white shrink-0 cursor-pointer"
+                                    className="min-h-[28px] px-2.5 py-0.5 rounded-md bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white shrink-0 cursor-pointer"
                                 >
                                     Cancelar
                                 </button>
@@ -663,10 +726,7 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                 <div className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end bg-black/70 backdrop-blur-sm">
                     <div
                         className="flex-1"
-                        onClick={() => {
-                            setMobileBenchOpen(false);
-                            setSelectedPlayerForSwap(null);
-                        }}
+                        onClick={() => setMobileBenchOpen(false)}
                     />
                     <div className="max-h-[68dvh] bg-[#080D1A] border-t border-white/15 rounded-t-3xl p-4 flex flex-col gap-3 overflow-hidden shadow-2xl">
                         <div className="flex items-center justify-between gap-2 shrink-0">
@@ -677,15 +737,14 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                                         : 'Banco y Convocatoria'}
                                 </h3>
                                 <p className="text-[10px] text-slate-400">
-                                    Toca un jugador para realizar el cambio inmediato
+                                    {selectedPlayerForSwap
+                                        ? 'Toca un jugador de la lista para completar el cambio'
+                                        : 'Toca un jugador para seleccionarlo y luego toca a quién sale en cancha'}
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setMobileBenchOpen(false);
-                                    setSelectedPlayerForSwap(null);
-                                }}
+                                onClick={() => setMobileBenchOpen(false)}
                                 aria-label="Cerrar banco"
                                 className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white shrink-0 cursor-pointer"
                             >
@@ -714,6 +773,7 @@ export const FullScreenPreMatchTactics: React.FC<FullScreenPreMatchTacticsProps>
                                 onDropOnBenchZone={handleDropOnBenchZone}
                                 onPlayerClick={baseHandlePlayerClick}
                                 onStartSwap={handleStartSwap}
+                                swapOnRowClick={true}
                             />
                         </div>
                     </div>

@@ -94,7 +94,12 @@ export const PenaltyShootoutStage: React.FC<PenaltyShootoutStageProps> = ({
 
     const homeKicks = kicks.filter(k => k.side === 'home');
     const awayKicks = kicks.filter(k => k.side === 'away');
-    const totalSlots = Math.max(5, homeKicks.length, awayKicks.length);
+    const revealedHomeCount = homeKicks.filter(k => k.index < revealedCount).length;
+    const revealedAwayCount = awayKicks.filter(k => k.index < revealedCount).length;
+    const nextActiveSlot = revealedCount < kicks.length
+        ? (kicks[revealedCount].side === 'home' ? revealedHomeCount + 1 : revealedAwayCount + 1)
+        : Math.max(revealedHomeCount, revealedAwayCount);
+    const totalSlots = Math.max(5, revealedHomeCount, revealedAwayCount, nextActiveSlot);
 
     const winnerTeam = finalPenalties.home > finalPenalties.away ? homeTeam : awayTeam;
 
