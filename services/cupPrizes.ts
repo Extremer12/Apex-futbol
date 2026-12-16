@@ -144,6 +144,9 @@ function getChampionBonus(cupKey: keyof GameState['cups'], leagueScale: number):
         case 'segundaEspPlayoffs': return 3_000_000;
         case 'serieBItaPlayoffs': return 3_000_000;
         case 'bundesligaRelegationPlayoff': return 2_500_000;
+        case 'eredivisieRelegationPlayoff': return 1_800_000;
+        case 'primeiraLigaRelegationPlayoff': return 1_800_000;
+        case 'uruguayPlayoffs': return 800_000;
         case 'copaIntercontinental': return 5_000_000;
         default:
             return Math.max(250_000, Math.round(2_200_000 * leagueScale));

@@ -1,4 +1,5 @@
 import { Team, LeagueId } from '../../types';
+import { createGenericSquad } from './squadHelpers';
 
 export const copaDePrimeraTeams: Team[] = [
     {
@@ -234,7 +235,7 @@ export const copaDePrimeraTeams: Team[] = [
         id: 990,
         name: 'General Caballero JLM',
         logo: 'https://cdn.jsdelivr.net/gh/Extremer12/community-data-packs@main/Copa%20de%20Primera/paraguay_general-caballero-jlm.football-logos.cc.svg',
-        leagueId: LeagueId.COPA_DE_PRIMERA,
+        leagueId: LeagueId.DIVISION_INTERMEDIA_PAR,
         budget: 5000000,
         transferBudget: 1300000,
         tier: 'Lower',
@@ -286,7 +287,7 @@ export const copaDePrimeraTeams: Team[] = [
         id: 992,
         name: 'Club Atlético Tembetary',
         logo: 'https://cdn.jsdelivr.net/gh/Extremer12/community-data-packs@main/Copa%20de%20Primera/paraguay_club-atletico-tembetary.football-logos.cc.svg',
-        leagueId: LeagueId.COPA_DE_PRIMERA,
+        leagueId: LeagueId.DIVISION_INTERMEDIA_PAR,
         budget: 4500000,
         transferBudget: 1100000,
         tier: 'Lower',
@@ -359,5 +360,20 @@ export const copaDePrimeraTeams: Team[] = [
             { id: 99411, name: 'Carlos Díaz', position: 'DEL', rating: 72, potential: 73, age: 28, value: 800000, wage: 8000, morale: 'Normal', contractYears: 2 },
             { id: 99412, name: 'Jorge Quintana', position: 'DEL', rating: 71, potential: 73, age: 25, value: 700000, wage: 7000, morale: 'Normal', contractYears: 2 }
         ]
-    }
+    },
+    // División Intermedia Paraguay (14 restantes + 990 & 992 = 16 clubes)
+    { id: 2501, name: 'Sol de América', shortName: 'Sol de América', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 3200000, transferBudget: 800000, tier: 'Top', teamMorale: 'Contento', primaryColor: '#0038A8', secondaryColor: '#FFFFFF', squad: createGenericSquad(250101, 'Sol de América', 68, '#0038A8', '#FFFFFF') },
+    { id: 2502, name: 'Tacuary FBC', shortName: 'Tacuary', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2900000, transferBudget: 700000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: createGenericSquad(250201, 'Tacuary', 67, '#000000', '#FFFFFF') },
+    { id: 2503, name: 'Resistencia SC', shortName: 'Resistencia', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2600000, transferBudget: 600000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#0072CE', secondaryColor: '#FFFFFF', squad: createGenericSquad(250301, 'Resistencia', 66, '#0072CE', '#FFFFFF') },
+    { id: 2504, name: 'Guaireña FC', shortName: 'Guaireña', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2700000, transferBudget: 650000, tier: 'Mid', teamMorale: 'Contento', primaryColor: '#87CEEB', secondaryColor: '#FFFFFF', squad: createGenericSquad(250401, 'Guaireña', 67, '#87CEEB', '#FFFFFF') },
+    { id: 2505, name: '12 de Octubre (I)', shortName: '12 de Octubre', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2500000, transferBudget: 550000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#0038A8', secondaryColor: '#FFFFFF', squad: createGenericSquad(250501, '12 de Octubre', 66, '#0038A8', '#FFFFFF') },
+    { id: 2506, name: 'Deportivo Santaní', shortName: 'Santaní', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2400000, transferBudget: 500000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: createGenericSquad(250601, 'Santaní', 66, '#000000', '#FFFFFF') },
+    { id: 2507, name: 'Independiente CG', shortName: 'Independiente CG', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2500000, transferBudget: 550000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#0038A8', secondaryColor: '#FFFFFF', squad: createGenericSquad(250701, 'Independiente CG', 66, '#0038A8', '#FFFFFF') },
+    { id: 2508, name: 'Fernando de la Mora', shortName: 'Fdo. de la Mora', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2300000, transferBudget: 480000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(250801, 'Fdo. Mora', 65, '#C8102E', '#FFFFFF') },
+    { id: 2509, name: 'Deportivo Capiatá', shortName: 'Capiatá', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2400000, transferBudget: 520000, tier: 'Mid', teamMorale: 'Contento', primaryColor: '#002B7F', secondaryColor: '#FFD100', squad: createGenericSquad(250901, 'Capiatá', 66, '#002B7F', '#FFD100') },
+    { id: 2510, name: 'Encarnación FC', shortName: 'Encarnación', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2300000, transferBudget: 480000, tier: 'Lower', teamMorale: 'Contento', primaryColor: '#00843D', secondaryColor: '#FFFFFF', squad: createGenericSquad(251001, 'Encarnación', 65, '#00843D', '#FFFFFF') },
+    { id: 2511, name: 'Sportivo Carapeguá', shortName: 'Carapeguá', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2200000, transferBudget: 450000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(251101, 'Carapeguá', 65, '#C8102E', '#FFFFFF') },
+    { id: 2512, name: 'Pastoreo FC', shortName: 'Pastoreo', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2100000, transferBudget: 420000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#006847', secondaryColor: '#FFFFFF', squad: createGenericSquad(251201, 'Pastoreo', 64, '#006847', '#FFFFFF') },
+    { id: 2513, name: 'Guaraní de Fram', shortName: 'Guaraní Fram', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2100000, transferBudget: 420000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#FFD100', secondaryColor: '#000000', squad: createGenericSquad(251301, 'Guaraní Fram', 64, '#FFD100', '#000000') },
+    { id: 2514, name: 'River Plate (PAR)', shortName: 'River Plate PY', logo: '', leagueId: LeagueId.DIVISION_INTERMEDIA_PAR, budget: 2200000, transferBudget: 450000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#FFFFFF', secondaryColor: '#C8102E', squad: createGenericSquad(251401, 'River PY', 65, '#FFFFFF', '#C8102E') },
 ];

@@ -888,7 +888,7 @@ export function handleCupProgression(
         triggerWeek: number;
         maxWeek: number;
     }> = [
-        { key: 'mlsCupPlayoffs', id: 'mls_cup_playoffs', name: 'MLS Cup Playoffs', comp: 'MLS_Cup_Playoffs', leagueId: LeagueId.MLS, triggerWeek: 26, maxWeek: 29 },
+        { key: 'mlsCupPlayoffs', id: 'mls_cup_playoffs', name: 'MLS Cup Playoffs', comp: 'MLS_Cup_Playoffs', leagueId: LeagueId.MLS, triggerWeek: 34, maxWeek: 37 },
         { key: 'liguillaMx', id: 'liguilla_liga_mx', name: 'Liguilla Liga MX', comp: 'Liguilla_Liga_MX', leagueId: LeagueId.LIGA_MX, triggerWeek: 34, maxWeek: 37 },
     ];
 
@@ -946,7 +946,7 @@ export function handleCupProgression(
 
     // 10. European Promotion & Relegation Playoffs (Championship, Segunda España, Serie B, Bundesliga 16th vs 3rd)
     const euroPromoSpecs: Array<{
-        key: 'championshipPlayoffs' | 'segundaEspPlayoffs' | 'serieBItaPlayoffs';
+        key: 'championshipPlayoffs' | 'segundaEspPlayoffs' | 'serieBItaPlayoffs' | 'uruguayPlayoffs';
         id: string;
         name: string;
         comp: Match['competition'];
@@ -956,6 +956,7 @@ export function handleCupProgression(
         { key: 'championshipPlayoffs', id: 'championship_playoffs', name: 'Playoffs Championship', comp: 'Championship_Playoffs', leagueId: LeagueId.CHAMPIONSHIP, triggerWeek: 46 },
         { key: 'segundaEspPlayoffs', id: 'segunda_esp_playoffs', name: 'Playoffs Segunda División', comp: 'Segunda_Esp_Playoffs', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, triggerWeek: 42 },
         { key: 'serieBItaPlayoffs', id: 'serie_b_ita_playoffs', name: 'Playoffs Serie B', comp: 'Serie_B_Ita_Playoffs', leagueId: LeagueId.SERIE_B_ITA, triggerWeek: 38 },
+        { key: 'uruguayPlayoffs', id: 'uruguay_playoffs', name: 'Playoffs Segunda Uruguay', comp: 'Uruguay_Playoffs', leagueId: LeagueId.SEGUNDA_DIVISION_URU, triggerWeek: 26 },
     ];
 
     for (const spec of euroPromoSpecs) {
@@ -1002,33 +1003,49 @@ export function handleCupProgression(
         }
     }
 
-    // Bundesliga Relegation Playoff (16th Bundesliga vs 3rd 2. Bundesliga, two-legged)
-    const bundPlayoff = updatedCups.bundesligaRelegationPlayoff;
-    if (simulatedWeek >= 34 && (!bundPlayoff || !bundPlayoff.rounds || bundPlayoff.rounds.length === 0)) {
-        const bundTable = [...(leagueTables[LeagueId.BUNDESLIGA] || [])].sort((a, b) =>
-            b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
-        );
-        const zweTable = [...(leagueTables[LeagueId.ZWEITE_BUNDESLIGA] || [])].sort((a, b) =>
-            b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
-        );
-        if (bundTable.length >= 16 && zweTable.length >= 3) {
-            const bund16 = bundTable[15].teamId;
-            const zwe3 = zweTable[2].teamId;
-            const leg1: Match = { week: 35, homeTeamId: bund16, awayTeamId: zwe3, competition: 'Bundesliga_Relegation_Playoff', isCupMatch: true, isMidweek: false };
-            const leg2: Match = { week: 36, homeTeamId: zwe3, awayTeamId: bund16, competition: 'Bundesliga_Relegation_Playoff', isCupMatch: true, isMidweek: false };
-            updatedCups.bundesligaRelegationPlayoff = {
-                id: 'bundesliga_relegation_playoff',
-                name: 'Promoción Bundesliga',
-                type: 'knockout',
-                phase: 'knockout',
-                rounds: [{ name: 'Final', fixtures: [leg1], secondLegFixtures: [leg2], completed: false }],
-                currentRoundIndex: 0,
-                statistics: { topScorers: [], championsHistory: bundPlayoff?.statistics?.championsHistory || [] }
-            };
-            pushToSchedule(leg1, leg2);
+    // Relegation Playoffs (16th Div1 vs 3rd Div2, two-legged): Bundesliga, Eredivisie, Primeira Liga
+    const relPlayoffSpecs: Array<{
+        key: 'bundesligaRelegationPlayoff' | 'eredivisieRelegationPlayoff' | 'primeiraLigaRelegationPlayoff';
+        id: string;
+        name: string;
+        comp: Match['competition'];
+        div1: LeagueId;
+        div2: LeagueId;
+        triggerWeek: number;
+    }> = [
+        { key: 'bundesligaRelegationPlayoff', id: 'bundesliga_relegation_playoff', name: 'Promoción Bundesliga', comp: 'Bundesliga_Relegation_Playoff', div1: LeagueId.BUNDESLIGA, div2: LeagueId.ZWEITE_BUNDESLIGA, triggerWeek: 34 },
+        { key: 'eredivisieRelegationPlayoff', id: 'eredivisie_relegation_playoff', name: 'Promoción Eredivisie', comp: 'Eredivisie_Relegation_Playoff', div1: LeagueId.EREDIVISIE, div2: LeagueId.EERSTEDIVISIE, triggerWeek: 38 },
+        { key: 'primeiraLigaRelegationPlayoff', id: 'primeira_liga_relegation_playoff', name: 'Promoción Primeira Liga', comp: 'Primeira_Liga_Relegation_Playoff', div1: LeagueId.PRIMEIRA_LIGA, div2: LeagueId.LIGA_PORTUGAL_2, triggerWeek: 34 },
+    ];
+
+    for (const rSpec of relPlayoffSpecs) {
+        const relCup = updatedCups[rSpec.key];
+        if (simulatedWeek >= rSpec.triggerWeek && (!relCup || !relCup.rounds || relCup.rounds.length === 0)) {
+            const d1Table = [...(leagueTables[rSpec.div1] || [])].sort((a, b) =>
+                b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+            );
+            const d2Table = [...(leagueTables[rSpec.div2] || [])].sort((a, b) =>
+                b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+            );
+            if (d1Table.length >= 16 && d2Table.length >= 3) {
+                const div1_16 = d1Table[15].teamId;
+                const div2_3 = d2Table[2].teamId;
+                const leg1: Match = { week: rSpec.triggerWeek + 1, homeTeamId: div1_16, awayTeamId: div2_3, competition: rSpec.comp, isCupMatch: true, isMidweek: false };
+                const leg2: Match = { week: rSpec.triggerWeek + 2, homeTeamId: div2_3, awayTeamId: div1_16, competition: rSpec.comp, isCupMatch: true, isMidweek: false };
+                updatedCups[rSpec.key] = {
+                    id: rSpec.id,
+                    name: rSpec.name,
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [{ name: 'Final', fixtures: [leg1], secondLegFixtures: [leg2], completed: false }],
+                    currentRoundIndex: 0,
+                    statistics: { topScorers: [], championsHistory: relCup?.statistics?.championsHistory || [] }
+                };
+                pushToSchedule(leg1, leg2);
+            }
+        } else if (relCup?.rounds?.length && !relCup.winnerId) {
+            updatedCups[rSpec.key] = advanceCupRound(relCup, teams, rSpec.triggerWeek + 2, updatedSchedule, season);
         }
-    } else if (bundPlayoff?.rounds?.length && !bundPlayoff.winnerId) {
-        updatedCups.bundesligaRelegationPlayoff = advanceCupRound(bundPlayoff, teams, 36, updatedSchedule, season);
     }
 
     return {

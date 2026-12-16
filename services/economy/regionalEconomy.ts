@@ -6,12 +6,15 @@ export const SOUTH_AMERICAN_LEAGUES = new Set<string>([
     LeagueId.BRASILEIRAO,
     LeagueId.SERIE_B_BR,
     LeagueId.COPA_DE_PRIMERA,
+    LeagueId.DIVISION_INTERMEDIA_PAR,
     LeagueId.PRIMERA_DIVISION_CHILE,
     LeagueId.PRIMERA_B_CHILE,
     LeagueId.PRIMERA_A_COLOMBIA,
     LeagueId.PRIMERA_B_COLOMBIA,
     LeagueId.LIGA_URUGUAYA,
+    LeagueId.SEGUNDA_DIVISION_URU,
     LeagueId.LIGA_ECUADOR,
+    LeagueId.SERIE_B_ECU,
 ]);
 
 export const NORTH_AMERICAN_LEAGUES = new Set<string>([
@@ -81,6 +84,11 @@ export const getRegionalWageScale = (leagueId?: string, tier: Team['tier'] = 'Mi
         case LeagueId.EREDIVISIE:
         case 'EREDIVISIE':
             return tier === 'Top' ? 0.65 : 0.42;
+        case LeagueId.LIGA_PORTUGAL_2:
+        case 'LIGA_PORTUGAL_2':
+        case LeagueId.EERSTEDIVISIE:
+        case 'EERSTEDIVISIE':
+            return 0.24;
         case LeagueId.MLS:
         case 'MLS':
             return tier === 'Top' ? 0.58 : 0.36;
@@ -88,6 +96,12 @@ export const getRegionalWageScale = (leagueId?: string, tier: Team['tier'] = 'Mi
         case 'PRIMERA_B_CHILE':
         case LeagueId.PRIMERA_B_COLOMBIA:
         case 'PRIMERA_B_COLOMBIA':
+        case LeagueId.DIVISION_INTERMEDIA_PAR:
+        case 'DIVISION_INTERMEDIA_PAR':
+        case LeagueId.SEGUNDA_DIVISION_URU:
+        case 'SEGUNDA_DIVISION_URU':
+        case LeagueId.SERIE_B_ECU:
+        case 'SERIE_B_ECU':
             return 0.15;
         case 'AFC':
             return tier === 'Top' ? 0.85 : 0.35;
@@ -176,6 +190,12 @@ export const getBaseWeeklyIncome = (leagueId: string): number => {
             return 75_000;
         case LeagueId.PRIMERA_B_COLOMBIA:
         case 'PRIMERA_B_COLOMBIA':
+        case LeagueId.DIVISION_INTERMEDIA_PAR:
+        case 'DIVISION_INTERMEDIA_PAR':
+        case LeagueId.SEGUNDA_DIVISION_URU:
+        case 'SEGUNDA_DIVISION_URU':
+        case LeagueId.SERIE_B_ECU:
+        case 'SERIE_B_ECU':
             return 22_000;
         case LeagueId.PRIMEIRA_LIGA:
         case 'PRIMEIRA_LIGA':
@@ -183,6 +203,11 @@ export const getBaseWeeklyIncome = (leagueId: string): number => {
         case LeagueId.EREDIVISIE:
         case 'EREDIVISIE':
             return 600_000;
+        case LeagueId.LIGA_PORTUGAL_2:
+        case 'LIGA_PORTUGAL_2':
+        case LeagueId.EERSTEDIVISIE:
+        case 'EERSTEDIVISIE':
+            return 95_000;
         case LeagueId.LIGA_URUGUAYA:
         case 'LIGA_URUGUAYA':
         case LeagueId.LIGA_ECUADOR:
@@ -264,12 +289,23 @@ export const calculatePrizeMoney = (leagueId: string, position: number): number 
             baseAmount = 6_000_000; break;
         case LeagueId.PRIMERA_B_COLOMBIA:
         case 'PRIMERA_B_COLOMBIA':
+        case LeagueId.DIVISION_INTERMEDIA_PAR:
+        case 'DIVISION_INTERMEDIA_PAR':
+        case LeagueId.SEGUNDA_DIVISION_URU:
+        case 'SEGUNDA_DIVISION_URU':
+        case LeagueId.SERIE_B_ECU:
+        case 'SERIE_B_ECU':
             baseAmount = 1_500_000; break;
         case LeagueId.PRIMEIRA_LIGA:
         case 'PRIMEIRA_LIGA':
         case LeagueId.EREDIVISIE:
         case 'EREDIVISIE':
             baseAmount = 38_000_000; break;
+        case LeagueId.LIGA_PORTUGAL_2:
+        case 'LIGA_PORTUGAL_2':
+        case LeagueId.EERSTEDIVISIE:
+        case 'EERSTEDIVISIE':
+            baseAmount = 4_500_000; break;
         case LeagueId.LIGA_URUGUAYA:
         case 'LIGA_URUGUAYA':
         case LeagueId.LIGA_ECUADOR:

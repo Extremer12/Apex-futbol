@@ -26,10 +26,13 @@ const SOUTH_AMERICA_LEAGUES = new Set<string>([
     LeagueId.LIGA_EXPANSION_MX,
     LeagueId.PRIMERA_DIVISION_CHILE,
     LeagueId.PRIMERA_B_CHILE,
+    LeagueId.DIVISION_INTERMEDIA_PAR,
     LeagueId.PRIMERA_A_COLOMBIA,
     LeagueId.PRIMERA_B_COLOMBIA,
     LeagueId.LIGA_URUGUAYA,
+    LeagueId.SEGUNDA_DIVISION_URU,
     LeagueId.LIGA_ECUADOR,
+    LeagueId.SERIE_B_ECU,
     LeagueId.MLS
 ]);
 
@@ -94,6 +97,9 @@ function getCompetitionDetails(compName?: string, isCupMatch?: boolean, isMidwee
     else if (comp.includes('Segunda_Esp_Playoffs')) label = 'Playoffs Segunda División';
     else if (comp.includes('Serie_B_Ita_Playoffs')) label = 'Playoffs Serie B';
     else if (comp.includes('Bundesliga_Relegation_Playoff')) label = 'Promoción Bundesliga';
+    else if (comp.includes('Eredivisie_Relegation_Playoff')) label = 'Promoción Eredivisie';
+    else if (comp.includes('Primeira_Liga_Relegation_Playoff')) label = 'Promoción Primeira Liga';
+    else if (comp.includes('Uruguay_Playoffs')) label = 'Playoffs Segunda División Uruguay';
 
     return {
         label,

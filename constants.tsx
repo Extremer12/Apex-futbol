@@ -16,7 +16,7 @@ import { ligaMxTeams, ligaExpansionMxTeams } from './data/teams/ligaMx';
 import { chileanTeams, chileanExpansionTeams } from './data/teams/ligaChile';
 import { colombianTeams, colombianExpansionTeams } from './data/teams/ligaColombia';
 import { segundaDivisionTeams, zweiteBundesligaTeams, serieBItaTeams } from './data/teams/secondDivisions';
-import { primeiraLigaTeams, eredivisieTeams } from './data/teams/europeExpansion';
+import { primeiraLigaTeams, ligaPortugal2Teams, eredivisieTeams, eersteDivisieTeams } from './data/teams/europeExpansion';
 import { mlsTeams, uruguayExpansionTeams, ecuadorExpansionTeams } from './data/teams/americasExpansion';
 import { SOUTH_AMERICAN_EXTRA_TEAMS } from './data/teams/southAmericanClubs';
 import { WORLD_CWC_GUEST_CLUBS } from './data/teams/worldCwcClubs';
@@ -46,7 +46,9 @@ const rawTeams: Team[] = [
   ...(colombianTeams || []),
   ...(colombianExpansionTeams || []),
   ...(primeiraLigaTeams || []),
+  ...(ligaPortugal2Teams || []),
   ...(eredivisieTeams || []),
+  ...(eersteDivisieTeams || []),
   ...(uruguayExpansionTeams || []),
   ...(ecuadorExpansionTeams || []),
   ...(mlsTeams || []),

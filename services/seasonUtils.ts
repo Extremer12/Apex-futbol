@@ -61,11 +61,11 @@ function getMaxLeagueWeek(userLeagueId: LeagueId | string): number {
     if (userLeagueId === LeagueId.PRIMERA_NACIONAL) return 38;
     if (userLeagueId === LeagueId.CHAMPIONSHIP) return 46;
     if (userLeagueId === LeagueId.SEGUNDA_DIVISION_ESP) return 42;
-    if (userLeagueId === LeagueId.BUNDESLIGA || userLeagueId === LeagueId.ZWEITE_BUNDESLIGA || userLeagueId === LeagueId.LIGUE_1 || userLeagueId === LeagueId.LIGUE_2 || userLeagueId === LeagueId.LIGA_MX) return 34;
-    if (userLeagueId === LeagueId.PRIMERA_DIVISION_CHILE || userLeagueId === LeagueId.PRIMERA_B_CHILE || userLeagueId === LeagueId.PRIMERA_B_COLOMBIA) return 30;
+    if (userLeagueId === LeagueId.BUNDESLIGA || userLeagueId === LeagueId.ZWEITE_BUNDESLIGA || userLeagueId === LeagueId.LIGUE_1 || userLeagueId === LeagueId.LIGUE_2 || userLeagueId === LeagueId.LIGA_MX || userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.LIGA_PORTUGAL_2 || userLeagueId === LeagueId.EREDIVISIE) return 34;
+    if (userLeagueId === LeagueId.PRIMERA_DIVISION_CHILE || userLeagueId === LeagueId.PRIMERA_B_CHILE || userLeagueId === LeagueId.PRIMERA_B_COLOMBIA || userLeagueId === LeagueId.DIVISION_INTERMEDIA_PAR || userLeagueId === LeagueId.LIGA_URUGUAYA || userLeagueId === LeagueId.LIGA_ECUADOR) return 30;
     if (userLeagueId === LeagueId.COPA_DE_PRIMERA) return 44;
-    if (userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.EREDIVISIE || userLeagueId === LeagueId.MLS || userLeagueId === LeagueId.LIGA_EXPANSION_MX) return 26;
-    if (userLeagueId === LeagueId.LIGA_URUGUAYA || userLeagueId === LeagueId.LIGA_ECUADOR) return 22;
+    if (userLeagueId === LeagueId.MLS || userLeagueId === LeagueId.LIGA_EXPANSION_MX || userLeagueId === LeagueId.SEGUNDA_DIVISION_URU) return 26;
+    if (userLeagueId === LeagueId.SERIE_B_ECU) return 22;
     return 38;
 }
 
@@ -435,6 +435,9 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         ['Playoffs Segunda División', workingCups?.segundaEspPlayoffs],
         ['Playoffs Serie B', workingCups?.serieBItaPlayoffs],
         ['Promoción Bundesliga', workingCups?.bundesligaRelegationPlayoff],
+        ['Promoción Eredivisie', workingCups?.eredivisieRelegationPlayoff],
+        ['Promoción Primeira Liga', workingCups?.primeiraLigaRelegationPlayoff],
+        ['Playoffs Segunda División Uruguay', workingCups?.uruguayPlayoffs],
         ['Mundial de Clubes FIFA', workingCups?.clubWorldCup],
         ['Copa Intercontinental', workingCups?.copaIntercontinental],
     ];
@@ -567,6 +570,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
 
         // Paraguay
         buildLeagueChamp('Copa de Primera', 'Paraguay', 'Liga', LeagueId.COPA_DE_PRIMERA, 'Campeón'),
+        buildLeagueChamp('División Intermedia', 'Paraguay', 'Ascenso', LeagueId.DIVISION_INTERMEDIA_PAR, 'Campeón Ascenso'),
         buildCupChamp('Copa Paraguay', 'COPA_PARAGUAY', 'Paraguay', 'Copa', workingCups?.copaParaguay, 'Campeón'),
         buildCupChamp('Supercopa Paraguay', 'SUPERCOPA_PARAGUAY', 'Paraguay', 'Copa', workingCups?.supercopaParaguay, 'Supercampeón'),
 
@@ -596,17 +600,24 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         buildLeagueChamp('Liga Portugal Betclic', 'Portugal', 'Liga', LeagueId.PRIMEIRA_LIGA, 'Campeão'),
         buildCupChamp('Taça de Portugal', 'TACA_DE_PORTUGAL', 'Portugal', 'Copa', workingCups?.tacaPortugal, 'Campeão'),
         buildCupChamp('Supertaça de Portugal', 'SUPERTACA_PORTUGAL', 'Portugal', 'Copa', workingCups?.supertacaPortugal, 'Supercampeão'),
+        buildLeagueChamp('Liga Portugal 2', 'Portugal', 'Ascenso', LeagueId.LIGA_PORTUGAL_2, 'Campeão Ascenso'),
+        buildCupChamp('Promoción Primeira Liga', 'PRIMEIRA_LIGA_RELEGATION_PLAYOFF', 'Portugal', 'Ascenso', workingCups?.primeiraLigaRelegationPlayoff, 'Permanencia / Ascenso'),
         buildLeagueChamp('Eredivisie', 'Países Bajos', 'Liga', LeagueId.EREDIVISIE, 'Kampioen'),
         buildCupChamp('KNVB Beker', 'KNVB_BEKER', 'Países Bajos', 'Copa', workingCups?.knvbBeker, 'Campeón'),
         buildCupChamp('Johan Cruyff Shield', 'JOHAN_CRUYFF_SHIELD', 'Países Bajos', 'Copa', workingCups?.johanCruyffShield, 'Supercampeón'),
+        buildLeagueChamp('Keuken Kampioen Divisie', 'Países Bajos', 'Ascenso', LeagueId.EERSTEDIVISIE, 'Campeón Ascenso'),
+        buildCupChamp('Promoción Eredivisie', 'EREDIVISIE_RELEGATION_PLAYOFF', 'Países Bajos', 'Ascenso', workingCups?.eredivisieRelegationPlayoff, 'Permanencia / Ascenso'),
 
         // Uruguay & Ecuador
         buildLeagueChamp('Liga AUF Uruguaya', 'Uruguay', 'Liga', LeagueId.LIGA_URUGUAYA, 'Campeón Uruguayo'),
         buildCupChamp('Copa AUF Uruguay', 'COPA_URUGUAY', 'Uruguay', 'Copa', workingCups?.copaUruguay, 'Campeón'),
         buildCupChamp('Supercopa Uruguaya', 'SUPERCOPA_URUGUAY', 'Uruguay', 'Copa', workingCups?.supercopaUruguay, 'Supercampeón'),
+        buildLeagueChamp('Segunda División Profesional', 'Uruguay', 'Ascenso', LeagueId.SEGUNDA_DIVISION_URU, 'Campeón Ascenso'),
+        buildCupChamp('Playoffs Segunda División Uruguay', 'URUGUAY_PLAYOFFS', 'Uruguay', 'Ascenso', workingCups?.uruguayPlayoffs, '3º Ascenso'),
         buildLeagueChamp('LigaPro Serie A', 'Ecuador', 'Liga', LeagueId.LIGA_ECUADOR, 'Campeón Ecuador'),
         buildCupChamp('Copa Ecuador', 'COPA_ECUADOR', 'Ecuador', 'Copa', workingCups?.copaEcuador, 'Campeón'),
         buildCupChamp('Supercopa Ecuador', 'SUPERCOPA_ECUADOR', 'Ecuador', 'Copa', workingCups?.supercopaEcuador, 'Supercampeón'),
+        buildLeagueChamp('LigaPro Serie B', 'Ecuador', 'Ascenso', LeagueId.SERIE_B_ECU, 'Campeón Ascenso'),
     ];
 
     // Ascensos y Descensos calculation specifically for active context
@@ -643,9 +654,14 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
             [LeagueId.SERIE_A]: LeagueId.SERIE_B_ITA,
             [LeagueId.LIGUE_1]: LeagueId.LIGUE_2,
             [LeagueId.BRASILEIRAO]: LeagueId.SERIE_B_BR,
+            [LeagueId.COPA_DE_PRIMERA]: LeagueId.DIVISION_INTERMEDIA_PAR,
             [LeagueId.LIGA_MX]: LeagueId.LIGA_EXPANSION_MX,
             [LeagueId.PRIMERA_DIVISION_CHILE]: LeagueId.PRIMERA_B_CHILE,
             [LeagueId.PRIMERA_A_COLOMBIA]: LeagueId.PRIMERA_B_COLOMBIA,
+            [LeagueId.LIGA_URUGUAYA]: LeagueId.SEGUNDA_DIVISION_URU,
+            [LeagueId.LIGA_ECUADOR]: LeagueId.SERIE_B_ECU,
+            [LeagueId.PRIMEIRA_LIGA]: LeagueId.LIGA_PORTUGAL_2,
+            [LeagueId.EREDIVISIE]: LeagueId.EERSTEDIVISIE,
         };
         const lowerLeagueId = lowerLeagueMap[userLeagueId];
         const div2Table = lowerLeagueId ? (gameState.leagueTables[lowerLeagueId] || []) : [];
@@ -656,14 +672,23 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         const slots = [
             LeagueId.PRIMERA_DIVISION_CHILE,
             LeagueId.PRIMERA_A_COLOMBIA,
+            LeagueId.LIGA_ECUADOR,
             LeagueId.LIGA_MX,
             LeagueId.BUNDESLIGA,
-            LeagueId.LIGUE_1
+            LeagueId.LIGUE_1,
+            LeagueId.EREDIVISIE,
+            LeagueId.PRIMEIRA_LIGA
         ].includes(userLeagueId as LeagueId) ? 2 : (userLeagueId === LeagueId.BRASILEIRAO ? 4 : 3);
 
         if (lowerLeagueId && sortedDiv2.length > 0) {
             relegatedTeams = sortedDiv1.slice(-slots).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
-            promotedTeams = sortedDiv2.slice(0, slots).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
+            if (userLeagueId === LeagueId.LIGA_URUGUAYA) {
+                const direct2 = sortedDiv2.slice(0, 2).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
+                const poWinner = findTeam(workingCups?.uruguayPlayoffs?.winnerId) || findTeam(sortedDiv2[2]?.teamId);
+                promotedTeams = poWinner && !direct2.some(t => t.id === poWinner.id) ? [...direct2, poWinner] : sortedDiv2.slice(0, 3).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
+            } else {
+                promotedTeams = sortedDiv2.slice(0, slots).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
+            }
         }
     }
 

@@ -166,11 +166,11 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     const brazilianTeams = [...byLeague(LeagueId.BRASILEIRAO), ...byLeague(LeagueId.SERIE_B_BR)];
     const colombianTeams = [...byLeague(LeagueId.PRIMERA_A_COLOMBIA), ...byLeague(LeagueId.PRIMERA_B_COLOMBIA)];
     const chileanTeams = [...byLeague(LeagueId.PRIMERA_DIVISION_CHILE), ...byLeague(LeagueId.PRIMERA_B_CHILE)];
-    const portugueseTeams = byLeague(LeagueId.PRIMEIRA_LIGA);
-    const dutchTeams = byLeague(LeagueId.EREDIVISIE);
-    const paraguayanTeams = byLeague(LeagueId.COPA_DE_PRIMERA);
-    const uruguayanTeams = byLeague(LeagueId.LIGA_URUGUAYA);
-    const ecuadorianTeams = byLeague(LeagueId.LIGA_ECUADOR);
+    const portugueseTeams = [...byLeague(LeagueId.PRIMEIRA_LIGA), ...byLeague(LeagueId.LIGA_PORTUGAL_2)];
+    const dutchTeams = [...byLeague(LeagueId.EREDIVISIE), ...byLeague(LeagueId.EERSTEDIVISIE)];
+    const paraguayanTeams = [...byLeague(LeagueId.COPA_DE_PRIMERA), ...byLeague(LeagueId.DIVISION_INTERMEDIA_PAR)];
+    const uruguayanTeams = [...byLeague(LeagueId.LIGA_URUGUAYA), ...byLeague(LeagueId.SEGUNDA_DIVISION_URU)];
+    const ecuadorianTeams = [...byLeague(LeagueId.LIGA_ECUADOR), ...byLeague(LeagueId.SERIE_B_ECU)];
     const usaTeams = byLeague(LeagueId.MLS);
     const argentinianTeams = [...byLeague(LeagueId.LIGA_ARGENTINA), ...byLeague(LeagueId.PRIMERA_NACIONAL)];
     const mexicanTeams = [...byLeague(LeagueId.LIGA_MX), ...byLeague(LeagueId.LIGA_EXPANSION_MX)];
@@ -561,7 +561,10 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         championshipPlayoffs: buildKnockoutCup('championship_playoffs', 'Playoffs Championship', [], hist(previousCups?.championshipPlayoffs)),
         segundaEspPlayoffs: buildKnockoutCup('segunda_esp_playoffs', 'Playoffs Segunda División', [], hist(previousCups?.segundaEspPlayoffs)),
         serieBItaPlayoffs: buildKnockoutCup('serie_b_ita_playoffs', 'Playoffs Serie B', [], hist(previousCups?.serieBItaPlayoffs)),
+        uruguayPlayoffs: buildKnockoutCup('uruguay_playoffs', 'Playoffs Segunda Uruguay', [], hist(previousCups?.uruguayPlayoffs)),
         bundesligaRelegationPlayoff: buildKnockoutCup('bundesliga_relegation_playoff', 'Promoción Bundesliga', [], hist(previousCups?.bundesligaRelegationPlayoff)),
+        eredivisieRelegationPlayoff: buildKnockoutCup('eredivisie_relegation_playoff', 'Promoción Eredivisie', [], hist(previousCups?.eredivisieRelegationPlayoff)),
+        primeiraLigaRelegationPlayoff: buildKnockoutCup('primeira_liga_relegation_playoff', 'Promoción Primeira Liga', [], hist(previousCups?.primeiraLigaRelegationPlayoff)),
         copaArgentina: buildKnockoutCup('copa_argentina', 'Copa Argentina', copaArgentinaFixtures, hist(previousCups?.copaArgentina)),
         copaMx: buildKnockoutCup('copa_mx', 'Copa MX', copaMxFixtures, hist(previousCups?.copaMx)),
         aperturaPlayoffs: buildKnockoutCup('apertura_playoffs', 'Playoffs Apertura', [], hist(previousCups?.aperturaPlayoffs)),

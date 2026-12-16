@@ -250,7 +250,13 @@ export const getBaseWeeklyFeePerMember = (leagueId: string, tier: Team['tier']):
             return tier === 'Top' ? 3.25 : tier === 'Mid' ? 2.50 : 1.95;
         case LeagueId.PRIMERA_B_CHILE:
         case LeagueId.PRIMERA_B_COLOMBIA:
+        case LeagueId.DIVISION_INTERMEDIA_PAR:
+        case LeagueId.SEGUNDA_DIVISION_URU:
+        case LeagueId.SERIE_B_ECU:
             return 0.85;
+        case LeagueId.LIGA_PORTUGAL_2:
+        case LeagueId.EERSTEDIVISIE:
+            return 1.15;
         default:
             return 1.80;
     }
@@ -294,7 +300,8 @@ export const generateClubMembership = (team: Team, stadium?: Stadium): ClubMembe
         const isSecondDiv = [
             LeagueId.CHAMPIONSHIP, LeagueId.SEGUNDA_DIVISION_ESP, LeagueId.ZWEITE_BUNDESLIGA,
             LeagueId.SERIE_B_ITA, LeagueId.LIGUE_2, LeagueId.PRIMERA_NACIONAL,
-            LeagueId.SERIE_B_BR, LeagueId.LIGA_EXPANSION_MX, LeagueId.PRIMERA_B_CHILE, LeagueId.PRIMERA_B_COLOMBIA
+            LeagueId.SERIE_B_BR, LeagueId.LIGA_EXPANSION_MX, LeagueId.PRIMERA_B_CHILE, LeagueId.PRIMERA_B_COLOMBIA, LeagueId.DIVISION_INTERMEDIA_PAR,
+            LeagueId.SEGUNDA_DIVISION_URU, LeagueId.SERIE_B_ECU, LeagueId.LIGA_PORTUGAL_2, LeagueId.EERSTEDIVISIE
         ].includes(team.leagueId as LeagueId);
         const divFactor = isSecondDiv ? 0.50 : 1.0;
         baseMembers = Math.max(3_500, Math.round((capacity * tierFactor * cultureFactor * divFactor) / 100) * 100);

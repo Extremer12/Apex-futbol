@@ -650,7 +650,10 @@ export const advanceCupRound = (
     if (cup.id === 'championship_playoffs') competitionType = 'Championship_Playoffs';
     if (cup.id === 'segunda_esp_playoffs') competitionType = 'Segunda_Esp_Playoffs';
     if (cup.id === 'serie_b_ita_playoffs') competitionType = 'Serie_B_Ita_Playoffs';
+    if (cup.id === 'uruguay_playoffs') competitionType = 'Uruguay_Playoffs';
     if (cup.id === 'bundesliga_relegation_playoff') competitionType = 'Bundesliga_Relegation_Playoff';
+    if (cup.id === 'eredivisie_relegation_playoff') competitionType = 'Eredivisie_Relegation_Playoff';
+    if (cup.id === 'primeira_liga_relegation_playoff') competitionType = 'Primeira_Liga_Relegation_Playoff';
     if (cup.id === 'copa_argentina') competitionType = 'Copa_Argentina';
     if (cup.id === 'copa_mx') competitionType = 'Copa_MX';
     if (cup.id === 'apertura_playoffs') competitionType = 'Playoffs_Apertura';
@@ -674,7 +677,10 @@ export const advanceCupRound = (
         competitionType !== 'Championship_Playoffs' &&
         competitionType !== 'Segunda_Esp_Playoffs' &&
         competitionType !== 'Serie_B_Ita_Playoffs' &&
-        competitionType !== 'Bundesliga_Relegation_Playoff';
+        competitionType !== 'Uruguay_Playoffs' &&
+        competitionType !== 'Bundesliga_Relegation_Playoff' &&
+        competitionType !== 'Eredivisie_Relegation_Playoff' &&
+        competitionType !== 'Primeira_Liga_Relegation_Playoff';
 
     const isInternational = isInternationalCompetition(cup.id);
 

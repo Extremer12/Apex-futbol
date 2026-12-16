@@ -491,7 +491,9 @@ export const UEFA_PLAYABLE_LEAGUES = new Set<string>([
     LeagueId.LIGUE_1,
     LeagueId.LIGUE_2,
     LeagueId.PRIMEIRA_LIGA,
+    LeagueId.LIGA_PORTUGAL_2,
     LeagueId.EREDIVISIE,
+    LeagueId.EERSTEDIVISIE,
 ]);
 
 export const CONMEBOL_PLAYABLE_LEAGUES = new Set<string>([
@@ -500,12 +502,15 @@ export const CONMEBOL_PLAYABLE_LEAGUES = new Set<string>([
     LeagueId.BRASILEIRAO,
     LeagueId.SERIE_B_BR,
     LeagueId.COPA_DE_PRIMERA,
+    LeagueId.DIVISION_INTERMEDIA_PAR,
     LeagueId.PRIMERA_DIVISION_CHILE,
     LeagueId.PRIMERA_B_CHILE,
     LeagueId.PRIMERA_A_COLOMBIA,
     LeagueId.PRIMERA_B_COLOMBIA,
     LeagueId.LIGA_URUGUAYA,
+    LeagueId.SEGUNDA_DIVISION_URU,
     LeagueId.LIGA_ECUADOR,
+    LeagueId.SERIE_B_ECU,
 ]);
 
 export const CONCACAF_PLAYABLE_LEAGUES = new Set<string>([

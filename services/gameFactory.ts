@@ -190,6 +190,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     const brasileiraoTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.BRASILEIRAO);
     const serieBBrTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.SERIE_B_BR);
     const paraguayTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.COPA_DE_PRIMERA);
+    const paraguayIntermediaTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.DIVISION_INTERMEDIA_PAR);
     const ligaMxTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.LIGA_MX);
     const expansionMxTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.LIGA_EXPANSION_MX);
     const chileanTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.PRIMERA_DIVISION_CHILE);
@@ -197,9 +198,13 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     const colombianTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.PRIMERA_A_COLOMBIA);
     const expansionColombianTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.PRIMERA_B_COLOMBIA);
     const primeiraTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.PRIMEIRA_LIGA);
+    const ligaPortugal2TeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.LIGA_PORTUGAL_2);
     const eredivisieTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.EREDIVISIE);
+    const eersteDivisieTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.EERSTEDIVISIE);
     const uruguayTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.LIGA_URUGUAYA);
+    const uruguay2Teams = allTeamsCopy.filter(t => t.leagueId === LeagueId.SEGUNDA_DIVISION_URU);
     const ecuadorTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.LIGA_ECUADOR);
+    const ecuadorBTeams = allTeamsCopy.filter(t => t.leagueId === LeagueId.SERIE_B_ECU);
     const mlsTeamsList = allTeamsCopy.filter(t => t.leagueId === LeagueId.MLS);
 
     const initialCwcCycle = createInitialCwcCycleState(allTeamsCopy, 2026);
@@ -249,6 +254,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
             [LeagueId.BRASILEIRAO]: createInitialLeagueTable(brasileiraoTeams),
             [LeagueId.SERIE_B_BR]: createInitialLeagueTable(serieBBrTeams),
             [LeagueId.COPA_DE_PRIMERA]: createInitialLeagueTable(paraguayTeams),
+            [LeagueId.DIVISION_INTERMEDIA_PAR]: createInitialLeagueTable(paraguayIntermediaTeams),
             [LeagueId.LIGA_MX]: createInitialLeagueTable(ligaMxTeamsList),
             [LeagueId.LIGA_EXPANSION_MX]: createInitialLeagueTable(expansionMxTeamsList),
             [LeagueId.PRIMERA_DIVISION_CHILE]: createInitialLeagueTable(chileanTeamsList),
@@ -256,9 +262,13 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
             [LeagueId.PRIMERA_A_COLOMBIA]: createInitialLeagueTable(colombianTeamsList),
             [LeagueId.PRIMERA_B_COLOMBIA]: createInitialLeagueTable(expansionColombianTeamsList),
             [LeagueId.PRIMEIRA_LIGA]: createInitialLeagueTable(primeiraTeams),
+            [LeagueId.LIGA_PORTUGAL_2]: createInitialLeagueTable(ligaPortugal2TeamsList),
             [LeagueId.EREDIVISIE]: createInitialLeagueTable(eredivisieTeams),
+            [LeagueId.EERSTEDIVISIE]: createInitialLeagueTable(eersteDivisieTeamsList),
             [LeagueId.LIGA_URUGUAYA]: createInitialLeagueTable(uruguayTeams),
+            [LeagueId.SEGUNDA_DIVISION_URU]: createInitialLeagueTable(uruguay2Teams),
             [LeagueId.LIGA_ECUADOR]: createInitialLeagueTable(ecuadorTeams),
+            [LeagueId.SERIE_B_ECU]: createInitialLeagueTable(ecuadorBTeams),
             [LeagueId.MLS]: createInitialLeagueTable(mlsTeamsList),
         },
         finances: {

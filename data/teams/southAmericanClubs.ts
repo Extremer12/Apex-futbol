@@ -730,7 +730,7 @@ export const getTeamConmebolMeta = (team: Team): ConmebolTeamMeta => {
     if (team.leagueId === LeagueId.BRASILEIRAO || team.leagueId === LeagueId.SERIE_B_BR) {
         return { country: 'BRA', conmebolRanking: 25 + (team.id % 40) };
     }
-    if (team.leagueId === LeagueId.COPA_DE_PRIMERA) {
+    if (team.leagueId === LeagueId.COPA_DE_PRIMERA || team.leagueId === LeagueId.DIVISION_INTERMEDIA_PAR) {
         return { country: 'PAR', conmebolRanking: 35 + (team.id % 35) };
     }
     if (team.leagueId === LeagueId.PRIMERA_DIVISION_CHILE || team.leagueId === LeagueId.PRIMERA_B_CHILE) {
@@ -739,10 +739,10 @@ export const getTeamConmebolMeta = (team: Team): ConmebolTeamMeta => {
     if (team.leagueId === LeagueId.PRIMERA_A_COLOMBIA || team.leagueId === LeagueId.PRIMERA_B_COLOMBIA) {
         return { country: 'COL', conmebolRanking: 35 + (team.id % 35) };
     }
-    if (team.leagueId === LeagueId.LIGA_URUGUAYA) {
+    if (team.leagueId === LeagueId.LIGA_URUGUAYA || team.leagueId === LeagueId.SEGUNDA_DIVISION_URU) {
         return { country: 'URU', conmebolRanking: 42 + (team.id % 35) };
     }
-    if (team.leagueId === LeagueId.LIGA_ECUADOR) {
+    if (team.leagueId === LeagueId.LIGA_ECUADOR || team.leagueId === LeagueId.SERIE_B_ECU) {
         return { country: 'ECU', conmebolRanking: 42 + (team.id % 35) };
     }
     return { country: 'ARG', conmebolRanking: 99 };

@@ -41,7 +41,11 @@ export function isFixedBracketCup(cupId?: string): boolean {
 
 export function isTwoLeggedRound(cupId?: string, roundName?: string, teamsRemaining?: number): boolean {
     const id = normalizeCompetitionId(cupId);
-    if (id === 'bundesliga_relegation_playoff') {
+    if (
+        id === 'bundesliga_relegation_playoff' ||
+        id === 'eredivisie_relegation_playoff' ||
+        id === 'primeira_liga_relegation_playoff'
+    ) {
         return true;
     }
     const isFinal = Boolean(
@@ -80,7 +84,8 @@ export function isTwoLeggedRound(cupId?: string, roundName?: string, teamsRemain
     if (
         id === 'championship_playoffs' ||
         id === 'segunda_esp_playoffs' ||
-        id === 'serie_b_ita_playoffs'
+        id === 'serie_b_ita_playoffs' ||
+        id === 'uruguay_playoffs'
     ) {
         return teamsRemaining === 4 || (roundName || '').toLowerCase().includes('semi');
     }

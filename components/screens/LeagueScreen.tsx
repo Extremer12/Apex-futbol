@@ -96,6 +96,9 @@ const getCompAccent = (comp: CompetitionItem): AccentStyle => {
         case 'SEGUNDA_ESP_PLAYOFFS': return ACCENTS.amber;
         case 'SERIE_B_ITA_PLAYOFFS': return ACCENTS.emerald;
         case 'BUNDESLIGA_RELEGATION_PLAYOFF': return ACCENTS.rose;
+        case 'EREDIVISIE_RELEGATION_PLAYOFF': return ACCENTS.orange;
+        case 'PRIMEIRA_LIGA_RELEGATION_PLAYOFF': return ACCENTS.emerald;
+        case 'URUGUAY_PLAYOFFS': return ACCENTS.sky;
         case 'COPA_ARGENTINA': return ACCENTS.cyan;
         case 'TROFEO_DE_CAMPEONES': return ACCENTS.sky;
         case 'SUPERCOPA_ARGENTINA': return ACCENTS.yellow;

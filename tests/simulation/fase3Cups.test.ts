@@ -104,7 +104,7 @@ test('FASE 3 (2): PAR, URU & ECU cups + Supercups initialize and feed Libertador
     assert.ok(sud.nationalPreliminaries.URU.some(t => t.id === uruWinner.id), 'Copa Uruguay winner must qualify for Sudamericana');
 });
 
-test('FASE 3 (3): MLS Cup Playoffs (W26 -> W29), Liguilla Liga MX (W34 -> W37), US Open Cup & Campeon de Campeones', () => {
+test('FASE 3 (3): MLS Cup Playoffs (W34 -> W37), Liguilla Liga MX (W34 -> W37), US Open Cup & Campeon de Campeones', () => {
     const mlsTeam = TEAMS.find(t => t.leagueId === LeagueId.MLS)!;
     const state = initializeGame({ selectedTeam: mlsTeam });
     const allTeams = state.allTeams;
@@ -114,36 +114,36 @@ test('FASE 3 (3): MLS Cup Playoffs (W26 -> W29), Liguilla Liga MX (W34 -> W37), 
     assert.equal(isNeutralVenueMatch('Campeon_de_Campeones', 'Final'), true);
     assert.equal(hasExtraTimeBeforePenalties('Campeon_de_Campeones', 'Final'), false);
 
-    // Trigger MLS Cup Playoffs at Week 26
-    const afterW26 = handleCupProgression(
+    // Trigger MLS Cup Playoffs at Week 34
+    const afterW34Mls = handleCupProgression(
         state.cups,
         [],
         allTeams,
-        26,
-        27,
+        34,
+        35,
         state.leagueTables,
         'weekend',
         mlsTeam.id,
         state.season
     );
-    const mlsPlayoffs = afterW26.updatedCups.mlsCupPlayoffs!;
+    const mlsPlayoffs = afterW34Mls.updatedCups.mlsCupPlayoffs!;
     assert.equal(mlsPlayoffs.rounds.length, 1);
     assert.equal(mlsPlayoffs.rounds[0].name, 'Quarter-Finals');
     assert.equal(mlsPlayoffs.rounds[0].fixtures.length, 4);
-    assert.equal(mlsPlayoffs.rounds[0].fixtures[0].week, 27);
+    assert.equal(mlsPlayoffs.rounds[0].fixtures[0].week, 35);
 
     // Play QF -> SF -> Final
     const qfPlayed: Match[] = mlsPlayoffs.rounds[0].fixtures.map(f => ({ ...f, result: { homeScore: 2, awayScore: 1, scorers: [] } }));
-    const afterQF = handleCupProgression(afterW26.updatedCups, qfPlayed, allTeams, 27, 28, state.leagueTables, 'weekend', mlsTeam.id, state.season);
+    const afterQF = handleCupProgression(afterW34Mls.updatedCups, qfPlayed, allTeams, 35, 36, state.leagueTables, 'weekend', mlsTeam.id, state.season);
     assert.equal(afterQF.updatedCups.mlsCupPlayoffs?.rounds.length, 2);
 
     const sfPlayed: Match[] = afterQF.updatedCups.mlsCupPlayoffs!.rounds[1].fixtures.map(f => ({ ...f, result: { homeScore: 1, awayScore: 0, scorers: [] } }));
-    const afterSF = handleCupProgression(afterQF.updatedCups, sfPlayed, allTeams, 28, 29, state.leagueTables, 'weekend', mlsTeam.id, state.season);
+    const afterSF = handleCupProgression(afterQF.updatedCups, sfPlayed, allTeams, 36, 37, state.leagueTables, 'weekend', mlsTeam.id, state.season);
     assert.equal(afterSF.updatedCups.mlsCupPlayoffs?.rounds.length, 3);
 
     const finalFix = afterSF.updatedCups.mlsCupPlayoffs!.rounds[2].fixtures[0];
     const finalPlayed: Match = { ...finalFix, result: { homeScore: 3, awayScore: 2, scorers: [] } };
-    const afterFinal = handleCupProgression(afterSF.updatedCups, [finalPlayed], allTeams, 29, 29, state.leagueTables, 'weekend', mlsTeam.id, state.season);
+    const afterFinal = handleCupProgression(afterSF.updatedCups, [finalPlayed], allTeams, 37, 37, state.leagueTables, 'weekend', mlsTeam.id, state.season);
     assert.equal(afterFinal.updatedCups.mlsCupPlayoffs?.winnerId, finalFix.homeTeamId, 'MLS Cup Playoffs should crown champion');
 
     // Trigger Liguilla Liga MX at Week 34

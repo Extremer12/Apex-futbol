@@ -135,6 +135,9 @@ function normalizeCompFamilyKey(name: string): string {
     if (lower.includes('playoffs segunda') || lower.includes('playoffs hypermotion')) return 'segunda_esp_playoffs';
     if (lower.includes('playoffs serie b')) return 'serie_b_ita_playoffs';
     if (lower.includes('relegation') || lower.includes('promocion bundesliga')) return 'bundesliga_relegation_playoff';
+    if (lower.includes('promocion eredivisie')) return 'eredivisie_relegation_playoff';
+    if (lower.includes('promocion primeira')) return 'primeira_liga_relegation_playoff';
+    if (lower.includes('playoffs segunda division uruguay') || lower.includes('uruguay playoffs')) return 'uruguay_playoffs';
     if (lower.includes('copa argentina')) return 'copa_argentina';
     if (lower.includes('copa mx')) return 'copa_mx';
     if (

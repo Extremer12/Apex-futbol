@@ -37,6 +37,11 @@ const MARKET_VALUE_LEAGUE_SCALES: Record<string, number> = {
     [LeagueId.LIGA_EXPANSION_MX]: 0.22,
     [LeagueId.PRIMERA_B_CHILE]: 0.16,
     [LeagueId.PRIMERA_B_COLOMBIA]: 0.16,
+    [LeagueId.DIVISION_INTERMEDIA_PAR]: 0.15,
+    [LeagueId.SEGUNDA_DIVISION_URU]: 0.14,
+    [LeagueId.SERIE_B_ECU]: 0.15,
+    [LeagueId.LIGA_PORTUGAL_2]: 0.20,
+    [LeagueId.EERSTEDIVISIE]: 0.20,
 
     // Guest CWC Confederations
     AFC: 0.52,

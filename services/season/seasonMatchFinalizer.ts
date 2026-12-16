@@ -27,6 +27,7 @@ export const LEAGUE_TROPHY_NAMES: Record<string, string> = {
     [LeagueId.BRASILEIRAO]: 'Brasileirão Série A',
     [LeagueId.SERIE_B_BR]: 'Brasileirão Série B',
     [LeagueId.COPA_DE_PRIMERA]: 'Copa de Primera (Paraguay)',
+    [LeagueId.DIVISION_INTERMEDIA_PAR]: 'División Intermedia (Paraguay)',
     [LeagueId.LIGA_MX]: 'Liga MX',
     [LeagueId.LIGA_EXPANSION_MX]: 'Liga de Expansión MX',
     [LeagueId.PRIMERA_DIVISION_CHILE]: 'Primera División de Chile',
@@ -34,9 +35,13 @@ export const LEAGUE_TROPHY_NAMES: Record<string, string> = {
     [LeagueId.PRIMERA_A_COLOMBIA]: 'Liga BetPlay (Primera A Colombia)',
     [LeagueId.PRIMERA_B_COLOMBIA]: 'Torneo BetPlay (Primera B Colombia)',
     [LeagueId.PRIMEIRA_LIGA]: 'Liga Portugal Betclic',
+    [LeagueId.LIGA_PORTUGAL_2]: 'Liga Portugal 2',
     [LeagueId.EREDIVISIE]: 'Eredivisie',
+    [LeagueId.EERSTEDIVISIE]: 'Keuken Kampioen Divisie',
     [LeagueId.LIGA_URUGUAYA]: 'Liga AUF Uruguaya',
+    [LeagueId.SEGUNDA_DIVISION_URU]: 'Segunda División Profesional (Uruguay)',
     [LeagueId.LIGA_ECUADOR]: 'LigaPro Serie A',
+    [LeagueId.SERIE_B_ECU]: 'LigaPro Serie B',
     [LeagueId.MLS]: 'Major League Soccer'
 };
 
@@ -230,6 +235,9 @@ export const finalizeTablesAndCups = (params: {
         { cup: workingCups.segundaEspPlayoffs, name: 'Playoffs Segunda División', type: 'cup' },
         { cup: workingCups.serieBItaPlayoffs, name: 'Playoffs Serie B', type: 'cup' },
         { cup: workingCups.bundesligaRelegationPlayoff, name: 'Promoción Bundesliga', type: 'cup' },
+        { cup: workingCups.eredivisieRelegationPlayoff, name: 'Promoción Eredivisie', type: 'cup' },
+        { cup: workingCups.primeiraLigaRelegationPlayoff, name: 'Promoción Primeira Liga', type: 'cup' },
+        { cup: workingCups.uruguayPlayoffs, name: 'Playoffs Segunda División Uruguay', type: 'cup' },
         { cup: workingCups.trofeoCampeones, name: 'Trofeo de Campeones LPF', type: 'cup' },
         { cup: workingCups.supercopaArgentina, name: 'Supercopa Argentina', type: 'cup' },
         { cup: workingCups.supercopaInternacional, name: 'Supercopa Internacional', type: 'cup' },

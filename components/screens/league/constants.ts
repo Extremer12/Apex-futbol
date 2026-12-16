@@ -23,9 +23,13 @@ export const LEAGUE_THEMES: Record<string, string> = {
     PRIMERA_A_COLOMBIA: 'amber',
     PRIMERA_B_COLOMBIA: 'yellow',
     PRIMEIRA_LIGA: 'emerald',
+    LIGA_PORTUGAL_2: 'emerald',
     EREDIVISIE: 'orange',
+    EERSTEDIVISIE: 'orange',
     LIGA_URUGUAYA: 'sky',
+    SEGUNDA_DIVISION_URU: 'sky',
     LIGA_ECUADOR: 'yellow',
+    SERIE_B_ECU: 'yellow',
     MLS: 'blue',
 };
 
@@ -45,6 +49,7 @@ export const LEAGUE_LOGOS: Record<string, string> = {
     BRASILEIRAO: ARG_COMPETITION_LOGOS.BRASILEIRAO || '',
     SERIE_B_BR: ARG_COMPETITION_LOGOS.SERIE_B_BR || '',
     COPA_DE_PRIMERA: ARG_COMPETITION_LOGOS.COPA_DE_PRIMERA || '',
+    DIVISION_INTERMEDIA_PAR: ARG_COMPETITION_LOGOS.COPA_DE_PRIMERA || '',
     LIGA_MX: ARG_COMPETITION_LOGOS.LIGA_MX || '',
     LIGA_EXPANSION_MX: ARG_COMPETITION_LOGOS.LIGA_EXPANSION_MX || '',
     PRIMERA_DIVISION_CHILE: ARG_COMPETITION_LOGOS.PRIMERA_DIVISION_CHILE || '',
@@ -52,9 +57,13 @@ export const LEAGUE_LOGOS: Record<string, string> = {
     PRIMERA_A_COLOMBIA: ARG_COMPETITION_LOGOS.PRIMERA_A_COLOMBIA || '',
     PRIMERA_B_COLOMBIA: ARG_COMPETITION_LOGOS.PRIMERA_B_COLOMBIA || '',
     PRIMEIRA_LIGA: ARG_COMPETITION_LOGOS.PRIMEIRA_LIGA || '',
+    LIGA_PORTUGAL_2: ARG_COMPETITION_LOGOS.PRIMEIRA_LIGA || '',
     EREDIVISIE: ARG_COMPETITION_LOGOS.EREDIVISIE || '',
+    EERSTEDIVISIE: ARG_COMPETITION_LOGOS.EREDIVISIE || '',
     LIGA_URUGUAYA: ARG_COMPETITION_LOGOS.LIGA_URUGUAYA || '',
+    SEGUNDA_DIVISION_URU: ARG_COMPETITION_LOGOS.LIGA_URUGUAYA || '',
     LIGA_ECUADOR: ARG_COMPETITION_LOGOS.LIGA_ECUADOR || '',
+    SERIE_B_ECU: ARG_COMPETITION_LOGOS.LIGA_ECUADOR || '',
     MLS: ARG_COMPETITION_LOGOS.MLS || '',
 };
 
@@ -102,6 +111,9 @@ export const CUP_LOGOS: Record<string, string> = {
     segunda_esp_playoffs: ARG_COMPETITION_LOGOS.SEGUNDA_ESP_PLAYOFFS || '',
     serie_b_ita_playoffs: ARG_COMPETITION_LOGOS.SERIE_B_ITA_PLAYOFFS || '',
     bundesliga_relegation_playoff: ARG_COMPETITION_LOGOS.BUNDESLIGA_RELEGATION_PLAYOFF || '',
+    eredivisie_relegation_playoff: ARG_COMPETITION_LOGOS.EREDIVISIE_RELEGATION_PLAYOFF || '',
+    primeira_liga_relegation_playoff: ARG_COMPETITION_LOGOS.PRIMEIRA_LIGA_RELEGATION_PLAYOFF || '',
+    uruguay_playoffs: ARG_COMPETITION_LOGOS.URUGUAY_PLAYOFFS || '',
     copa_argentina: ARG_COMPETITION_LOGOS.copa_argentina || '',
     trofeo_de_campeones: ARG_COMPETITION_LOGOS.TROFEO_DE_CAMPEONES || '',
     supercopa_argentina: ARG_COMPETITION_LOGOS.SUPERCOPA_ARGENTINA || '',
@@ -155,6 +167,9 @@ export const CUP_THEMES: Record<string, { accent: string; bg: string; border: st
     segunda_esp_playoffs: { accent: 'text-amber-400', bg: 'from-amber-950 via-slate-950 to-slate-950', border: 'border-amber-500/40' },
     serie_b_ita_playoffs: { accent: 'text-emerald-400', bg: 'from-emerald-950 via-slate-950 to-slate-950', border: 'border-emerald-500/40' },
     bundesliga_relegation_playoff: { accent: 'text-rose-400', bg: 'from-rose-950 via-slate-950 to-slate-950', border: 'border-rose-500/40' },
+    eredivisie_relegation_playoff: { accent: 'text-orange-400', bg: 'from-orange-950 via-slate-950 to-slate-950', border: 'border-orange-500/40' },
+    primeira_liga_relegation_playoff: { accent: 'text-emerald-400', bg: 'from-emerald-950 via-slate-950 to-slate-950', border: 'border-emerald-500/40' },
+    uruguay_playoffs: { accent: 'text-sky-400', bg: 'from-sky-950 via-slate-950 to-slate-950', border: 'border-sky-500/40' },
     copa_argentina: { accent: 'text-cyan-400', bg: 'from-cyan-950 via-slate-950 to-slate-950', border: 'border-cyan-500/40' },
     trofeo_de_campeones: { accent: 'text-sky-400', bg: 'from-sky-950 via-slate-950 to-slate-950', border: 'border-sky-500/40' },
     supercopa_argentina: { accent: 'text-yellow-400', bg: 'from-cyan-950 via-slate-950 to-slate-950', border: 'border-yellow-500/40' },
@@ -239,6 +254,7 @@ export const ALL_COMPETITIONS: CompetitionItem[] = [
 
     // Paraguay
     { id: 'COPA_DE_PRIMERA', name: 'Copa de Primera', type: 'LEAGUE', logo: LEAGUE_LOGOS.COPA_DE_PRIMERA, country: 'Paraguay', flagUrl: 'https://flagcdn.com/py.svg', category: 'DOMESTIC', isFirstDiv: true },
+    { id: 'DIVISION_INTERMEDIA_PAR', name: 'División Intermedia', type: 'LEAGUE', logo: LEAGUE_LOGOS.DIVISION_INTERMEDIA_PAR, country: 'Paraguay', flagUrl: 'https://flagcdn.com/py.svg', category: 'DOMESTIC', isFirstDiv: false },
     { id: 'COPA_PARAGUAY', name: 'Copa Paraguay', type: 'CUP', logo: CUP_LOGOS.copa_paraguay, country: 'Paraguay', flagUrl: 'https://flagcdn.com/py.svg', category: 'DOMESTIC', cupKey: 'copaParaguay' },
     { id: 'SUPERCOPA_PARAGUAY', name: 'Supercopa Paraguay', type: 'CUP', logo: CUP_LOGOS.supercopa_paraguay, country: 'Paraguay', flagUrl: 'https://flagcdn.com/py.svg', category: 'DOMESTIC', cupKey: 'supercopaParaguay' },
 
@@ -263,17 +279,24 @@ export const ALL_COMPETITIONS: CompetitionItem[] = [
 
     // Portugal & Países Bajos
     { id: 'PRIMEIRA_LIGA', name: 'Liga Portugal Betclic', type: 'LEAGUE', logo: LEAGUE_LOGOS.PRIMEIRA_LIGA, country: 'Portugal', flagUrl: 'https://flagcdn.com/pt.svg', category: 'DOMESTIC', isFirstDiv: true },
+    { id: 'LIGA_PORTUGAL_2', name: 'Liga Portugal 2', type: 'LEAGUE', logo: LEAGUE_LOGOS.LIGA_PORTUGAL_2, country: 'Portugal', flagUrl: 'https://flagcdn.com/pt.svg', category: 'DOMESTIC', isFirstDiv: false },
+    { id: 'PRIMEIRA_LIGA_RELEGATION_PLAYOFF', name: 'Promoción Primeira Liga', type: 'CUP', logo: CUP_LOGOS.primeira_liga_relegation_playoff, country: 'Portugal', flagUrl: 'https://flagcdn.com/pt.svg', category: 'DOMESTIC', cupKey: 'primeiraLigaRelegationPlayoff' },
     { id: 'TACA_DE_PORTUGAL', name: 'Taça de Portugal', type: 'CUP', logo: CUP_LOGOS.taca_de_portugal, country: 'Portugal', flagUrl: 'https://flagcdn.com/pt.svg', category: 'DOMESTIC', cupKey: 'tacaPortugal' },
     { id: 'SUPERTACA_PORTUGAL', name: 'Supertaça de Portugal', type: 'CUP', logo: CUP_LOGOS.supertaca_portugal, country: 'Portugal', flagUrl: 'https://flagcdn.com/pt.svg', category: 'DOMESTIC', cupKey: 'supertacaPortugal' },
     { id: 'EREDIVISIE', name: 'Eredivisie', type: 'LEAGUE', logo: LEAGUE_LOGOS.EREDIVISIE, country: 'Países Bajos', flagUrl: 'https://flagcdn.com/nl.svg', category: 'DOMESTIC', isFirstDiv: true },
+    { id: 'EERSTEDIVISIE', name: 'Keuken Kampioen Divisie', type: 'LEAGUE', logo: LEAGUE_LOGOS.EERSTEDIVISIE, country: 'Países Bajos', flagUrl: 'https://flagcdn.com/nl.svg', category: 'DOMESTIC', isFirstDiv: false },
+    { id: 'EREDIVISIE_RELEGATION_PLAYOFF', name: 'Promoción Eredivisie', type: 'CUP', logo: CUP_LOGOS.eredivisie_relegation_playoff, country: 'Países Bajos', flagUrl: 'https://flagcdn.com/nl.svg', category: 'DOMESTIC', cupKey: 'eredivisieRelegationPlayoff' },
     { id: 'KNVB_BEKER', name: 'KNVB Beker', type: 'CUP', logo: CUP_LOGOS.knvb_beker, country: 'Países Bajos', flagUrl: 'https://flagcdn.com/nl.svg', category: 'DOMESTIC', cupKey: 'knvbBeker' },
     { id: 'JOHAN_CRUYFF_SHIELD', name: 'Johan Cruyff Shield', type: 'CUP', logo: CUP_LOGOS.johan_cruyff_shield, country: 'Países Bajos', flagUrl: 'https://flagcdn.com/nl.svg', category: 'DOMESTIC', cupKey: 'johanCruyffShield' },
 
     // Uruguay, Ecuador & EE.UU.
     { id: 'LIGA_URUGUAYA', name: 'Liga AUF Uruguaya', type: 'LEAGUE', logo: LEAGUE_LOGOS.LIGA_URUGUAYA, country: 'Uruguay', flagUrl: 'https://flagcdn.com/uy.svg', category: 'DOMESTIC', isFirstDiv: true },
+    { id: 'SEGUNDA_DIVISION_URU', name: 'Segunda División Profesional', type: 'LEAGUE', logo: LEAGUE_LOGOS.SEGUNDA_DIVISION_URU, country: 'Uruguay', flagUrl: 'https://flagcdn.com/uy.svg', category: 'DOMESTIC', isFirstDiv: false },
+    { id: 'URUGUAY_PLAYOFFS', name: 'Playoffs 2ª División Uruguay', type: 'CUP', logo: CUP_LOGOS.uruguay_playoffs, country: 'Uruguay', flagUrl: 'https://flagcdn.com/uy.svg', category: 'DOMESTIC', cupKey: 'uruguayPlayoffs' },
     { id: 'COPA_URUGUAY', name: 'Copa AUF Uruguay', type: 'CUP', logo: CUP_LOGOS.copa_uruguay, country: 'Uruguay', flagUrl: 'https://flagcdn.com/uy.svg', category: 'DOMESTIC', cupKey: 'copaUruguay' },
     { id: 'SUPERCOPA_URUGUAY', name: 'Supercopa Uruguaya', type: 'CUP', logo: CUP_LOGOS.supercopa_uruguay, country: 'Uruguay', flagUrl: 'https://flagcdn.com/uy.svg', category: 'DOMESTIC', cupKey: 'supercopaUruguay' },
     { id: 'LIGA_ECUADOR', name: 'LigaPro Serie A', type: 'LEAGUE', logo: LEAGUE_LOGOS.LIGA_ECUADOR, country: 'Ecuador', flagUrl: 'https://flagcdn.com/ec.svg', category: 'DOMESTIC', isFirstDiv: true },
+    { id: 'SERIE_B_ECU', name: 'LigaPro Serie B', type: 'LEAGUE', logo: LEAGUE_LOGOS.SERIE_B_ECU, country: 'Ecuador', flagUrl: 'https://flagcdn.com/ec.svg', category: 'DOMESTIC', isFirstDiv: false },
     { id: 'COPA_ECUADOR', name: 'Copa Ecuador', type: 'CUP', logo: CUP_LOGOS.copa_ecuador, country: 'Ecuador', flagUrl: 'https://flagcdn.com/ec.svg', category: 'DOMESTIC', cupKey: 'copaEcuador' },
     { id: 'SUPERCOPA_ECUADOR', name: 'Supercopa Ecuador', type: 'CUP', logo: CUP_LOGOS.supercopa_ecuador, country: 'Ecuador', flagUrl: 'https://flagcdn.com/ec.svg', category: 'DOMESTIC', cupKey: 'supercopaEcuador' },
     { id: 'MLS', name: 'Major League Soccer', type: 'LEAGUE', logo: LEAGUE_LOGOS.MLS, country: 'EE.UU.', flagUrl: 'https://flagcdn.com/us.svg', category: 'DOMESTIC', isFirstDiv: true },

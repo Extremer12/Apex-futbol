@@ -112,6 +112,9 @@ const COMPETITION_BADGE_SPECS: CompetitionBadgeSpec[] = [
     { id: 'SEGUNDA_ESP_PLAYOFFS', label: 'PO ESP', primaryHex: '#9a3412', secondaryHex: '#0f172a', accentHex: '#fde047', motif: 'star' },
     { id: 'SERIE_B_ITA_PLAYOFFS', label: 'PO ITA', primaryHex: '#065f46', secondaryHex: '#0f172a', accentHex: '#f8fafc', motif: 'shield' },
     { id: 'BUNDESLIGA_RELEGATION_PLAYOFF', label: 'REL GER', primaryHex: '#991b1b', secondaryHex: '#090d16', accentHex: '#facc15', motif: 'hexagon' },
+    { id: 'EREDIVISIE_RELEGATION_PLAYOFF', label: 'REL NED', primaryHex: '#ea580c', secondaryHex: '#090d16', accentHex: '#f8fafc', motif: 'shield' },
+    { id: 'PRIMEIRA_LIGA_RELEGATION_PLAYOFF', label: 'REL POR', primaryHex: '#047857', secondaryHex: '#991b1b', accentHex: '#facc15', motif: 'shield' },
+    { id: 'URUGUAY_PLAYOFFS', label: 'PO URU', primaryHex: '#0284c7', secondaryHex: '#090d16', accentHex: '#facc15', motif: 'star' },
     // Internacionales sin CDN válido o Ranking
     { id: 'RECOPA_SUDAMERICANA', label: 'RECOPA', primaryHex: '#1e1b4b', secondaryHex: '#78350f', accentHex: '#eab308', motif: 'star' },
     { id: 'UEFA_SUPER_CUP', label: 'SUP. UEFA', primaryHex: '#1e1b4b', secondaryHex: '#0f172a', accentHex: '#38bdf8', motif: 'star' },

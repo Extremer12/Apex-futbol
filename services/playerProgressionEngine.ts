@@ -36,6 +36,11 @@ const LOWER_DIVISION_LEAGUES = new Set<string>([
     LeagueId.LIGA_EXPANSION_MX,
     LeagueId.PRIMERA_B_CHILE,
     LeagueId.PRIMERA_B_COLOMBIA,
+    LeagueId.DIVISION_INTERMEDIA_PAR,
+    LeagueId.SEGUNDA_DIVISION_URU,
+    LeagueId.SERIE_B_ECU,
+    LeagueId.LIGA_PORTUGAL_2,
+    LeagueId.EERSTEDIVISIE,
 ]);
 
 const MORALE_BONUS: Record<Player['morale'], number> = {

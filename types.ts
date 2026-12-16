@@ -110,6 +110,7 @@ export enum LeagueId {
   BRASILEIRAO = 'BRASILEIRAO',
   SERIE_B_BR = 'SERIE_B_BR',
   COPA_DE_PRIMERA = 'COPA_DE_PRIMERA',
+  DIVISION_INTERMEDIA_PAR = 'DIVISION_INTERMEDIA_PAR',
   LIGA_MX = 'LIGA_MX',
   LIGA_EXPANSION_MX = 'LIGA_EXPANSION_MX',
   PRIMERA_DIVISION_CHILE = 'PRIMERA_DIVISION_CHILE',
@@ -117,9 +118,13 @@ export enum LeagueId {
   PRIMERA_A_COLOMBIA = 'PRIMERA_A_COLOMBIA',
   PRIMERA_B_COLOMBIA = 'PRIMERA_B_COLOMBIA',
   PRIMEIRA_LIGA = 'PRIMEIRA_LIGA',
+  LIGA_PORTUGAL_2 = 'LIGA_PORTUGAL_2',
   EREDIVISIE = 'EREDIVISIE',
+  EERSTEDIVISIE = 'EERSTEDIVISIE',
   LIGA_URUGUAYA = 'LIGA_URUGUAYA',
+  SEGUNDA_DIVISION_URU = 'SEGUNDA_DIVISION_URU',
   LIGA_ECUADOR = 'LIGA_ECUADOR',
+  SERIE_B_ECU = 'SERIE_B_ECU',
   MLS = 'MLS'
 }
 
@@ -158,6 +163,7 @@ export const LEAGUE_COUNTRY: Record<LeagueId, CountryCode> = {
   [LeagueId.BRASILEIRAO]: 'BRA',
   [LeagueId.SERIE_B_BR]: 'BRA',
   [LeagueId.COPA_DE_PRIMERA]: 'PAR',
+  [LeagueId.DIVISION_INTERMEDIA_PAR]: 'PAR',
   [LeagueId.LIGA_MX]: 'MEX',
   [LeagueId.LIGA_EXPANSION_MX]: 'MEX',
   [LeagueId.PRIMERA_DIVISION_CHILE]: 'CHI',
@@ -165,9 +171,13 @@ export const LEAGUE_COUNTRY: Record<LeagueId, CountryCode> = {
   [LeagueId.PRIMERA_A_COLOMBIA]: 'COL',
   [LeagueId.PRIMERA_B_COLOMBIA]: 'COL',
   [LeagueId.PRIMEIRA_LIGA]: 'POR',
+  [LeagueId.LIGA_PORTUGAL_2]: 'POR',
   [LeagueId.EREDIVISIE]: 'NED',
+  [LeagueId.EERSTEDIVISIE]: 'NED',
   [LeagueId.LIGA_URUGUAYA]: 'URU',
+  [LeagueId.SEGUNDA_DIVISION_URU]: 'URU',
   [LeagueId.LIGA_ECUADOR]: 'ECU',
+  [LeagueId.SERIE_B_ECU]: 'ECU',
   [LeagueId.MLS]: 'USA'
 };
 
@@ -626,7 +636,10 @@ export type CupKey =
   | 'championshipPlayoffs'
   | 'segundaEspPlayoffs'
   | 'serieBItaPlayoffs'
+  | 'uruguayPlayoffs'
   | 'bundesligaRelegationPlayoff'
+  | 'eredivisieRelegationPlayoff'
+  | 'primeiraLigaRelegationPlayoff'
   | 'copaArgentina'
   | 'copaMx'
   | 'aperturaPlayoffs'
@@ -680,7 +693,10 @@ export const COMPETITION_TO_CUP_KEY: Record<string, CupKey> = {
   'Championship_Playoffs': 'championshipPlayoffs',
   'Segunda_Esp_Playoffs': 'segundaEspPlayoffs',
   'Serie_B_Ita_Playoffs': 'serieBItaPlayoffs',
+  'Uruguay_Playoffs': 'uruguayPlayoffs',
   'Bundesliga_Relegation_Playoff': 'bundesligaRelegationPlayoff',
+  'Eredivisie_Relegation_Playoff': 'eredivisieRelegationPlayoff',
+  'Primeira_Liga_Relegation_Playoff': 'primeiraLigaRelegationPlayoff',
   'Copa_Argentina': 'copaArgentina',
   'Copa_MX': 'copaMx',
   'Playoffs_Apertura': 'aperturaPlayoffs',
@@ -953,7 +969,10 @@ export interface GameState {
     championshipPlayoffs?: CupCompetition;
     segundaEspPlayoffs?: CupCompetition;
     serieBItaPlayoffs?: CupCompetition;
+    uruguayPlayoffs?: CupCompetition;
     bundesligaRelegationPlayoff?: CupCompetition;
+    eredivisieRelegationPlayoff?: CupCompetition;
+    primeiraLigaRelegationPlayoff?: CupCompetition;
     copaArgentina?: CupCompetition;
     copaMx?: CupCompetition;
     aperturaPlayoffs?: CupCompetition;

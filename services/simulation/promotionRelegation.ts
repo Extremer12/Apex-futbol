@@ -10,9 +10,14 @@ export const PROMOTION_RELEGATION_PAIRS: [LeagueId, LeagueId][] = [
     [LeagueId.LIGUE_1, LeagueId.LIGUE_2],
     [LeagueId.LIGA_ARGENTINA, LeagueId.PRIMERA_NACIONAL],
     [LeagueId.BRASILEIRAO, LeagueId.SERIE_B_BR],
+    [LeagueId.COPA_DE_PRIMERA, LeagueId.DIVISION_INTERMEDIA_PAR],
     [LeagueId.LIGA_MX, LeagueId.LIGA_EXPANSION_MX],
     [LeagueId.PRIMERA_DIVISION_CHILE, LeagueId.PRIMERA_B_CHILE],
     [LeagueId.PRIMERA_A_COLOMBIA, LeagueId.PRIMERA_B_COLOMBIA],
+    [LeagueId.LIGA_URUGUAYA, LeagueId.SEGUNDA_DIVISION_URU],
+    [LeagueId.LIGA_ECUADOR, LeagueId.SERIE_B_ECU],
+    [LeagueId.EREDIVISIE, LeagueId.EERSTEDIVISIE],
+    [LeagueId.PRIMEIRA_LIGA, LeagueId.LIGA_PORTUGAL_2],
 ];
 
 const SECOND_DIVISION_LEAGUE_SET = new Set<LeagueId>(
@@ -31,6 +36,8 @@ export const getPromotionRelegationSlots = (div1: LeagueId): number => {
         LeagueId.PRIMERA_DIVISION_CHILE,
         LeagueId.PRIMERA_A_COLOMBIA,
         LeagueId.LIGA_MX,
+        LeagueId.COPA_DE_PRIMERA,
+        LeagueId.LIGA_ECUADOR,
         LeagueId.BUNDESLIGA,
         LeagueId.LIGUE_1
     ].includes(div1)) {
@@ -87,7 +94,8 @@ export const handlePromotionRelegation = (
         } else if (
             div1 === LeagueId.PREMIER_LEAGUE ||
             div1 === LeagueId.LA_LIGA ||
-            div1 === LeagueId.SERIE_A
+            div1 === LeagueId.SERIE_A ||
+            div1 === LeagueId.LIGA_URUGUAYA
         ) {
             // Top 2 direct + 3rd-6th Playoff Winner
             relegatedIds = sortedDiv1.slice(-3).map(r => r.teamId);
@@ -96,7 +104,9 @@ export const handlePromotionRelegation = (
                     ? cups?.championshipPlayoffs
                     : div1 === LeagueId.LA_LIGA
                         ? cups?.segundaEspPlayoffs
-                        : cups?.serieBItaPlayoffs;
+                        : div1 === LeagueId.SERIE_A
+                            ? cups?.serieBItaPlayoffs
+                            : cups?.uruguayPlayoffs;
             const directPromoted = sortedDiv2.slice(0, 2).map(r => r.teamId);
             const playoffWinnerId = playoffCup?.winnerId;
             const thirdPromoted = (
@@ -107,16 +117,24 @@ export const handlePromotionRelegation = (
                 ? playoffWinnerId
                 : sortedDiv2[2]?.teamId;
             promotedIds = thirdPromoted ? [...directPromoted, thirdPromoted] : directPromoted;
-        } else if (div1 === LeagueId.BUNDESLIGA) {
+        } else if (
+            div1 === LeagueId.BUNDESLIGA ||
+            div1 === LeagueId.EREDIVISIE ||
+            div1 === LeagueId.PRIMEIRA_LIGA
+        ) {
             // Bottom 2 direct + 16th vs 3rd Relegation Playoff
             relegatedIds = sortedDiv1.slice(-2).map(r => r.teamId);
             promotedIds = sortedDiv2.slice(0, 2).map(r => r.teamId);
-            const bund16th = sortedDiv1[15]?.teamId;
-            const zwe3rd = sortedDiv2[2]?.teamId;
-            const relPlayoffWinner = cups?.bundesligaRelegationPlayoff?.winnerId;
-            if (bund16th && zwe3rd && relPlayoffWinner === zwe3rd) {
-                relegatedIds.push(bund16th);
-                promotedIds.push(zwe3rd);
+            const div1_16th = sortedDiv1[15]?.teamId;
+            const div2_3rd = sortedDiv2[2]?.teamId;
+            const relPlayoffWinner = div1 === LeagueId.BUNDESLIGA
+                ? cups?.bundesligaRelegationPlayoff?.winnerId
+                : div1 === LeagueId.EREDIVISIE
+                    ? cups?.eredivisieRelegationPlayoff?.winnerId
+                    : cups?.primeiraLigaRelegationPlayoff?.winnerId;
+            if (div1_16th && div2_3rd && relPlayoffWinner === div2_3rd) {
+                relegatedIds.push(div1_16th);
+                promotedIds.push(div2_3rd);
             }
         } else {
             const slots = getPromotionRelegationSlots(div1);

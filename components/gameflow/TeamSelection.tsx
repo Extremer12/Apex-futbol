@@ -87,7 +87,8 @@ export const TeamSelection: React.FC<TeamSelectionProps> = ({ player, onSelectTe
         PAR: {
             title: 'Fútbol Paraguayo',
             leagues: [
-                { id: LeagueId.COPA_DE_PRIMERA, name: 'Copa de Primera', teams: '14', div: '1ª División' }
+                { id: LeagueId.COPA_DE_PRIMERA, name: 'Copa de Primera', teams: '12', div: '1ª División' },
+                { id: LeagueId.DIVISION_INTERMEDIA_PAR, name: 'División Intermedia', teams: '16', div: '2ª División' }
             ]
         },
         MEX: {
@@ -114,31 +115,35 @@ export const TeamSelection: React.FC<TeamSelectionProps> = ({ player, onSelectTe
         POR: {
             title: 'Futebol Português',
             leagues: [
-                { id: LeagueId.PRIMEIRA_LIGA, name: 'Liga Portugal Betclic', teams: '14', div: '1ª División' }
+                { id: LeagueId.PRIMEIRA_LIGA, name: 'Liga Portugal Betclic', teams: '18', div: '1ª División' },
+                { id: LeagueId.LIGA_PORTUGAL_2, name: 'Liga Portugal 2', teams: '18', div: '2ª División' }
             ]
         },
         NED: {
             title: 'Nederlands Voetbal',
             leagues: [
-                { id: LeagueId.EREDIVISIE, name: 'Eredivisie', teams: '14', div: '1ª División' }
+                { id: LeagueId.EREDIVISIE, name: 'Eredivisie', teams: '18', div: '1ª División' },
+                { id: LeagueId.EERSTEDIVISIE, name: 'Keuken Kampioen Divisie', teams: '20', div: '2ª División' }
             ]
         },
         URU: {
             title: 'Garra Charrúa',
             leagues: [
-                { id: LeagueId.LIGA_URUGUAYA, name: 'Liga AUF Uruguaya', teams: '12', div: '1ª División' }
+                { id: LeagueId.LIGA_URUGUAYA, name: 'Liga AUF Uruguaya', teams: '16', div: '1ª División' },
+                { id: LeagueId.SEGUNDA_DIVISION_URU, name: 'Segunda División Profesional', teams: '14', div: '2ª División' }
             ]
         },
         ECU: {
             title: 'Fútbol Ecuatoriano',
             leagues: [
-                { id: LeagueId.LIGA_ECUADOR, name: 'LigaPro Serie A', teams: '12', div: '1ª División' }
+                { id: LeagueId.LIGA_ECUADOR, name: 'LigaPro Serie A', teams: '16', div: '1ª División' },
+                { id: LeagueId.SERIE_B_ECU, name: 'LigaPro Serie B', teams: '12', div: '2ª División' }
             ]
         },
         USA: {
             title: 'Fútbol Norteamericano',
             leagues: [
-                { id: LeagueId.MLS, name: 'Major League Soccer (MLS)', teams: '14', div: '1ª División' }
+                { id: LeagueId.MLS, name: 'Major League Soccer (MLS)', teams: '30', div: '1ª División' }
             ]
         }
     };

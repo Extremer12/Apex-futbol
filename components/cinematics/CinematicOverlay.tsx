@@ -157,6 +157,18 @@ const resolveCompetitionLogos = (comp?: string, title?: string, compId?: string)
         const logo = resourceManager.competitionLogo('BUNDESLIGA_RELEGATION_PLAYOFF', 'Promoción Bundesliga');
         return { id: 'BUNDESLIGA_RELEGATION_PLAYOFF', primary: logo, fallback: logo, badge: 'PROMOCIÓN BUNDESLIGA', accent: '#EF4444' };
     }
+    if (raw.includes('eredivisie_relegation_playoff') || raw.includes('promoción eredivisie')) {
+        const logo = resourceManager.competitionLogo('EREDIVISIE_RELEGATION_PLAYOFF', 'Promoción Eredivisie');
+        return { id: 'EREDIVISIE_RELEGATION_PLAYOFF', primary: logo, fallback: logo, badge: 'PROMOCIÓN EREDIVISIE', accent: '#F97316' };
+    }
+    if (raw.includes('primeira_liga_relegation_playoff') || raw.includes('promoción primeira')) {
+        const logo = resourceManager.competitionLogo('PRIMEIRA_LIGA_RELEGATION_PLAYOFF', 'Promoción Primeira Liga');
+        return { id: 'PRIMEIRA_LIGA_RELEGATION_PLAYOFF', primary: logo, fallback: logo, badge: 'PROMOCIÓN PRIMEIRA LIGA', accent: '#10B981' };
+    }
+    if (raw.includes('uruguay_playoffs') || raw.includes('playoffs segunda división uruguay')) {
+        const logo = resourceManager.competitionLogo('URUGUAY_PLAYOFFS', 'Playoffs Segunda División Uruguay');
+        return { id: 'URUGUAY_PLAYOFFS', primary: logo, fallback: logo, badge: 'PLAYOFFS 2ª DIVISIÓN URUGUAY', accent: '#38BDF8' };
+    }
     if (raw.includes('club_world') || raw.includes('club world') || raw.includes('mundial de clubes') || raw.includes('mundial_de_clubes')) {
         const logo = resourceManager.competitionLogo('CLUB_WORLD_CUP', 'Mundial de Clubes FIFA');
         return { id: 'CLUB_WORLD_CUP', primary: logo, fallback: logo, badge: 'MUNDIAL DE CLUBES FIFA', accent: '#F59E0B' };
