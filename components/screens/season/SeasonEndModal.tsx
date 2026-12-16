@@ -378,7 +378,7 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
     }, [summary.isArgentina, summary.userTeam.id, gameState.leagueTables]);
 
     const hasConmebolSpots = summary.libertadoresQualified.length > 0 || summary.sudamericanaQualified.length > 0;
-    const hasUefaSpots = summary.championsLeagueQualified.length > 0;
+    const hasUefaSpots = summary.championsLeagueQualified.length > 0 || summary.europaLeagueQualified.length > 0;
 
     const statusBadgeText = summary.userTitlesWon.length > 0
         ? `${summary.userTitlesWon.length} ${summary.userTitlesWon.length === 1 ? 'Título Conquistado' : 'Títulos Conquistados'}`
@@ -809,10 +809,10 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
                                         <div>
                                             <span className="text-[11px] font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5 mb-2">
                                                 <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                                                Copa Libertadores
+                                                Copa Libertadores · {summary.libertadoresQualified.length} cupos
                                             </span>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                {summary.libertadoresQualified.slice(0, 6).map(t => (
+                                                {summary.libertadoresQualified.map(t => (
                                                     <div
                                                         key={t.id}
                                                         className={`flex items-center gap-2 p-2.5 rounded-xl border min-w-0 ${
@@ -835,10 +835,10 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
                                         <div className="pt-2 border-t border-white/5">
                                             <span className="text-[11px] font-black text-sky-400 uppercase tracking-wider flex items-center gap-1.5 mb-2">
                                                 <Trophy className="w-3.5 h-3.5 text-sky-400" />
-                                                Copa Sudamericana
+                                                Copa Sudamericana · {summary.sudamericanaQualified.length} cupos
                                             </span>
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                {summary.sudamericanaQualified.slice(0, 6).map(t => (
+                                                {summary.sudamericanaQualified.map(t => (
                                                     <div
                                                         key={t.id}
                                                         className={`flex items-center gap-2 p-2.5 rounded-xl border min-w-0 ${
@@ -858,28 +858,58 @@ export const SeasonEndModal: React.FC<SeasonEndModalProps> = ({
                                     )}
                                 </div>
                             ) : hasUefaSpots ? (
-                                <div>
-                                    <span className="text-[11px] font-black text-indigo-400 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
-                                        <Trophy className="w-3.5 h-3.5 text-indigo-400" />
-                                        UEFA Champions League
-                                    </span>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        {summary.championsLeagueQualified.map(t => (
-                                            <div
-                                                key={t.id}
-                                                className={`flex items-center gap-2 p-2.5 rounded-xl border min-w-0 ${
-                                                    t.id === summary.userTeam.id
-                                                        ? 'bg-indigo-500/25 border-indigo-400/50'
-                                                        : 'bg-indigo-500/10 border-indigo-500/20'
-                                                }`}
-                                            >
-                                                <div className="w-6 h-6 shrink-0 flex items-center justify-center">
-                                                    <TeamLogo team={t} className="w-full h-full object-contain" />
-                                                </div>
-                                                <span className="text-xs font-bold text-indigo-100 truncate">{t.name}</span>
+                                <div className="space-y-4">
+                                    {summary.championsLeagueQualified.length > 0 && (
+                                        <div>
+                                            <span className="text-[11px] font-black text-indigo-400 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
+                                                <Trophy className="w-3.5 h-3.5 text-indigo-400" />
+                                                UEFA Champions League · {summary.championsLeagueQualified.length} cupos
+                                            </span>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                {summary.championsLeagueQualified.map(t => (
+                                                    <div
+                                                        key={t.id}
+                                                        className={`flex items-center gap-2 p-2.5 rounded-xl border min-w-0 ${
+                                                            t.id === summary.userTeam.id
+                                                                ? 'bg-indigo-500/25 border-indigo-400/50'
+                                                                : 'bg-indigo-500/10 border-indigo-500/20'
+                                                        }`}
+                                                    >
+                                                        <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+                                                            <TeamLogo team={t} className="w-full h-full object-contain" />
+                                                        </div>
+                                                        <span className="text-xs font-bold text-indigo-100 truncate">{t.name}</span>
+                                                    </div>
+                                                ))}
                                             </div>
-                                        ))}
-                                    </div>
+                                        </div>
+                                    )}
+
+                                    {summary.europaLeagueQualified.length > 0 && (
+                                        <div className="pt-2 border-t border-white/5">
+                                            <span className="text-[11px] font-black text-orange-400 uppercase tracking-wider flex items-center gap-1.5 mb-2.5">
+                                                <Trophy className="w-3.5 h-3.5 text-orange-400" />
+                                                UEFA Europa League · {summary.europaLeagueQualified.length} cupos
+                                            </span>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                {summary.europaLeagueQualified.map(t => (
+                                                    <div
+                                                        key={t.id}
+                                                        className={`flex items-center gap-2 p-2.5 rounded-xl border min-w-0 ${
+                                                            t.id === summary.userTeam.id
+                                                                ? 'bg-orange-500/25 border-orange-400/50'
+                                                                : 'bg-orange-500/10 border-orange-500/20'
+                                                        }`}
+                                                    >
+                                                        <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+                                                            <TeamLogo team={t} className="w-full h-full object-contain" />
+                                                        </div>
+                                                        <span className="text-xs font-bold text-orange-100 truncate">{t.name}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             ) : (
                                 <EmptyState

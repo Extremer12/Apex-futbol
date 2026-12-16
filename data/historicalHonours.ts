@@ -16,6 +16,8 @@ export interface HistoricalEditionEntry {
     score?: string;
 }
 
+import { EXTRA_CLUB_HISTORICAL_HONOURS } from './historicalHonoursExtra';
+
 export interface CompetitionHistoricalRecord {
     id: string;
     name: string;
@@ -805,6 +807,7 @@ export const COMPETITION_HISTORICAL_CHAMPIONS: Record<string, CompetitionHistori
  * Historical honours per Club (for club profile and trophy cabinet)
  */
 export const CLUB_HISTORICAL_HONOURS: Record<string, ClubHonours> = {
+    ...EXTRA_CLUB_HISTORICAL_HONOURS,
     // Manchester City
     'manchester city': {
         clubName: 'Manchester City',
@@ -1249,19 +1252,37 @@ export function getCompetitionHistoricalRecord(competitionId: string): Competiti
     return null;
 }
 
+function normalizeClubKey(raw: string): string {
+    return raw
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
 /**
  * Returns authentic club honours
  */
 export function getClubHistoricalHonours(teamNameOrId?: string | number): ClubHonours | null {
     if (!teamNameOrId) return null;
-    const nameStr = String(teamNameOrId).toLowerCase().trim();
-    if (CLUB_HISTORICAL_HONOURS[nameStr]) {
-        return CLUB_HISTORICAL_HONOURS[nameStr];
+    const raw = String(teamNameOrId).toLowerCase().trim();
+    if (CLUB_HISTORICAL_HONOURS[raw]) {
+        return CLUB_HISTORICAL_HONOURS[raw];
     }
+    const norm = normalizeClubKey(raw);
+    if (CLUB_HISTORICAL_HONOURS[norm]) {
+        return CLUB_HISTORICAL_HONOURS[norm];
+    }
+
+    let bestMatch: { keyLen: number; val: ClubHonours } | null = null;
     for (const [key, val] of Object.entries(CLUB_HISTORICAL_HONOURS)) {
-        if (nameStr.includes(key) || key.includes(nameStr)) {
-            return val;
+        const keyNorm = normalizeClubKey(key);
+        if (norm === keyNorm) return val;
+        if (keyNorm.length >= 5 && (norm.includes(keyNorm) || keyNorm.includes(norm))) {
+            if (!bestMatch || keyNorm.length > bestMatch.keyLen) {
+                bestMatch = { keyLen: keyNorm.length, val };
+            }
         }
     }
-    return null;
+    return bestMatch ? bestMatch.val : null;
 }

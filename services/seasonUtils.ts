@@ -46,6 +46,7 @@ export interface SeasonSummaryData {
     libertadoresQualified: Team[];
     sudamericanaQualified: Team[];
     championsLeagueQualified: Team[];
+    europaLeagueQualified: Team[];
     isArgentina: boolean;
 }
 
@@ -670,6 +671,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     const libertadoresQualified: Team[] = [];
     const sudamericanaQualified: Team[] = [];
     const championsLeagueQualified: Team[] = [];
+    const europaLeagueQualified: Team[] = [];
 
     const isSouthAmericanFirstDiv = [
         LeagueId.LIGA_ARGENTINA,
@@ -703,10 +705,61 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
             if (t && !sudamericanaQualified.some(q => q.id === t.id)) sudamericanaQualified.push(t);
         });
     } else if (isEuropeanFirstDiv) {
-        sortedTable.slice(0, 4).forEach(r => {
-            const t = findTeam(r.teamId);
-            if (t) championsLeagueQualified.push(t);
-        });
+        const baseClSlots =
+            userLeagueId === LeagueId.LIGUE_1
+                ? 3
+                : (userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.EREDIVISIE)
+                    ? 2
+                    : 4;
+        const clSet = new Set<number>();
+        const addCl = (id?: number) => {
+            if (!id || clSet.has(id)) return;
+            const t = findTeam(id);
+            if (t) {
+                clSet.add(id);
+                championsLeagueQualified.push(t);
+            }
+        };
+
+        sortedTable.slice(0, baseClSlots).forEach(r => addCl(r.teamId));
+
+        // Title-holder extra CL spots (UCL / UEL winners from this league outside base CL positions)
+        const clWinTeam = findTeam(workingCups?.championsLeague?.winnerId);
+        if (clWinTeam && clWinTeam.leagueId === userLeagueId) addCl(clWinTeam.id);
+        const elWinTeam = findTeam(workingCups?.europaLeague?.winnerId);
+        if (elWinTeam && elWinTeam.leagueId === userLeagueId) addCl(elWinTeam.id);
+
+        // UEFA Europa League spots: domestic cup winner + next league standings
+        const elSet = new Set<number>();
+        const addEl = (id?: number) => {
+            if (!id || clSet.has(id) || elSet.has(id)) return;
+            const t = findTeam(id);
+            if (t) {
+                elSet.add(id);
+                europaLeagueQualified.push(t);
+            }
+        };
+
+        const domesticCupByLeague: Partial<Record<LeagueId, CupCompetition | undefined>> = {
+            [LeagueId.PREMIER_LEAGUE]: workingCups?.faCup,
+            [LeagueId.LA_LIGA]: workingCups?.copaDelRey,
+            [LeagueId.BUNDESLIGA]: workingCups?.dfbPokal,
+            [LeagueId.SERIE_A]: workingCups?.coppaItalia,
+            [LeagueId.LIGUE_1]: workingCups?.coupeDeFrance,
+            [LeagueId.PRIMEIRA_LIGA]: workingCups?.tacaPortugal,
+            [LeagueId.EREDIVISIE]: workingCups?.knvbBeker,
+        };
+        const domCup = domesticCupByLeague[userLeagueId as LeagueId];
+        const domCupWinner = findTeam(domCup?.winnerId);
+        if (domCupWinner && domCupWinner.leagueId === userLeagueId) {
+            addEl(domCupWinner.id);
+        }
+
+        const targetElSlots = (userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.EREDIVISIE) ? 1 : 2;
+        for (const r of sortedTable) {
+            if (europaLeagueQualified.length >= targetElSlots) break;
+            addEl(r.teamId);
+        }
     }
 
     // Titles won specifically by the user's club this season
@@ -742,6 +795,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         libertadoresQualified,
         sudamericanaQualified,
         championsLeagueQualified,
+        europaLeagueQualified,
         isArgentina
     };
 };

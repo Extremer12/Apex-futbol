@@ -1302,18 +1302,50 @@ export const finalizeSeasonCompetitions = (
         }
     }
 
-    // Ensure Trofeo de Campeones resolves before Supercopa Internacional if both are pending
-    if (cups.trofeoCampeones && !cups.trofeoCampeones.winnerId && cups.trofeoCampeones.rounds?.length > 0) {
-        cups.trofeoCampeones = finalizeSingleCupCompetition(cups.trofeoCampeones, allTeams, season);
+    // Ensure Trofeo de Campeones resolves before Supercopa Internacional & Supercopa Argentina
+    if (cups.trofeoCampeones && !cups.trofeoCampeones.winnerId) {
+        if (!cups.trofeoCampeones.rounds?.length) {
+            const apW = cups.aperturaPlayoffs?.winnerId;
+            const clW = cups.clausuraPlayoffs?.winnerId;
+            const argPool = allTeams.filter(t => t.leagueId === LeagueId.LIGA_ARGENTINA);
+            const tA = apW || argPool[0]?.id;
+            const tB = (clW && clW !== tA) ? clW : argPool.find(t => t.id !== tA)?.id;
+            if (tA && tB) {
+                cups.trofeoCampeones = {
+                    ...cups.trofeoCampeones,
+                    rounds: [{ name: 'Final', fixtures: [{ week: 1, homeTeamId: tA, awayTeamId: tB, competition: 'Trofeo_de_Campeones', isCupMatch: true, isMidweek: true }], completed: false }],
+                    currentRoundIndex: 0
+                };
+            }
+        }
+        if (cups.trofeoCampeones.rounds?.length > 0) {
+            cups.trofeoCampeones = finalizeSingleCupCompetition(cups.trofeoCampeones, allTeams, season);
+        }
     }
+
+    if (cups.supercopaArgentina && !cups.supercopaArgentina.winnerId && (!cups.supercopaArgentina.rounds || cups.supercopaArgentina.rounds.length === 0)) {
+        const argPool = allTeams.filter(t => t.leagueId === LeagueId.LIGA_ARGENTINA);
+        const tA = cups.trofeoCampeones?.winnerId || cups.clausuraPlayoffs?.winnerId || argPool[0]?.id;
+        const copaArgW = cups.copaArgentina?.winnerId;
+        const tB = (copaArgW && copaArgW !== tA) ? copaArgW : argPool.find(t => t.id !== tA)?.id;
+        if (tA && tB) {
+            cups.supercopaArgentina = {
+                ...cups.supercopaArgentina,
+                rounds: [{ name: 'Final', fixtures: [{ week: 9, homeTeamId: tA, awayTeamId: tB, competition: 'Supercopa_Argentina', isCupMatch: true, isMidweek: true }], completed: false }],
+                currentRoundIndex: 0
+            };
+        }
+    }
+
     if (
         cups.supercopaInternacional &&
         !cups.supercopaInternacional.winnerId &&
         (!cups.supercopaInternacional.rounds || cups.supercopaInternacional.rounds.length === 0)
     ) {
+        const argPool = allTeams.filter(t => t.leagueId === LeagueId.LIGA_ARGENTINA);
         const seeded = cups.supercopaInternacional.seededTeamIds || [];
-        const anualTop1 = seeded[0];
-        const anualTop2 = seeded[1];
+        const anualTop1 = seeded[0] || argPool[0]?.id;
+        const anualTop2 = seeded[1] || argPool.find(t => t.id !== anualTop1)?.id;
         const trofeoWinner = cups.trofeoCampeones?.winnerId;
         const teamAId = anualTop1 || trofeoWinner;
         const teamBId = (trofeoWinner && trofeoWinner !== teamAId) ? trofeoWinner : anualTop2;
@@ -1332,6 +1364,19 @@ export const finalizeSeasonCompetitions = (
                     }],
                     completed: false
                 }],
+                currentRoundIndex: 0
+            };
+        }
+    }
+
+    // Ensure UEFA Super Cup never remains empty/pending at season end
+    if (cups.uefaSuperCup && !cups.uefaSuperCup.winnerId && (!cups.uefaSuperCup.rounds || cups.uefaSuperCup.rounds.length === 0)) {
+        const clW = cups.championsLeague?.winnerId;
+        const elW = cups.europaLeague?.winnerId;
+        if (clW && elW && clW !== elW) {
+            cups.uefaSuperCup = {
+                ...cups.uefaSuperCup,
+                rounds: [{ name: 'Final', fixtures: [{ week: 1, homeTeamId: clW, awayTeamId: elW, competition: 'UEFA_Super_Cup', isCupMatch: true, isMidweek: true }], completed: false }],
                 currentRoundIndex: 0
             };
         }
