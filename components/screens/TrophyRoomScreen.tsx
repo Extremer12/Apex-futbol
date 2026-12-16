@@ -4,6 +4,7 @@ import { ArrowLeft, FileDown, Trophy } from 'lucide-react';
 import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import { TeamLogo } from '../../data/teams/helpers';
 import { buildLiveClubHonours } from '../../services/livePalmaresService';
+import { computeCanonicalCareerSummary } from '../../services/careerAnalytics';
 import { useGameStore } from '../../state/gameStore';
 import { TrophyTabType } from './trophies/trophiesUiTypes';
 import { TrophyCabinetTab } from './trophies/TrophyCabinetTab';
@@ -30,6 +31,7 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
 
     const clubHonours = useMemo(() => getClubHistoricalHonours(team.name), [team.name]);
     const liveHonours = useMemo(() => buildLiveClubHonours(team, clubHonours), [team, clubHonours]);
+    const canonicalSummary = useMemo(() => computeCanonicalCareerSummary(gameState), [gameState]);
     const totalHonoursCount = liveHonours.totals.totalOfficialTitles;
     const unlockedAchievementsCount = useMemo(() => achievements.filter(a => a.isUnlocked).length, [achievements]);
 
@@ -67,6 +69,8 @@ export const TrophyRoomScreen: React.FC<TrophyRoomScreenProps> = ({ gameState, o
                                 {team.name}
                                 <span className="text-slate-600"> · </span>
                                 {seasonHistory.length} {seasonHistory.length === 1 ? 'temporada archivada' : 'temporadas archivadas'}
+                                <span className="text-slate-600"> · </span>
+                                {canonicalSummary.wins}G-{canonicalSummary.draws}E-{canonicalSummary.losses}P ({canonicalSummary.winRate}%)
                             </p>
                         </div>
                     </div>

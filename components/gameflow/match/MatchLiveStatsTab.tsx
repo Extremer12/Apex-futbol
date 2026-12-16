@@ -68,24 +68,27 @@ export const MatchLiveStatsTab: React.FC<MatchLiveStatsTabProps> = React.memo(({
                 </h3>
 
                 {[
-                    { label: 'Tiros Totales', home: stats.homeShots, away: stats.awayShots },
-                    { label: 'Tiros al Arco', home: stats.homeShotsOnTarget, away: stats.awayShotsOnTarget },
-                    { label: 'Faltas Cometidas', home: stats.homeFouls, away: stats.awayFouls },
+                    { label: 'Goles Esperados (xG)', home: Number((stats.homeXg ?? 0).toFixed(2)), away: Number((stats.awayXg ?? 0).toFixed(2)), format: (v: number) => v.toFixed(2) },
+                    { label: 'Tiros Totales', home: stats.homeShots, away: stats.awayShots, format: (v: number) => String(v) },
+                    { label: 'Tiros al Arco', home: stats.homeShotsOnTarget, away: stats.awayShotsOnTarget, format: (v: number) => String(v) },
+                    { label: 'Córners', home: stats.homeCorners ?? 0, away: stats.awayCorners ?? 0, format: (v: number) => String(v) },
+                    { label: 'Atajadas', home: stats.homeSaves ?? 0, away: stats.awaySaves ?? 0, format: (v: number) => String(v) },
+                    { label: 'Faltas Cometidas', home: stats.homeFouls, away: stats.awayFouls, format: (v: number) => String(v) },
                 ].map((row) => {
-                    const total = Math.max(1, row.home + row.away);
+                    const total = Math.max(0.01, row.home + row.away);
                     const homePct = (row.home / total) * 100;
                     const awayPct = (row.away / total) * 100;
                     return (
                         <div key={row.label} className="space-y-1">
                             <div className="flex items-baseline justify-between text-xs">
                                 <span className="font-display tabular text-base font-extrabold text-white">
-                                    {row.home}
+                                    {row.format(row.home)}
                                 </span>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--apex-text-secondary)]">
                                     {row.label}
                                 </span>
                                 <span className="font-display tabular text-base font-extrabold text-white">
-                                    {row.away}
+                                    {row.format(row.away)}
                                 </span>
                             </div>
                             <div className="h-1.5 bg-black/40 rounded-full overflow-hidden flex gap-0.5">
@@ -121,6 +124,59 @@ export const MatchLiveStatsTab: React.FC<MatchLiveStatsTabProps> = React.memo(({
                             />
                         ))}
                     </div>
+                </div>
+
+                {/* Discipline (Cards) */}
+                <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold tabular">
+                            {stats.homeYellowCards ?? 0}A
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300 font-bold tabular">
+                            {stats.homeRedCards ?? 0}R
+                        </span>
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--apex-text-secondary)]">
+                        Tarjetas
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold tabular">
+                            {stats.awayYellowCards ?? 0}A
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300 font-bold tabular">
+                            {stats.awayRedCards ?? 0}R
+                        </span>
+                    </div>
+                </div>
+
+                {/* Tactical Verdict */}
+                <div className="pt-3 border-t border-white/[0.07]">
+                    <span className="text-[9px] font-extrabold text-[var(--apex-gold)] uppercase tracking-widest block mb-1">
+                        Lectura Táctica
+                    </span>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                        {(() => {
+                            const homeName = homeTeam.shortName || homeTeam.name;
+                            const awayName = awayTeam.shortName || awayTeam.name;
+                            const possDiff = stats.homePossession - stats.awayPossession;
+                            const xgDiff = (stats.homeXg ?? 0) - (stats.awayXg ?? 0);
+                            const maxSaves = Math.max(stats.homeSaves ?? 0, stats.awaySaves ?? 0);
+                            if (Math.abs(possDiff) >= 12 && (possDiff > 0 ? xgDiff < 0 : xgDiff > 0)) {
+                                const dom = possDiff > 0 ? homeName : awayName;
+                                const eff = possDiff > 0 ? awayName : homeName;
+                                return `${dom} monopolizó la tenencia (${Math.round(Math.max(stats.homePossession, stats.awayPossession))}%), pero ${eff} generó mayor peligro en transición.`;
+                            }
+                            if (maxSaves >= 5) {
+                                const gkTeam = (stats.homeSaves ?? 0) >= (stats.awaySaves ?? 0) ? homeName : awayName;
+                                return `El arquero de ${gkTeam} fue determinante bajo los tres palos con ${maxSaves} atajadas clave.`;
+                            }
+                            if (Math.abs(xgDiff) >= 0.6) {
+                                const better = xgDiff > 0 ? homeName : awayName;
+                                return `${better} impuso condiciones en área rival con mayor volumen de ocasiones claras (${Math.max(stats.homeXg ?? 0, stats.awayXg ?? 0).toFixed(2)} xG).`;
+                            }
+                            return `Duelo equilibrado en la zona media entre ${homeName} y ${awayName}, definido por detalles en las áreas.`;
+                        })()}
+                    </p>
                 </div>
             </div>
         </div>

@@ -97,6 +97,20 @@ const SUPER_CUP_IDS = new Set([
     'trofeo_de_campeones',
     'supercopa_argentina',
     'supercopa_internacional',
+    'community_shield',
+    'supercopa_espana',
+    'dfl_supercup',
+    'supercoppa_italiana',
+    'trophee_des_champions',
+    'supercopa_do_brasil',
+    'superliga_colombia',
+    'supercopa_chile',
+    'supertaca_portugal',
+    'johan_cruyff_shield',
+    'supercopa_paraguay',
+    'supercopa_uruguay',
+    'supercopa_ecuador',
+    'campeon_de_campeones',
 ]);
 
 const buildKnockoutCup = (
@@ -106,7 +120,9 @@ const buildKnockoutCup = (
     championsHistory: CupChampion[],
     secondLegFixtures?: Match[]
 ): CupCompetition => {
-    const roundName = SUPER_CUP_IDS.has(id) ? 'Final' : 'Round 1';
+    const roundName = SUPER_CUP_IDS.has(id)
+        ? (fixtures.length === 2 ? 'Semi-Finals' : 'Final')
+        : 'Round 1';
     const rounds =
         fixtures.length > 0
             ? [{ name: roundName, fixtures, ...(secondLegFixtures ? { secondLegFixtures } : {}), completed: false }]
@@ -146,6 +162,16 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     const spanishTeams = [...byLeague(LeagueId.LA_LIGA), ...byLeague(LeagueId.SEGUNDA_DIVISION_ESP)];
     const germanTeams = [...byLeague(LeagueId.BUNDESLIGA), ...byLeague(LeagueId.ZWEITE_BUNDESLIGA)];
     const italianTeams = [...byLeague(LeagueId.SERIE_A), ...byLeague(LeagueId.SERIE_B_ITA)];
+    const frenchTeams = [...byLeague(LeagueId.LIGUE_1), ...byLeague(LeagueId.LIGUE_2)];
+    const brazilianTeams = [...byLeague(LeagueId.BRASILEIRAO), ...byLeague(LeagueId.SERIE_B_BR)];
+    const colombianTeams = [...byLeague(LeagueId.PRIMERA_A_COLOMBIA), ...byLeague(LeagueId.PRIMERA_B_COLOMBIA)];
+    const chileanTeams = [...byLeague(LeagueId.PRIMERA_DIVISION_CHILE), ...byLeague(LeagueId.PRIMERA_B_CHILE)];
+    const portugueseTeams = byLeague(LeagueId.PRIMEIRA_LIGA);
+    const dutchTeams = byLeague(LeagueId.EREDIVISIE);
+    const paraguayanTeams = byLeague(LeagueId.COPA_DE_PRIMERA);
+    const uruguayanTeams = byLeague(LeagueId.LIGA_URUGUAYA);
+    const ecuadorianTeams = byLeague(LeagueId.LIGA_ECUADOR);
+    const usaTeams = byLeague(LeagueId.MLS);
     const argentinianTeams = [...byLeague(LeagueId.LIGA_ARGENTINA), ...byLeague(LeagueId.PRIMERA_NACIONAL)];
     const mexicanTeams = [...byLeague(LeagueId.LIGA_MX), ...byLeague(LeagueId.LIGA_EXPANSION_MX)];
 
@@ -157,6 +183,16 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     const copaDelReyFixtures = assignMidweek(generateCupDraw(spanishTeams, 'Round 1', 'Copa_del_Rey', playerTeamId), 5);
     const dfbPokalFixtures = assignMidweek(generateCupDraw(germanTeams, 'Round 1', 'DFB_Pokal', playerTeamId), 5);
     const coppaItaliaFixtures = assignMidweek(generateCupDraw(italianTeams, 'Round 1', 'Coppa_Italia', playerTeamId), 5);
+    const coupeDeFranceFixtures = assignMidweek(generateCupDraw(frenchTeams, 'Round 1', 'Coupe_de_France', playerTeamId), 5);
+    const copaDoBrasilFixtures = assignMidweek(generateCupDraw(brazilianTeams, 'Round 1', 'Copa_do_Brasil', playerTeamId), 5);
+    const copaColombiaFixtures = assignMidweek(generateCupDraw(colombianTeams, 'Round 1', 'Copa_Colombia', playerTeamId), 5);
+    const copaChileFixtures = assignMidweek(generateCupDraw(chileanTeams, 'Round 1', 'Copa_Chile', playerTeamId), 5);
+    const tacaPortugalFixtures = assignMidweek(generateCupDraw(portugueseTeams, 'Round 1', 'Taca_de_Portugal', playerTeamId), 5);
+    const knvbBekerFixtures = assignMidweek(generateCupDraw(dutchTeams, 'Round 1', 'KNVB_Beker', playerTeamId), 5);
+    const copaParaguayFixtures = assignMidweek(generateCupDraw(paraguayanTeams, 'Round 1', 'Copa_Paraguay', playerTeamId), 5);
+    const copaUruguayFixtures = assignMidweek(generateCupDraw(uruguayanTeams, 'Round 1', 'Copa_Uruguay', playerTeamId), 5);
+    const copaEcuadorFixtures = assignMidweek(generateCupDraw(ecuadorianTeams, 'Round 1', 'Copa_Ecuador', playerTeamId), 5);
+    const usOpenCupFixtures = assignMidweek(generateCupDraw(usaTeams, 'Round 1', 'US_Open_Cup', playerTeamId), 5);
     const copaArgentinaFixtures = assignMidweek(generateCupDraw(argentinianTeams, 'Round 1', 'Copa_Argentina', playerTeamId), 7);
     const copaMxFixtures = assignMidweek(generateCupDraw(mexicanTeams, 'Round 1', 'Copa_MX', playerTeamId), 3);
 
@@ -214,10 +250,13 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             getTeamCupWinnerId(previousCups.copaDelRey),
             getTeamCupWinnerId(previousCups.dfbPokal),
             getTeamCupWinnerId(previousCups.coppaItalia),
+            getTeamCupWinnerId(previousCups.coupeDeFrance),
+            getTeamCupWinnerId(previousCups.tacaPortugal),
+            getTeamCupWinnerId(previousCups.knvbBeker),
         ].forEach(cupWinnerId => {
             if (!cupWinnerId || clMap.has(cupWinnerId)) return;
             const cupTeam = allTeams.find(t => t.id === cupWinnerId);
-            if (cupTeam && UEFA_LEAGUES.has(cupTeam.leagueId as LeagueId)) {
+            if (cupTeam) {
                 elMap.set(cupTeam.id, cupTeam);
             }
         });
@@ -262,6 +301,10 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             lastLibertadoresWinnerId: prevLibWinner,
             lastSudamericanaWinnerId: prevSudWinner,
             argentineQualifiedIds: argLibIds,
+            copaDoBrasilWinnerId: previousCups ? getTeamCupWinnerId(previousCups.copaDoBrasil) : undefined,
+            copaChileWinnerId: previousCups ? getTeamCupWinnerId(previousCups.copaChile) : undefined,
+            copaParaguayWinnerId: previousCups ? getTeamCupWinnerId(previousCups.copaParaguay) : undefined,
+            copaEcuadorWinnerId: previousCups ? getTeamCupWinnerId(previousCups.copaEcuador) : undefined,
             playerTeamId
         },
         previousCups?.copaLibertadores
@@ -282,6 +325,8 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
             leagueTables,
             lastSudamericanaWinnerId: prevSudWinner,
             argentineQualifiedIds: argSudIds,
+            copaColombiaWinnerId: previousCups ? getTeamCupWinnerId(previousCups.copaColombia) : undefined,
+            copaUruguayWinnerId: previousCups ? getTeamCupWinnerId(previousCups.copaUruguay) : undefined,
             libertadoresPhase3Losers: libInit.phase3Losers,
             excludedTeamIds: libBlockedForSudamericana,
             playerTeamId
@@ -385,6 +430,81 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     const anualTop1Id = argAnualOrder[0]?.id;
     const anualTop2Id = argAnualOrder[1]?.id;
 
+    // 4d. Supercopas Oficiales Europa Top 5
+    const getOrderedLeagueTeams = (leagueId: LeagueId): Team[] => {
+        const divTeams = byLeague(leagueId);
+        if (leagueTables?.[leagueId]?.length) {
+            const ordered = leagueTables[leagueId]
+                .map(r => allTeams.find(t => t.id === r.teamId))
+                .filter(Boolean) as Team[];
+            if (ordered.length >= 4) return ordered;
+        }
+        return [...divTeams].sort((a, b) => tierScore(b) - tierScore(a) || (b.budget || 0) - (a.budget || 0));
+    };
+
+    const buildSingleSuperCupFixtures = (
+        leagueId: LeagueId,
+        prevCup: CupCompetition | undefined,
+        competition: Match['competition'],
+        week: number
+    ): Match[] => {
+        const ordered = getOrderedLeagueTeams(leagueId);
+        const champ = ordered[0];
+        if (!champ) return [];
+        const prevWinnerId = previousCups ? getTeamCupWinnerId(prevCup) : ordered[1]?.id;
+        const oppId = (prevWinnerId && prevWinnerId !== champ.id)
+            ? prevWinnerId
+            : (getRunnerUpId(prevCup, champ.id) || ordered.find(t => t.id !== champ.id)?.id);
+        const opponent = oppId ? allTeams.find(t => t.id === oppId) : ordered[1];
+        if (!opponent || opponent.id === champ.id) return [];
+        return [{ week, homeTeamId: champ.id, awayTeamId: opponent.id, competition, isCupMatch: true, isMidweek: true }];
+    };
+
+    const buildFinalFourSuperCupFixtures = (
+        leagueId: LeagueId,
+        prevCup: CupCompetition | undefined,
+        competition: Match['competition'],
+        week: number
+    ): Match[] => {
+        const ordered = getOrderedLeagueTeams(leagueId);
+        const participants: Team[] = [];
+        const addUnique = (id?: number) => {
+            if (!id || participants.some(t => t.id === id)) return;
+            const found = allTeams.find(t => t.id === id);
+            if (found) participants.push(found);
+        };
+        const cupWinnerId = previousCups ? getTeamCupWinnerId(prevCup) : undefined;
+        const cupRunnerUpId = previousCups ? getRunnerUpId(prevCup, cupWinnerId) : undefined;
+        addUnique(ordered[0]?.id);
+        addUnique(ordered[1]?.id);
+        addUnique(cupWinnerId);
+        addUnique(cupRunnerUpId);
+        for (const t of ordered) {
+            if (participants.length >= 4) break;
+            addUnique(t.id);
+        }
+        if (participants.length < 4) return [];
+        return [
+            { week, homeTeamId: participants[0].id, awayTeamId: participants[3].id, competition, isCupMatch: true, isMidweek: true },
+            { week, homeTeamId: participants[1].id, awayTeamId: participants[2].id, competition, isCupMatch: true, isMidweek: true },
+        ];
+    };
+
+    const communityShieldFixtures = buildSingleSuperCupFixtures(LeagueId.PREMIER_LEAGUE, previousCups?.faCup, 'Community_Shield', 1);
+    const dflSupercupFixtures = buildSingleSuperCupFixtures(LeagueId.BUNDESLIGA, previousCups?.dfbPokal, 'DFL_Supercup', 1);
+    const tropheeDesChampionsFixtures = buildSingleSuperCupFixtures(LeagueId.LIGUE_1, previousCups?.coupeDeFrance, 'Trophee_des_Champions', 1);
+    const supercopaEspanaFixtures = buildFinalFourSuperCupFixtures(LeagueId.LA_LIGA, previousCups?.copaDelRey, 'Supercopa_Espana', 17);
+    const supercoppaItalianaFixtures = buildFinalFourSuperCupFixtures(LeagueId.SERIE_A, previousCups?.coppaItalia, 'Supercoppa_Italiana', 17);
+    const supercopaDoBrasilFixtures = buildSingleSuperCupFixtures(LeagueId.BRASILEIRAO, previousCups?.copaDoBrasil, 'Supercopa_do_Brasil', 1);
+    const superligaColombiaFixtures = buildSingleSuperCupFixtures(LeagueId.PRIMERA_A_COLOMBIA, previousCups?.copaColombia, 'Superliga_Colombia', 1);
+    const supercopaChileFixtures = buildSingleSuperCupFixtures(LeagueId.PRIMERA_DIVISION_CHILE, previousCups?.copaChile, 'Supercopa_Chile', 1);
+    const supertacaPortugalFixtures = buildSingleSuperCupFixtures(LeagueId.PRIMEIRA_LIGA, previousCups?.tacaPortugal, 'Supertaca_Portugal', 1);
+    const johanCruyffShieldFixtures = buildSingleSuperCupFixtures(LeagueId.EREDIVISIE, previousCups?.knvbBeker, 'Johan_Cruyff_Shield', 1);
+    const supercopaParaguayFixtures = buildSingleSuperCupFixtures(LeagueId.COPA_DE_PRIMERA, previousCups?.copaParaguay, 'Supercopa_Paraguay', 1);
+    const supercopaUruguayFixtures = buildSingleSuperCupFixtures(LeagueId.LIGA_URUGUAYA, previousCups?.copaUruguay, 'Supercopa_Uruguay', 1);
+    const supercopaEcuadorFixtures = buildSingleSuperCupFixtures(LeagueId.LIGA_ECUADOR, previousCups?.copaEcuador, 'Supercopa_Ecuador', 1);
+    const campeonDeCampeonesFixtures = buildSingleSuperCupFixtures(LeagueId.LIGA_MX, previousCups?.copaMx, 'Campeon_de_Campeones', 1);
+
     const isCwcYear = isClubWorldCupSeason(season);
     const cwcInit = isCwcYear
         ? initializeClubWorldCupSeason(
@@ -412,6 +532,36 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         copaDelRey: buildKnockoutCup('copa_del_rey', 'Copa del Rey', copaDelReyFixtures, hist(previousCups?.copaDelRey)),
         dfbPokal: buildKnockoutCup('dfb_pokal', 'DFB-Pokal', dfbPokalFixtures, hist(previousCups?.dfbPokal)),
         coppaItalia: buildKnockoutCup('coppa_italia', 'Coppa Italia', coppaItaliaFixtures, hist(previousCups?.coppaItalia)),
+        coupeDeFrance: buildKnockoutCup('coupe_de_france', 'Coupe de France', coupeDeFranceFixtures, hist(previousCups?.coupeDeFrance)),
+        communityShield: buildKnockoutCup('community_shield', 'FA Community Shield', communityShieldFixtures, hist(previousCups?.communityShield)),
+        supercopaEspana: buildKnockoutCup('supercopa_espana', 'Supercopa de España', supercopaEspanaFixtures, hist(previousCups?.supercopaEspana)),
+        dflSupercup: buildKnockoutCup('dfl_supercup', 'DFL-Supercup', dflSupercupFixtures, hist(previousCups?.dflSupercup)),
+        supercoppaItaliana: buildKnockoutCup('supercoppa_italiana', 'Supercoppa Italiana', supercoppaItalianaFixtures, hist(previousCups?.supercoppaItaliana)),
+        tropheeDesChampions: buildKnockoutCup('trophee_des_champions', 'Trophée des Champions', tropheeDesChampionsFixtures, hist(previousCups?.tropheeDesChampions)),
+        copaDoBrasil: buildKnockoutCup('copa_do_brasil', 'Copa do Brasil', copaDoBrasilFixtures, hist(previousCups?.copaDoBrasil)),
+        supercopaDoBrasil: buildKnockoutCup('supercopa_do_brasil', 'Supercopa do Brasil', supercopaDoBrasilFixtures, hist(previousCups?.supercopaDoBrasil)),
+        copaColombia: buildKnockoutCup('copa_colombia', 'Copa Colombia', copaColombiaFixtures, hist(previousCups?.copaColombia)),
+        superligaColombia: buildKnockoutCup('superliga_colombia', 'Superliga de Colombia', superligaColombiaFixtures, hist(previousCups?.superligaColombia)),
+        copaChile: buildKnockoutCup('copa_chile', 'Copa Chile', copaChileFixtures, hist(previousCups?.copaChile)),
+        supercopaChile: buildKnockoutCup('supercopa_chile', 'Supercopa de Chile', supercopaChileFixtures, hist(previousCups?.supercopaChile)),
+        tacaPortugal: buildKnockoutCup('taca_de_portugal', 'Taça de Portugal', tacaPortugalFixtures, hist(previousCups?.tacaPortugal)),
+        supertacaPortugal: buildKnockoutCup('supertaca_portugal', 'Supertaça de Portugal', supertacaPortugalFixtures, hist(previousCups?.supertacaPortugal)),
+        knvbBeker: buildKnockoutCup('knvb_beker', 'KNVB Beker', knvbBekerFixtures, hist(previousCups?.knvbBeker)),
+        johanCruyffShield: buildKnockoutCup('johan_cruyff_shield', 'Johan Cruyff Shield', johanCruyffShieldFixtures, hist(previousCups?.johanCruyffShield)),
+        copaParaguay: buildKnockoutCup('copa_paraguay', 'Copa Paraguay', copaParaguayFixtures, hist(previousCups?.copaParaguay)),
+        supercopaParaguay: buildKnockoutCup('supercopa_paraguay', 'Supercopa Paraguay', supercopaParaguayFixtures, hist(previousCups?.supercopaParaguay)),
+        copaUruguay: buildKnockoutCup('copa_uruguay', 'Copa AUF Uruguay', copaUruguayFixtures, hist(previousCups?.copaUruguay)),
+        supercopaUruguay: buildKnockoutCup('supercopa_uruguay', 'Supercopa Uruguaya', supercopaUruguayFixtures, hist(previousCups?.supercopaUruguay)),
+        copaEcuador: buildKnockoutCup('copa_ecuador', 'Copa Ecuador', copaEcuadorFixtures, hist(previousCups?.copaEcuador)),
+        supercopaEcuador: buildKnockoutCup('supercopa_ecuador', 'Supercopa Ecuador', supercopaEcuadorFixtures, hist(previousCups?.supercopaEcuador)),
+        usOpenCup: buildKnockoutCup('us_open_cup', 'U.S. Open Cup', usOpenCupFixtures, hist(previousCups?.usOpenCup)),
+        mlsCupPlayoffs: buildKnockoutCup('mls_cup_playoffs', 'MLS Cup Playoffs', [], hist(previousCups?.mlsCupPlayoffs)),
+        liguillaMx: buildKnockoutCup('liguilla_liga_mx', 'Liguilla Liga MX', [], hist(previousCups?.liguillaMx)),
+        campeonDeCampeones: buildKnockoutCup('campeon_de_campeones', 'Campeón de Campeones', campeonDeCampeonesFixtures, hist(previousCups?.campeonDeCampeones)),
+        championshipPlayoffs: buildKnockoutCup('championship_playoffs', 'Playoffs Championship', [], hist(previousCups?.championshipPlayoffs)),
+        segundaEspPlayoffs: buildKnockoutCup('segunda_esp_playoffs', 'Playoffs Segunda División', [], hist(previousCups?.segundaEspPlayoffs)),
+        serieBItaPlayoffs: buildKnockoutCup('serie_b_ita_playoffs', 'Playoffs Serie B', [], hist(previousCups?.serieBItaPlayoffs)),
+        bundesligaRelegationPlayoff: buildKnockoutCup('bundesliga_relegation_playoff', 'Promoción Bundesliga', [], hist(previousCups?.bundesligaRelegationPlayoff)),
         copaArgentina: buildKnockoutCup('copa_argentina', 'Copa Argentina', copaArgentinaFixtures, hist(previousCups?.copaArgentina)),
         copaMx: buildKnockoutCup('copa_mx', 'Copa MX', copaMxFixtures, hist(previousCups?.copaMx)),
         aperturaPlayoffs: buildKnockoutCup('apertura_playoffs', 'Playoffs Apertura', [], hist(previousCups?.aperturaPlayoffs)),
@@ -527,6 +677,30 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         ...copaDelReyFixtures,
         ...dfbPokalFixtures,
         ...coppaItaliaFixtures,
+        ...coupeDeFranceFixtures,
+        ...communityShieldFixtures,
+        ...supercopaEspanaFixtures,
+        ...dflSupercupFixtures,
+        ...supercoppaItalianaFixtures,
+        ...tropheeDesChampionsFixtures,
+        ...copaDoBrasilFixtures,
+        ...supercopaDoBrasilFixtures,
+        ...copaColombiaFixtures,
+        ...superligaColombiaFixtures,
+        ...copaChileFixtures,
+        ...supercopaChileFixtures,
+        ...tacaPortugalFixtures,
+        ...supertacaPortugalFixtures,
+        ...knvbBekerFixtures,
+        ...johanCruyffShieldFixtures,
+        ...copaParaguayFixtures,
+        ...supercopaParaguayFixtures,
+        ...copaUruguayFixtures,
+        ...supercopaUruguayFixtures,
+        ...copaEcuadorFixtures,
+        ...supercopaEcuadorFixtures,
+        ...usOpenCupFixtures,
+        ...campeonDeCampeonesFixtures,
         ...copaArgentinaFixtures,
         ...copaMxFixtures,
     ];

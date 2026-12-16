@@ -103,6 +103,16 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
             awayShotsOnTarget: 3,
             homeFouls: 9,
             awayFouls: 11,
+            homeXg: 1.45,
+            awayXg: 1.05,
+            homeCorners: 5,
+            awayCorners: 3,
+            homeSaves: 2,
+            awaySaves: 3,
+            homeYellowCards: 1,
+            awayYellowCards: 2,
+            homeRedCards: 0,
+            awayRedCards: 0,
         };
     }, [finalResult?.stats]);
 
@@ -115,6 +125,16 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
         awayShotsOnTarget: 0,
         homeFouls: 0,
         awayFouls: 0,
+        homeXg: 0,
+        awayXg: 0,
+        homeCorners: 0,
+        awayCorners: 0,
+        homeSaves: 0,
+        awaySaves: 0,
+        homeYellowCards: 0,
+        awayYellowCards: 0,
+        homeRedCards: 0,
+        awayRedCards: 0,
     }));
     const [momentum, setMomentum] = useState<number[]>([0]);
     const [isShaking, setIsShaking] = useState(false);
@@ -321,6 +341,16 @@ export const FullScreenMatchSimulation: React.FC<FullScreenMatchSimulationProps>
                             ),
                             homeFouls: Math.max(prev.homeFouls, Math.round(targetStats.homeFouls * matchProgress)),
                             awayFouls: Math.max(prev.awayFouls, Math.round(targetStats.awayFouls * matchProgress)),
+                            homeXg: Number(Math.max(prev.homeXg || 0, (targetStats.homeXg || 0) * matchProgress).toFixed(2)),
+                            awayXg: Number(Math.max(prev.awayXg || 0, (targetStats.awayXg || 0) * matchProgress).toFixed(2)),
+                            homeCorners: Math.max(prev.homeCorners || 0, Math.round((targetStats.homeCorners || 0) * matchProgress)),
+                            awayCorners: Math.max(prev.awayCorners || 0, Math.round((targetStats.awayCorners || 0) * matchProgress)),
+                            homeSaves: Math.max(prev.homeSaves || 0, Math.round((targetStats.homeSaves || 0) * matchProgress)),
+                            awaySaves: Math.max(prev.awaySaves || 0, Math.round((targetStats.awaySaves || 0) * matchProgress)),
+                            homeYellowCards: Math.max(prev.homeYellowCards || 0, Math.round((targetStats.homeYellowCards || 0) * matchProgress)),
+                            awayYellowCards: Math.max(prev.awayYellowCards || 0, Math.round((targetStats.awayYellowCards || 0) * matchProgress)),
+                            homeRedCards: Math.max(prev.homeRedCards || 0, Math.round((targetStats.homeRedCards || 0) * matchProgress)),
+                            awayRedCards: Math.max(prev.awayRedCards || 0, Math.round((targetStats.awayRedCards || 0) * matchProgress)),
                         };
                     });
 

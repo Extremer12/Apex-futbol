@@ -264,6 +264,10 @@ export const simulateMacroMatch = (
     const macroHomeShots = Math.max(homeScore, Math.round(homeLambda * 3 + (Math.random() * 2)));
     const macroAwayShots = Math.max(awayScore, Math.round(awayLambda * 3 + (Math.random() * 2)));
 
+    const macroHomeTarget = Math.min(macroHomeShots, Math.max(homeScore, Math.round(macroHomeShots * 0.4)));
+    const macroAwayTarget = Math.min(macroAwayShots, Math.max(awayScore, Math.round(macroAwayShots * 0.4)));
+    const macroAwayPoss = 100 - macroPossession;
+
     return {
         homeScore,
         awayScore,
@@ -275,13 +279,23 @@ export const simulateMacroMatch = (
         fairPlayDelta,
         stats: {
             homePossession: macroPossession,
-            awayPossession: 100 - macroPossession,
+            awayPossession: macroAwayPoss,
             homeShots: macroHomeShots,
             awayShots: macroAwayShots,
-            homeShotsOnTarget: Math.max(homeScore, Math.round(macroHomeShots * 0.4)),
-            awayShotsOnTarget: Math.max(awayScore, Math.round(macroAwayShots * 0.4)),
+            homeShotsOnTarget: macroHomeTarget,
+            awayShotsOnTarget: macroAwayTarget,
             homeFouls: Math.floor(Math.random() * 8) + 6,
             awayFouls: Math.floor(Math.random() * 8) + 6,
+            homeXg: Number((macroHomeTarget * 0.28 + Math.max(0, macroHomeShots - macroHomeTarget) * 0.06 + homeScore * 0.14).toFixed(2)),
+            awayXg: Number((macroAwayTarget * 0.28 + Math.max(0, macroAwayShots - macroAwayTarget) * 0.06 + awayScore * 0.14).toFixed(2)),
+            homeCorners: Math.max(1, Math.round(macroHomeShots * 0.42 + (macroPossession - 50) * 0.05)),
+            awayCorners: Math.max(1, Math.round(macroAwayShots * 0.42 + (macroAwayPoss - 50) * 0.05)),
+            homeSaves: Math.max(0, macroAwayTarget - awayScore),
+            awaySaves: Math.max(0, macroHomeTarget - homeScore),
+            homeYellowCards: cardEvents.filter(c => c.teamId === homeTeam.id && (c.type === 'YELLOW' || c.type === 'SECOND_YELLOW' || c.type === 'YELLOW_AND_DIRECT_RED')).length,
+            awayYellowCards: cardEvents.filter(c => c.teamId === awayTeam.id && (c.type === 'YELLOW' || c.type === 'SECOND_YELLOW' || c.type === 'YELLOW_AND_DIRECT_RED')).length,
+            homeRedCards: cardEvents.filter(c => c.teamId === homeTeam.id && (c.type === 'SECOND_YELLOW' || c.type === 'DIRECT_RED' || c.type === 'YELLOW_AND_DIRECT_RED')).length,
+            awayRedCards: cardEvents.filter(c => c.teamId === awayTeam.id && (c.type === 'SECOND_YELLOW' || c.type === 'DIRECT_RED' || c.type === 'YELLOW_AND_DIRECT_RED')).length,
             isDerby: derbyInfo.isDerby,
             derbyName: derbyInfo.derbyName
         }

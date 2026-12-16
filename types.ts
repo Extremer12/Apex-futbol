@@ -597,6 +597,36 @@ export type CupKey =
   | 'copaDelRey'
   | 'dfbPokal'
   | 'coppaItalia'
+  | 'coupeDeFrance'
+  | 'communityShield'
+  | 'supercopaEspana'
+  | 'dflSupercup'
+  | 'supercoppaItaliana'
+  | 'tropheeDesChampions'
+  | 'copaDoBrasil'
+  | 'supercopaDoBrasil'
+  | 'copaColombia'
+  | 'superligaColombia'
+  | 'copaChile'
+  | 'supercopaChile'
+  | 'tacaPortugal'
+  | 'supertacaPortugal'
+  | 'knvbBeker'
+  | 'johanCruyffShield'
+  | 'copaParaguay'
+  | 'supercopaParaguay'
+  | 'copaUruguay'
+  | 'supercopaUruguay'
+  | 'copaEcuador'
+  | 'supercopaEcuador'
+  | 'usOpenCup'
+  | 'mlsCupPlayoffs'
+  | 'liguillaMx'
+  | 'campeonDeCampeones'
+  | 'championshipPlayoffs'
+  | 'segundaEspPlayoffs'
+  | 'serieBItaPlayoffs'
+  | 'bundesligaRelegationPlayoff'
   | 'copaArgentina'
   | 'copaMx'
   | 'aperturaPlayoffs'
@@ -621,6 +651,36 @@ export const COMPETITION_TO_CUP_KEY: Record<string, CupKey> = {
   'Copa_del_Rey': 'copaDelRey',
   'DFB_Pokal': 'dfbPokal',
   'Coppa_Italia': 'coppaItalia',
+  'Coupe_de_France': 'coupeDeFrance',
+  'Community_Shield': 'communityShield',
+  'Supercopa_Espana': 'supercopaEspana',
+  'DFL_Supercup': 'dflSupercup',
+  'Supercoppa_Italiana': 'supercoppaItaliana',
+  'Trophee_des_Champions': 'tropheeDesChampions',
+  'Copa_do_Brasil': 'copaDoBrasil',
+  'Supercopa_do_Brasil': 'supercopaDoBrasil',
+  'Copa_Colombia': 'copaColombia',
+  'Superliga_Colombia': 'superligaColombia',
+  'Copa_Chile': 'copaChile',
+  'Supercopa_Chile': 'supercopaChile',
+  'Taca_de_Portugal': 'tacaPortugal',
+  'Supertaca_Portugal': 'supertacaPortugal',
+  'KNVB_Beker': 'knvbBeker',
+  'Johan_Cruyff_Shield': 'johanCruyffShield',
+  'Copa_Paraguay': 'copaParaguay',
+  'Supercopa_Paraguay': 'supercopaParaguay',
+  'Copa_Uruguay': 'copaUruguay',
+  'Supercopa_Uruguay': 'supercopaUruguay',
+  'Copa_Ecuador': 'copaEcuador',
+  'Supercopa_Ecuador': 'supercopaEcuador',
+  'US_Open_Cup': 'usOpenCup',
+  'MLS_Cup_Playoffs': 'mlsCupPlayoffs',
+  'Liguilla_Liga_MX': 'liguillaMx',
+  'Campeon_de_Campeones': 'campeonDeCampeones',
+  'Championship_Playoffs': 'championshipPlayoffs',
+  'Segunda_Esp_Playoffs': 'segundaEspPlayoffs',
+  'Serie_B_Ita_Playoffs': 'serieBItaPlayoffs',
+  'Bundesliga_Relegation_Playoff': 'bundesligaRelegationPlayoff',
   'Copa_Argentina': 'copaArgentina',
   'Copa_MX': 'copaMx',
   'Playoffs_Apertura': 'aperturaPlayoffs',
@@ -864,6 +924,36 @@ export interface GameState {
     copaDelRey: CupCompetition;
     dfbPokal: CupCompetition;
     coppaItalia: CupCompetition;
+    coupeDeFrance?: CupCompetition;
+    communityShield?: CupCompetition;
+    supercopaEspana?: CupCompetition;
+    dflSupercup?: CupCompetition;
+    supercoppaItaliana?: CupCompetition;
+    tropheeDesChampions?: CupCompetition;
+    copaDoBrasil?: CupCompetition;
+    supercopaDoBrasil?: CupCompetition;
+    copaColombia?: CupCompetition;
+    superligaColombia?: CupCompetition;
+    copaChile?: CupCompetition;
+    supercopaChile?: CupCompetition;
+    tacaPortugal?: CupCompetition;
+    supertacaPortugal?: CupCompetition;
+    knvbBeker?: CupCompetition;
+    johanCruyffShield?: CupCompetition;
+    copaParaguay?: CupCompetition;
+    supercopaParaguay?: CupCompetition;
+    copaUruguay?: CupCompetition;
+    supercopaUruguay?: CupCompetition;
+    copaEcuador?: CupCompetition;
+    supercopaEcuador?: CupCompetition;
+    usOpenCup?: CupCompetition;
+    mlsCupPlayoffs?: CupCompetition;
+    liguillaMx?: CupCompetition;
+    campeonDeCampeones?: CupCompetition;
+    championshipPlayoffs?: CupCompetition;
+    segundaEspPlayoffs?: CupCompetition;
+    serieBItaPlayoffs?: CupCompetition;
+    bundesligaRelegationPlayoff?: CupCompetition;
     copaArgentina?: CupCompetition;
     copaMx?: CupCompetition;
     aperturaPlayoffs?: CupCompetition;
@@ -1015,6 +1105,16 @@ export interface MatchLiveStats {
   awayShotsOnTarget: number;
   homeFouls: number;
   awayFouls: number;
+  homeXg?: number;
+  awayXg?: number;
+  homeCorners?: number;
+  awayCorners?: number;
+  homeSaves?: number;
+  awaySaves?: number;
+  homeYellowCards?: number;
+  awayYellowCards?: number;
+  homeRedCards?: number;
+  awayRedCards?: number;
   stadiumAttendance?: number;
   stadiumOccupancyPct?: number;
   isDerby?: boolean;

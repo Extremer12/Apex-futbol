@@ -10,6 +10,7 @@ import { getClubHistoricalHonours, ClubHonours } from '../data/historicalHonours
 import { formatCurrency, formatCurrencyShort, formatDate, formatWeeklyWage } from '../utils';
 import { calculateBaselinePresidentXp, getPresidentLevelInfo } from './presidentialProgression';
 import { computeClubNetWorth, evaluateClubFfpSnapshot } from './economy';
+import { computeCanonicalCareerSummary } from './careerAnalytics';
 
 export type DossierScope = 'LATEST_SEASON' | 'CURRENT_STINT' | 'FULL_CAREER';
 export type DossierAiPersona = 'ANALYST' | 'JOURNALIST' | 'HISTORIAN';
@@ -99,8 +100,12 @@ export function buildCareerDossierData(
     const rawXp = profile?.experience ?? calculateBaselinePresidentXp(state);
     const levelInfo = getPresidentLevelInfo(rawXp);
 
+    const canonical = computeCanonicalCareerSummary(state);
     const allSeasons = state.seasonHistory || [];
-    const currentCycleStart = state.mandate?.startYear || allSeasons.find(s => s.userTeamId === state.team.id)?.season || state.season;
+    const pastStints = profile?.careerStints || [];
+    const liveTable = state.leagueTables?.[state.team.leagueId] || [];
+    const liveRow = liveTable.find(r => r.teamId === state.team.id);
+    const currentCycleStart = canonical.currentStintStartSeason;
 
     let filteredSeasons: SeasonHistoryRecord[] = allSeasons;
     if (scope === 'LATEST_SEASON') {
@@ -111,41 +116,12 @@ export function buildCareerDossierData(
         );
     }
 
-    // Aggregate wins/draws/losses across stints + archived seasons of current club + live table
-    const pastStints = profile?.careerStints || [];
-    let totalMatches = 0;
-    let wins = 0;
-    let draws = 0;
-    let losses = 0;
-    let trophiesTotal = (state.team.trophyCabinet || []).length;
-
-    pastStints.forEach(s => {
-        totalMatches += s.totalMatches || 0;
-        wins += s.wins || 0;
-        draws += s.draws || 0;
-        losses += s.losses || 0;
-        trophiesTotal += s.trophiesWon?.length || 0;
-    });
-
-    allSeasons
-        .filter(rec => rec.userTeamId === state.team.id)
-        .forEach(rec => {
-            wins += rec.userWon || 0;
-            draws += rec.userDrawn || 0;
-            losses += rec.userLost || 0;
-            totalMatches += (rec.userWon || 0) + (rec.userDrawn || 0) + (rec.userLost || 0);
-        });
-
-    const liveTable = state.leagueTables?.[state.team.leagueId] || [];
-    const liveRow = liveTable.find(r => r.teamId === state.team.id);
-    if (liveRow) {
-        wins += liveRow.won || 0;
-        draws += liveRow.drawn || 0;
-        losses += liveRow.lost || 0;
-        totalMatches += liveRow.played || 0;
-    }
-
-    const winRate = totalMatches > 0 ? Math.round((wins / totalMatches) * 100) : 0;
+    const totalMatches = canonical.totalMatches;
+    const wins = canonical.wins;
+    const draws = canonical.draws;
+    const losses = canonical.losses;
+    const trophiesTotal = canonical.totalCareerTrophiesCount;
+    const winRate = canonical.winRate;
 
     // Inherited historical honours & before/after comparison
     const inheritedHonours = getClubHistoricalHonours(state.team.name);

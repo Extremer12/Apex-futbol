@@ -123,7 +123,7 @@ export function handleCupProgression(
 
     // 1-2.5. Domestic Cups on collision-free odd midweek calendar (avoiding CWC weeks 21..33)
     const domesticCupSpecs: Array<{
-        key: 'faCup' | 'carabaoCup' | 'copaDelRey' | 'dfbPokal' | 'coppaItalia' | 'copaArgentina' | 'copaMx';
+        key: 'faCup' | 'carabaoCup' | 'copaDelRey' | 'dfbPokal' | 'coppaItalia' | 'coupeDeFrance' | 'copaDoBrasil' | 'copaColombia' | 'copaChile' | 'tacaPortugal' | 'knvbBeker' | 'copaParaguay' | 'copaUruguay' | 'copaEcuador' | 'usOpenCup' | 'copaArgentina' | 'copaMx';
         roundWeeks: Record<number, number>;
         fallbackMin: number;
         fallbackMax: number;
@@ -133,6 +133,16 @@ export function handleCupProgression(
             { key: 'copaDelRey', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
             { key: 'dfbPokal', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
             { key: 'coppaItalia', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'coupeDeFrance', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'copaDoBrasil', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'copaColombia', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'copaChile', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'tacaPortugal', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'knvbBeker', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'copaParaguay', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'copaUruguay', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'copaEcuador', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
+            { key: 'usOpenCup', roundWeeks: { 0: 9, 1: 13, 2: 17, 3: 35 }, fallbackMin: 9, fallbackMax: 35 },
             { key: 'copaArgentina', roundWeeks: { 0: 11, 1: 15, 2: 19, 3: 35 }, fallbackMin: 11, fallbackMax: 35 },
             { key: 'copaMx', roundWeeks: { 0: 7, 1: 11, 2: 15, 3: 19 }, fallbackMin: 7, fallbackMax: 19 }
         ];
@@ -502,12 +512,27 @@ export function handleCupProgression(
         }
     }
 
-    // 5b2. UEFA Super Cup & Supercopas Oficiales Argentinas
-    const singleFinalSupercups: Array<{ key: 'uefaSuperCup' | 'trofeoCampeones' | 'supercopaArgentina' | 'supercopaInternacional'; comp: string }> = [
+    // 5b2. UEFA Super Cup, Supercopas Oficiales Argentinas y Europa Top 5
+    const singleFinalSupercups: Array<{
+        key: 'uefaSuperCup' | 'trofeoCampeones' | 'supercopaArgentina' | 'supercopaInternacional' | 'communityShield' | 'dflSupercup' | 'tropheeDesChampions' | 'supercopaDoBrasil' | 'superligaColombia' | 'supercopaChile' | 'supertacaPortugal' | 'johanCruyffShield' | 'supercopaParaguay' | 'supercopaUruguay' | 'supercopaEcuador' | 'campeonDeCampeones';
+        comp: string;
+    }> = [
         { key: 'uefaSuperCup', comp: 'UEFA_Super_Cup' },
         { key: 'trofeoCampeones', comp: 'Trofeo_de_Campeones' },
         { key: 'supercopaArgentina', comp: 'Supercopa_Argentina' },
         { key: 'supercopaInternacional', comp: 'Supercopa_Internacional' },
+        { key: 'communityShield', comp: 'Community_Shield' },
+        { key: 'dflSupercup', comp: 'DFL_Supercup' },
+        { key: 'tropheeDesChampions', comp: 'Trophee_des_Champions' },
+        { key: 'supercopaDoBrasil', comp: 'Supercopa_do_Brasil' },
+        { key: 'superligaColombia', comp: 'Superliga_Colombia' },
+        { key: 'supercopaChile', comp: 'Supercopa_Chile' },
+        { key: 'supertacaPortugal', comp: 'Supertaca_Portugal' },
+        { key: 'johanCruyffShield', comp: 'Johan_Cruyff_Shield' },
+        { key: 'supercopaParaguay', comp: 'Supercopa_Paraguay' },
+        { key: 'supercopaUruguay', comp: 'Supercopa_Uruguay' },
+        { key: 'supercopaEcuador', comp: 'Supercopa_Ecuador' },
+        { key: 'campeonDeCampeones', comp: 'Campeon_de_Campeones' },
     ];
     for (const sc of singleFinalSupercups) {
         const cupObj = updatedCups[sc.key];
@@ -515,6 +540,27 @@ export function handleCupProgression(
             const scMatches = justPlayedMatches.filter(m => m.competition === sc.comp);
             if (scMatches.length > 0) {
                 updatedCups[sc.key] = advanceCupRound(cupObj, teams, newWeek, updatedSchedule, season);
+            }
+        }
+    }
+
+    // 5b3. Final Four Supercopas (Supercopa de España & Supercoppa Italiana: Semi-Finals W17 -> Final W19)
+    const finalFourSupercups: Array<{ key: 'supercopaEspana' | 'supercoppaItaliana'; comp: string }> = [
+        { key: 'supercopaEspana', comp: 'Supercopa_Espana' },
+        { key: 'supercoppaItaliana', comp: 'Supercoppa_Italiana' },
+    ];
+    for (const ff of finalFourSupercups) {
+        const cupObj = updatedCups[ff.key];
+        if (cupObj && !cupObj.winnerId) {
+            const ffMatches = justPlayedMatches.filter(m => m.competition === ff.comp);
+            if (ffMatches.length > 0) {
+                const prevRoundsCount = cupObj.rounds?.length || 0;
+                const advanced = advanceCupRound(cupObj, teams, 19, updatedSchedule, season);
+                updatedCups[ff.key] = advanced;
+                if (advanced.rounds.length > prevRoundsCount) {
+                    const newRound = advanced.rounds[advanced.rounds.length - 1];
+                    pushToSchedule(...newRound.fixtures);
+                }
             }
         }
     }
@@ -831,6 +877,159 @@ export function handleCupProgression(
             }
         }
     });
+
+    // 9. Top-8 League Playoffs (MLS Cup Playoffs & Liguilla Liga MX)
+    const top8PlayoffSpecs: Array<{
+        key: 'mlsCupPlayoffs' | 'liguillaMx';
+        id: string;
+        name: string;
+        comp: Match['competition'];
+        leagueId: LeagueId;
+        triggerWeek: number;
+        maxWeek: number;
+    }> = [
+        { key: 'mlsCupPlayoffs', id: 'mls_cup_playoffs', name: 'MLS Cup Playoffs', comp: 'MLS_Cup_Playoffs', leagueId: LeagueId.MLS, triggerWeek: 26, maxWeek: 29 },
+        { key: 'liguillaMx', id: 'liguilla_liga_mx', name: 'Liguilla Liga MX', comp: 'Liguilla_Liga_MX', leagueId: LeagueId.LIGA_MX, triggerWeek: 34, maxWeek: 37 },
+    ];
+
+    for (const spec of top8PlayoffSpecs) {
+        const cupObj = updatedCups[spec.key];
+        if (simulatedWeek >= spec.triggerWeek && (!cupObj || !cupObj.rounds || cupObj.rounds.length === 0)) {
+            const table = leagueTables[spec.leagueId] || [];
+            if (table.length >= 8) {
+                const top8 = table.slice(0, 8);
+                const seedRankByTeamId: Record<number, number> = {};
+                top8.forEach((r, idx) => { seedRankByTeamId[r.teamId] = idx + 1; });
+                const startWeek = spec.triggerWeek + 1;
+                const qfPairs: [number, number][] = [[0, 7], [3, 4], [1, 6], [2, 5]];
+                const qfFixtures: Match[] = qfPairs.map(([hIdx, aIdx]) => ({
+                    week: startWeek,
+                    homeTeamId: top8[hIdx].teamId,
+                    awayTeamId: top8[aIdx].teamId,
+                    competition: spec.comp,
+                    isCupMatch: true,
+                    isMidweek: false,
+                }));
+                updatedCups[spec.key] = {
+                    id: spec.id,
+                    name: spec.name,
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [{ name: 'Quarter-Finals', fixtures: qfFixtures, completed: false }],
+                    currentRoundIndex: 0,
+                    seedRankByTeamId,
+                    statistics: { topScorers: [], championsHistory: cupObj?.statistics?.championsHistory || [] }
+                };
+                pushToSchedule(...qfFixtures);
+            }
+        } else if (cupObj?.rounds?.length && !cupObj.winnerId) {
+            const prevRoundsCount = cupObj.rounds.length;
+            const nextPlayoffWeek = Math.min(spec.maxWeek, Math.max(spec.triggerWeek + 1, simulatedWeek) + 1);
+            const advanced = advanceCupRound(cupObj, teams, nextPlayoffWeek, updatedSchedule, season);
+            updatedCups[spec.key] = advanced;
+            if (advanced.rounds.length > prevRoundsCount) {
+                const nextRound = advanced.rounds[advanced.rounds.length - 1];
+                pushToSchedule(...nextRound.fixtures);
+            }
+            if (!advanced.winnerId && advanced.rounds.length > 0) {
+                const lastRound = advanced.rounds[advanced.rounds.length - 1];
+                if (lastRound.fixtures?.length === 1 && lastRound.fixtures[0].result !== undefined) {
+                    const wId = determineCupWinner(lastRound.fixtures[0]);
+                    if (wId) {
+                        advanced.winnerId = wId;
+                        advanced.phase = 'finished';
+                    }
+                }
+            }
+        }
+    }
+
+    // 10. European Promotion & Relegation Playoffs (Championship, Segunda España, Serie B, Bundesliga 16th vs 3rd)
+    const euroPromoSpecs: Array<{
+        key: 'championshipPlayoffs' | 'segundaEspPlayoffs' | 'serieBItaPlayoffs';
+        id: string;
+        name: string;
+        comp: Match['competition'];
+        leagueId: LeagueId;
+        triggerWeek: number;
+    }> = [
+        { key: 'championshipPlayoffs', id: 'championship_playoffs', name: 'Playoffs Championship', comp: 'Championship_Playoffs', leagueId: LeagueId.CHAMPIONSHIP, triggerWeek: 46 },
+        { key: 'segundaEspPlayoffs', id: 'segunda_esp_playoffs', name: 'Playoffs Segunda División', comp: 'Segunda_Esp_Playoffs', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, triggerWeek: 42 },
+        { key: 'serieBItaPlayoffs', id: 'serie_b_ita_playoffs', name: 'Playoffs Serie B', comp: 'Serie_B_Ita_Playoffs', leagueId: LeagueId.SERIE_B_ITA, triggerWeek: 38 },
+    ];
+
+    for (const spec of euroPromoSpecs) {
+        const cupObj = updatedCups[spec.key];
+        if (simulatedWeek >= spec.triggerWeek && (!cupObj || !cupObj.rounds || cupObj.rounds.length === 0)) {
+            const table = [...(leagueTables[spec.leagueId] || [])].sort((a, b) =>
+                b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+            );
+            if (table.length >= 6) {
+                const pos3 = table[2].teamId;
+                const pos4 = table[3].teamId;
+                const pos5 = table[4].teamId;
+                const pos6 = table[5].teamId;
+                const leg1Week = spec.triggerWeek + 1;
+                const leg2Week = spec.triggerWeek + 2;
+                const leg1Fixtures: Match[] = [
+                    { week: leg1Week, homeTeamId: pos6, awayTeamId: pos3, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                    { week: leg1Week, homeTeamId: pos5, awayTeamId: pos4, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                ];
+                const leg2Fixtures: Match[] = [
+                    { week: leg2Week, homeTeamId: pos3, awayTeamId: pos6, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                    { week: leg2Week, homeTeamId: pos4, awayTeamId: pos5, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                ];
+                updatedCups[spec.key] = {
+                    id: spec.id,
+                    name: spec.name,
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [{ name: 'Semi-Finals', fixtures: leg1Fixtures, secondLegFixtures: leg2Fixtures, completed: false }],
+                    currentRoundIndex: 0,
+                    statistics: { topScorers: [], championsHistory: cupObj?.statistics?.championsHistory || [] }
+                };
+                pushToSchedule(...leg1Fixtures, ...leg2Fixtures);
+            }
+        } else if (cupObj?.rounds?.length && !cupObj.winnerId) {
+            const prevRoundsCount = cupObj.rounds.length;
+            const nextPlayoffWeek = Math.max(spec.triggerWeek + 3, simulatedWeek + 1);
+            const advanced = advanceCupRound(cupObj, teams, nextPlayoffWeek, updatedSchedule, season);
+            updatedCups[spec.key] = advanced;
+            if (advanced.rounds.length > prevRoundsCount) {
+                const nextRound = advanced.rounds[advanced.rounds.length - 1];
+                pushToSchedule(...nextRound.fixtures, ...(nextRound.secondLegFixtures || []));
+            }
+        }
+    }
+
+    // Bundesliga Relegation Playoff (16th Bundesliga vs 3rd 2. Bundesliga, two-legged)
+    const bundPlayoff = updatedCups.bundesligaRelegationPlayoff;
+    if (simulatedWeek >= 34 && (!bundPlayoff || !bundPlayoff.rounds || bundPlayoff.rounds.length === 0)) {
+        const bundTable = [...(leagueTables[LeagueId.BUNDESLIGA] || [])].sort((a, b) =>
+            b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+        );
+        const zweTable = [...(leagueTables[LeagueId.ZWEITE_BUNDESLIGA] || [])].sort((a, b) =>
+            b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+        );
+        if (bundTable.length >= 16 && zweTable.length >= 3) {
+            const bund16 = bundTable[15].teamId;
+            const zwe3 = zweTable[2].teamId;
+            const leg1: Match = { week: 35, homeTeamId: bund16, awayTeamId: zwe3, competition: 'Bundesliga_Relegation_Playoff', isCupMatch: true, isMidweek: false };
+            const leg2: Match = { week: 36, homeTeamId: zwe3, awayTeamId: bund16, competition: 'Bundesliga_Relegation_Playoff', isCupMatch: true, isMidweek: false };
+            updatedCups.bundesligaRelegationPlayoff = {
+                id: 'bundesliga_relegation_playoff',
+                name: 'Promoción Bundesliga',
+                type: 'knockout',
+                phase: 'knockout',
+                rounds: [{ name: 'Final', fixtures: [leg1], secondLegFixtures: [leg2], completed: false }],
+                currentRoundIndex: 0,
+                statistics: { topScorers: [], championsHistory: bundPlayoff?.statistics?.championsHistory || [] }
+            };
+            pushToSchedule(leg1, leg2);
+        }
+    } else if (bundPlayoff?.rounds?.length && !bundPlayoff.winnerId) {
+        updatedCups.bundesligaRelegationPlayoff = advanceCupRound(bundPlayoff, teams, 36, updatedSchedule, season);
+    }
 
     return {
         updatedCups,

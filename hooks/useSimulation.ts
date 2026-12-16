@@ -124,13 +124,31 @@ export function useSimulation(
             }
         });
 
-        if (newConfidence <= 0) {
+        const prevFfpStatus = gameState.finances?.ffp?.status;
+        const nextGameState = useGameStore.getState().gameState;
+        const nextFfp = nextGameState?.finances?.ffp;
+        if (nextFfp && nextFfp.status !== prevFfpStatus) {
+            if (nextFfp.status === 'embargo') {
+                showNotification(
+                    `EMBARGO DE FICHAJES: ${nextFfp.reason || 'Exceso salarial detectado.'}`,
+                    'warning'
+                );
+            } else if (nextFfp.status === 'ultimatum') {
+                showNotification(
+                    `ULTIMÁTUM DE SOLVENCIA (${nextFfp.ultimatumWeeksLeft ?? 3} sem.): ${nextFfp.reason || 'Corrige la masa salarial o caja.'}`,
+                    'error'
+                );
+            }
+        }
+
+        const effectiveConfidence = nextGameState?.boardConfidence ?? newConfidence;
+        if (effectiveConfidence <= 0) {
             setAppState('GAME_OVER');
         } else {
             state.setMatchPhase('PRE');
         }
         state.setPendingResults(null);
-    }, []);
+    }, [showNotification]);
 
     return {
         matchPhase,

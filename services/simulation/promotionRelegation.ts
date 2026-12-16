@@ -84,6 +84,40 @@ export const handlePromotionRelegation = (
                 || sortedDiv2.find(r => r.teamId !== promo1)?.teamId;
             if (promo1) promotedIds.push(promo1);
             if (promo2 && promo2 !== promo1) promotedIds.push(promo2);
+        } else if (
+            div1 === LeagueId.PREMIER_LEAGUE ||
+            div1 === LeagueId.LA_LIGA ||
+            div1 === LeagueId.SERIE_A
+        ) {
+            // Top 2 direct + 3rd-6th Playoff Winner
+            relegatedIds = sortedDiv1.slice(-3).map(r => r.teamId);
+            const playoffCup =
+                div1 === LeagueId.PREMIER_LEAGUE
+                    ? cups?.championshipPlayoffs
+                    : div1 === LeagueId.LA_LIGA
+                        ? cups?.segundaEspPlayoffs
+                        : cups?.serieBItaPlayoffs;
+            const directPromoted = sortedDiv2.slice(0, 2).map(r => r.teamId);
+            const playoffWinnerId = playoffCup?.winnerId;
+            const thirdPromoted = (
+                playoffWinnerId &&
+                !directPromoted.includes(playoffWinnerId) &&
+                div2Table.some(r => r.teamId === playoffWinnerId)
+            )
+                ? playoffWinnerId
+                : sortedDiv2[2]?.teamId;
+            promotedIds = thirdPromoted ? [...directPromoted, thirdPromoted] : directPromoted;
+        } else if (div1 === LeagueId.BUNDESLIGA) {
+            // Bottom 2 direct + 16th vs 3rd Relegation Playoff
+            relegatedIds = sortedDiv1.slice(-2).map(r => r.teamId);
+            promotedIds = sortedDiv2.slice(0, 2).map(r => r.teamId);
+            const bund16th = sortedDiv1[15]?.teamId;
+            const zwe3rd = sortedDiv2[2]?.teamId;
+            const relPlayoffWinner = cups?.bundesligaRelegationPlayoff?.winnerId;
+            if (bund16th && zwe3rd && relPlayoffWinner === zwe3rd) {
+                relegatedIds.push(bund16th);
+                promotedIds.push(zwe3rd);
+            }
         } else {
             const slots = getPromotionRelegationSlots(div1);
 

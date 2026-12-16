@@ -893,6 +893,17 @@ export const simulateMatch = (
     const finalHomeTarget = Math.min(finalHomeShots, Math.max(homeScore, homeShotsOnTarget));
     const finalAwayTarget = Math.min(finalAwayShots, Math.max(awayScore, awayShotsOnTarget));
 
+    const homeSaves = Math.max(0, finalAwayTarget - awayScore);
+    const awaySaves = Math.max(0, finalHomeTarget - homeScore);
+    const homeCorners = Math.max(1, Math.round(finalHomeShots * 0.42 + (homePossessionPct - 50) * 0.05));
+    const awayCorners = Math.max(1, Math.round(finalAwayShots * 0.42 + (awayPossessionPct - 50) * 0.05));
+    const homeXg = Number((finalHomeTarget * 0.28 + Math.max(0, finalHomeShots - finalHomeTarget) * 0.06 + homeScore * 0.14).toFixed(2));
+    const awayXg = Number((finalAwayTarget * 0.28 + Math.max(0, finalAwayShots - finalAwayTarget) * 0.06 + awayScore * 0.14).toFixed(2));
+    const homeYellowCards = cardEvents.filter(c => c.teamId === homeTeam.id && (c.type === 'YELLOW' || c.type === 'SECOND_YELLOW' || c.type === 'YELLOW_AND_DIRECT_RED')).length;
+    const awayYellowCards = cardEvents.filter(c => c.teamId === awayTeam.id && (c.type === 'YELLOW' || c.type === 'SECOND_YELLOW' || c.type === 'YELLOW_AND_DIRECT_RED')).length;
+    const homeRedCards = cardEvents.filter(c => c.teamId === homeTeam.id && (c.type === 'SECOND_YELLOW' || c.type === 'DIRECT_RED' || c.type === 'YELLOW_AND_DIRECT_RED')).length;
+    const awayRedCards = cardEvents.filter(c => c.teamId === awayTeam.id && (c.type === 'SECOND_YELLOW' || c.type === 'DIRECT_RED' || c.type === 'YELLOW_AND_DIRECT_RED')).length;
+
     return { 
         homeScore, 
         awayScore, 
@@ -911,6 +922,16 @@ export const simulateMatch = (
             awayShotsOnTarget: finalAwayTarget,
             homeFouls,
             awayFouls,
+            homeXg,
+            awayXg,
+            homeCorners,
+            awayCorners,
+            homeSaves,
+            awaySaves,
+            homeYellowCards,
+            awayYellowCards,
+            homeRedCards,
+            awayRedCards,
             stadiumAttendance: attendance,
             stadiumOccupancyPct,
             isDerby,

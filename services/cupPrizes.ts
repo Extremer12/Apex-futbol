@@ -75,6 +75,27 @@ function getRoundAdvancementPrize(
             return { label: 'Final Supercopa Argentina', amount: 400_000 };
         case 'supercopaInternacional':
             return { label: 'Final Supercopa Internacional', amount: 800_000 };
+        case 'communityShield':
+        case 'dflSupercup':
+        case 'tropheeDesChampions':
+            return { label: 'Participación en Supercopa Nacional', amount: 1_500_000 };
+        case 'supercopaDoBrasil':
+            return { label: 'Final Supercopa do Brasil', amount: 1_000_000 };
+        case 'superligaColombia':
+        case 'supercopaChile':
+        case 'supertacaPortugal':
+        case 'johanCruyffShield':
+        case 'supercopaParaguay':
+        case 'supercopaUruguay':
+        case 'supercopaEcuador':
+        case 'campeonDeCampeones':
+            return { label: 'Final de Supercopa Nacional', amount: 350_000 };
+        case 'supercopaEspana':
+        case 'supercoppaItaliana':
+            return {
+                label: (teamsInRound === 2 || roundName === 'Final') ? 'Final de Supercopa Nacional' : 'Semifinal de Supercopa Nacional',
+                amount: (teamsInRound === 2 || roundName === 'Final') ? 2_500_000 : 1_200_000
+            };
         default: {
             // Domestic cups & playoffs scaled regionally
             if (teamsInRound === 2 || roundName === 'Final') {
@@ -103,6 +124,26 @@ function getChampionBonus(cupKey: keyof GameState['cups'], leagueScale: number):
         case 'trofeoCampeones': return 1_200_000;
         case 'supercopaArgentina': return 1_000_000;
         case 'supercopaInternacional': return 1_800_000;
+        case 'communityShield': return 2_000_000;
+        case 'dflSupercup': return 2_200_000;
+        case 'tropheeDesChampions': return 2_000_000;
+        case 'supercopaEspana': return 3_500_000;
+        case 'supercoppaItaliana': return 3_200_000;
+        case 'supercopaDoBrasil': return 2_000_000;
+        case 'superligaColombia': return 700_000;
+        case 'supercopaChile': return 650_000;
+        case 'supertacaPortugal': return 900_000;
+        case 'johanCruyffShield': return 900_000;
+        case 'supercopaParaguay': return 500_000;
+        case 'supercopaUruguay': return 500_000;
+        case 'supercopaEcuador': return 500_000;
+        case 'campeonDeCampeones': return 800_000;
+        case 'mlsCupPlayoffs': return 2_500_000;
+        case 'liguillaMx': return 2_500_000;
+        case 'championshipPlayoffs': return 5_000_000;
+        case 'segundaEspPlayoffs': return 3_000_000;
+        case 'serieBItaPlayoffs': return 3_000_000;
+        case 'bundesligaRelegationPlayoff': return 2_500_000;
         case 'copaIntercontinental': return 5_000_000;
         default:
             return Math.max(250_000, Math.round(2_200_000 * leagueScale));

@@ -46,7 +46,7 @@ function getCompetitionDetails(compName?: string, isCupMatch?: boolean, isMidwee
 
     if (comp.includes('Champions') || comp.includes('Europa') || comp.includes('UEFA_Super') || comp.includes('Libertadores') || comp.includes('Sudamericana') || comp.includes('Recopa') || comp.includes('Club_World') || comp.includes('Mundial') || comp.includes('Intercontinental')) {
         isInt = true;
-    } else if (isCupMatch || comp.includes('Cup') || comp.includes('Copa') || comp.includes('Supercopa') || comp.includes('Trofeo') || comp.includes('Pokal') || comp.includes('Playoffs') || comp.includes('Reducido')) {
+    } else if (isCupMatch || comp.includes('Cup') || comp.includes('Copa') || comp.includes('Supercup') || comp.includes('Supercoppa') || comp.includes('Supercopa') || comp.includes('Supertaca') || comp.includes('Taca') || comp.includes('KNVB') || comp.includes('Cruyff') || comp.includes('Liguilla') || comp.includes('Campeon') || comp.includes('Superliga') || comp.includes('Shield') || comp.includes('Coupe') || comp.includes('Trophee') || comp.includes('Trofeo') || comp.includes('Pokal') || comp.includes('Playoffs') || comp.includes('Reducido')) {
         isDomesticCup = true;
     }
 
@@ -60,10 +60,40 @@ function getCompetitionDetails(compName?: string, isCupMatch?: boolean, isMidwee
     else if (comp.includes('Supercopa_Internacional')) label = 'Supercopa Internacional';
     else if (comp.includes('FA_Cup') || comp.includes('FA Cup')) label = 'FA Cup';
     else if (comp.includes('Carabao_Cup') || comp.includes('Carabao Cup')) label = 'Carabao Cup';
+    else if (comp.includes('Community_Shield')) label = 'FA Community Shield';
     else if (comp.includes('Copa_Argentina') || comp.includes('Copa Argentina')) label = 'Copa Argentina';
     else if (comp.includes('Copa_del_Rey') || comp.includes('Copa del Rey')) label = 'Copa del Rey';
+    else if (comp.includes('Supercopa_Espana')) label = 'Supercopa de España';
     else if (comp.includes('DFB_Pokal') || comp.includes('DFB Pokal')) label = 'DFB-Pokal';
+    else if (comp.includes('DFL_Supercup')) label = 'DFL-Supercup';
     else if (comp.includes('Coppa_Italia') || comp.includes('Coppa Italia')) label = 'Coppa Italia';
+    else if (comp.includes('Supercoppa_Italiana')) label = 'Supercoppa Italiana';
+    else if (comp.includes('Coupe_de_France')) label = 'Coupe de France';
+    else if (comp.includes('Trophee_des_Champions')) label = 'Trophée des Champions';
+    else if (comp.includes('Copa_do_Brasil')) label = 'Copa do Brasil';
+    else if (comp.includes('Supercopa_do_Brasil')) label = 'Supercopa do Brasil';
+    else if (comp.includes('Copa_Colombia')) label = 'Copa Colombia';
+    else if (comp.includes('Superliga_Colombia')) label = 'Superliga de Colombia';
+    else if (comp.includes('Copa_Chile')) label = 'Copa Chile';
+    else if (comp.includes('Supercopa_Chile')) label = 'Supercopa de Chile';
+    else if (comp.includes('Taca_de_Portugal')) label = 'Taça de Portugal';
+    else if (comp.includes('Supertaca_Portugal')) label = 'Supertaça de Portugal';
+    else if (comp.includes('KNVB_Beker')) label = 'KNVB Beker';
+    else if (comp.includes('Johan_Cruyff_Shield')) label = 'Johan Cruyff Shield';
+    else if (comp.includes('Copa_Paraguay')) label = 'Copa Paraguay';
+    else if (comp.includes('Supercopa_Paraguay')) label = 'Supercopa Paraguay';
+    else if (comp.includes('Copa_Uruguay')) label = 'Copa AUF Uruguay';
+    else if (comp.includes('Supercopa_Uruguay')) label = 'Supercopa Uruguaya';
+    else if (comp.includes('Copa_Ecuador')) label = 'Copa Ecuador';
+    else if (comp.includes('Supercopa_Ecuador')) label = 'Supercopa Ecuador';
+    else if (comp.includes('US_Open_Cup')) label = 'U.S. Open Cup';
+    else if (comp.includes('MLS_Cup_Playoffs')) label = 'MLS Cup Playoffs';
+    else if (comp.includes('Liguilla_Liga_MX')) label = 'Liguilla Liga MX';
+    else if (comp.includes('Campeon_de_Campeones')) label = 'Campeón de Campeones';
+    else if (comp.includes('Championship_Playoffs')) label = 'Playoffs Championship';
+    else if (comp.includes('Segunda_Esp_Playoffs')) label = 'Playoffs Segunda División';
+    else if (comp.includes('Serie_B_Ita_Playoffs')) label = 'Playoffs Serie B';
+    else if (comp.includes('Bundesliga_Relegation_Playoff')) label = 'Promoción Bundesliga';
 
     return {
         label,

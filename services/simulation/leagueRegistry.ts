@@ -28,7 +28,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 3,
         relegatesTo: LeagueId.CHAMPIONSHIP,
-        domesticCups: ['faCup', 'carabaoCup'],
+        domesticCups: ['faCup', 'carabaoCup', 'communityShield'],
         format: 'round-robin'
     },
     [LeagueId.CHAMPIONSHIP]: {
@@ -42,7 +42,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 3,
         relegationSlots: 3,
         promotesTo: LeagueId.PREMIER_LEAGUE,
-        domesticCups: ['faCup', 'carabaoCup'],
+        domesticCups: ['faCup', 'carabaoCup', 'communityShield'],
         format: 'round-robin'
     },
     [LeagueId.LA_LIGA]: {
@@ -56,7 +56,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 3,
         relegatesTo: LeagueId.SEGUNDA_DIVISION_ESP,
-        domesticCups: ['copaDelRey'],
+        domesticCups: ['copaDelRey', 'supercopaEspana'],
         format: 'round-robin'
     },
     [LeagueId.SEGUNDA_DIVISION_ESP]: {
@@ -70,7 +70,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 3,
         relegationSlots: 4,
         promotesTo: LeagueId.LA_LIGA,
-        domesticCups: ['copaDelRey'],
+        domesticCups: ['copaDelRey', 'supercopaEspana'],
         format: 'round-robin'
     },
     [LeagueId.BUNDESLIGA]: {
@@ -84,7 +84,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 2,
         relegatesTo: LeagueId.ZWEITE_BUNDESLIGA,
-        domesticCups: ['dfbPokal'],
+        domesticCups: ['dfbPokal', 'dflSupercup'],
         format: 'round-robin'
     },
     [LeagueId.ZWEITE_BUNDESLIGA]: {
@@ -98,7 +98,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 2,
         relegationSlots: 2,
         promotesTo: LeagueId.BUNDESLIGA,
-        domesticCups: ['dfbPokal'],
+        domesticCups: ['dfbPokal', 'dflSupercup'],
         format: 'round-robin'
     },
     [LeagueId.SERIE_A]: {
@@ -112,7 +112,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 3,
         relegatesTo: LeagueId.SERIE_B_ITA,
-        domesticCups: ['coppaItalia'],
+        domesticCups: ['coppaItalia', 'supercoppaItaliana'],
         format: 'round-robin'
     },
     [LeagueId.SERIE_B_ITA]: {
@@ -126,7 +126,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 3,
         relegationSlots: 3,
         promotesTo: LeagueId.SERIE_A,
-        domesticCups: ['coppaItalia'],
+        domesticCups: ['coppaItalia', 'supercoppaItaliana'],
         format: 'round-robin'
     },
     [LeagueId.LIGUE_1]: {
@@ -140,7 +140,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 2,
         relegatesTo: LeagueId.LIGUE_2,
-        domesticCups: [],
+        domesticCups: ['coupeDeFrance', 'tropheeDesChampions'],
         format: 'round-robin'
     },
     [LeagueId.LIGUE_2]: {
@@ -154,7 +154,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 2,
         relegationSlots: 2,
         promotesTo: LeagueId.LIGUE_1,
-        domesticCups: [],
+        domesticCups: ['coupeDeFrance'],
         format: 'round-robin'
     },
     [LeagueId.LIGA_ARGENTINA]: {
@@ -196,7 +196,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 4,
         relegatesTo: LeagueId.SERIE_B_BR,
-        domesticCups: [],
+        domesticCups: ['copaDoBrasil', 'supercopaDoBrasil'],
         format: 'round-robin'
     },
     [LeagueId.SERIE_B_BR]: {
@@ -210,7 +210,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 4,
         relegationSlots: 4,
         promotesTo: LeagueId.BRASILEIRAO,
-        domesticCups: [],
+        domesticCups: ['copaDoBrasil'],
         format: 'round-robin'
     },
     [LeagueId.COPA_DE_PRIMERA]: {
@@ -223,7 +223,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         maxWeeks: 44,
         promotionSlots: 0,
         relegationSlots: 2,
-        domesticCups: [],
+        domesticCups: ['copaParaguay', 'supercopaParaguay'],
         format: 'round-robin'
     },
     [LeagueId.LIGA_MX]: {
@@ -237,7 +237,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 2,
         relegatesTo: LeagueId.LIGA_EXPANSION_MX,
-        domesticCups: ['copaMx'],
+        domesticCups: ['copaMx', 'liguillaMx', 'campeonDeCampeones'],
         format: 'round-robin'
     },
     [LeagueId.LIGA_EXPANSION_MX]: {
@@ -265,7 +265,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 2,
         relegatesTo: LeagueId.PRIMERA_B_CHILE,
-        domesticCups: [],
+        domesticCups: ['copaChile', 'supercopaChile'],
         format: 'round-robin'
     },
     [LeagueId.PRIMERA_B_CHILE]: {
@@ -279,7 +279,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 2,
         relegationSlots: 0,
         promotesTo: LeagueId.PRIMERA_DIVISION_CHILE,
-        domesticCups: [],
+        domesticCups: ['copaChile'],
         format: 'round-robin'
     },
     [LeagueId.PRIMERA_A_COLOMBIA]: {
@@ -293,7 +293,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 0,
         relegationSlots: 2,
         relegatesTo: LeagueId.PRIMERA_B_COLOMBIA,
-        domesticCups: [],
+        domesticCups: ['copaColombia', 'superligaColombia'],
         format: 'round-robin'
     },
     [LeagueId.PRIMERA_B_COLOMBIA]: {
@@ -307,7 +307,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         promotionSlots: 2,
         relegationSlots: 0,
         promotesTo: LeagueId.PRIMERA_A_COLOMBIA,
-        domesticCups: [],
+        domesticCups: ['copaColombia'],
         format: 'round-robin'
     },
     [LeagueId.PRIMEIRA_LIGA]: {
@@ -320,7 +320,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         maxWeeks: 26,
         promotionSlots: 0,
         relegationSlots: 0,
-        domesticCups: [],
+        domesticCups: ['tacaPortugal', 'supertacaPortugal'],
         format: 'round-robin'
     },
     [LeagueId.EREDIVISIE]: {
@@ -333,7 +333,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         maxWeeks: 26,
         promotionSlots: 0,
         relegationSlots: 0,
-        domesticCups: [],
+        domesticCups: ['knvbBeker', 'johanCruyffShield'],
         format: 'round-robin'
     },
     [LeagueId.LIGA_URUGUAYA]: {
@@ -346,7 +346,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         maxWeeks: 22,
         promotionSlots: 0,
         relegationSlots: 0,
-        domesticCups: [],
+        domesticCups: ['copaUruguay', 'supercopaUruguay'],
         format: 'round-robin'
     },
     [LeagueId.LIGA_ECUADOR]: {
@@ -359,7 +359,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         maxWeeks: 22,
         promotionSlots: 0,
         relegationSlots: 0,
-        domesticCups: [],
+        domesticCups: ['copaEcuador', 'supercopaEcuador'],
         format: 'round-robin'
     },
     [LeagueId.MLS]: {
@@ -372,7 +372,7 @@ export const LEAGUE_REGISTRY: Record<LeagueId, LeagueConfig> = {
         maxWeeks: 26,
         promotionSlots: 0,
         relegationSlots: 0,
-        domesticCups: [],
+        domesticCups: ['usOpenCup', 'mlsCupPlayoffs'],
         format: 'round-robin'
     }
 };

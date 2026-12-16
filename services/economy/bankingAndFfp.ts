@@ -444,6 +444,7 @@ export const evaluateFinancialFairPlay = (params: {
     previousFfp?: FinancialFairPlayState;
     gameMode?: GameMode;
     advanceWeekStreak?: boolean;
+    transferWindowOpen?: boolean;
 }): FfpEvaluationResult => {
     const {
         balance,
@@ -454,6 +455,7 @@ export const evaluateFinancialFairPlay = (params: {
         previousFfp,
         gameMode = 'REALISTIC',
         advanceWeekStreak = true,
+        transferWindowOpen = true,
     } = params;
 
     const scale = getRegionalFinancialScale(leagueId);
@@ -484,6 +486,15 @@ export const evaluateFinancialFairPlay = (params: {
     const isViolating = wageBreach || deficitBreach;
     const isSevere = severeWageBreach || severeDeficit;
 
+    // Cash-backed solvency shield: if the club has enough debt-free cash reserves to cover 1+ full year
+    // of the wage excess, enforce a transfer embargo and moderate board wear, but never express dismissal.
+    const weeklyWageExcess = Math.max(0, committedWages - weeklyRecurringRevenue * FFP_WAGE_WARNING_RATIO);
+    const hasCashSolvencyShield =
+        wageBreach &&
+        !deficitBreach &&
+        balance > 0 &&
+        (balance - totalDebt) >= Math.max(weeklyWageExcess * 52, 10_000_000 * scale);
+
     if (!isViolating) {
         const nextFfp: FinancialFairPlayState = {
             status: 'compliant',
@@ -503,7 +514,7 @@ export const evaluateFinancialFairPlay = (params: {
 
     let nextStage: FfpStage = prevStage === 'compliant' ? 'warning' : prevStage;
     if (advanceWeekStreak) {
-        if (nextStreak >= 8 || (nextStreak >= 5 && severeDeficit)) {
+        if (!hasCashSolvencyShield && (nextStreak >= 8 || (nextStreak >= 5 && severeDeficit))) {
             nextStage = 'ultimatum';
         } else if (nextStreak >= 4 || (nextStreak >= 2 && isSevere)) {
             nextStage = 'embargo';
@@ -511,12 +522,19 @@ export const evaluateFinancialFairPlay = (params: {
             nextStage = 'warning';
         }
     } else if (prevStage === 'ultimatum' || prevStage === 'embargo') {
-        nextStage = prevStage;
+        nextStage = hasCashSolvencyShield && prevStage === 'ultimatum' ? 'embargo' : prevStage;
+    }
+
+    if (hasCashSolvencyShield && nextStage === 'ultimatum') {
+        nextStage = 'embargo';
     }
 
     const reasonParts: string[] = [];
     if (wageBreach) {
         reasonParts.push(`Masa salarial en ${Math.round(wageToRevenueRatio * 100)}% de ingresos (límite ${Math.round(FFP_WAGE_WARNING_RATIO * 100)}%)`);
+    }
+    if (hasCashSolvencyShield) {
+        reasonParts.push('respaldada por liquidez en caja (embargo preventivo)');
     }
     if (balance < deficitThreshold) {
         reasonParts.push('Tesorería en descubierto');
@@ -531,15 +549,22 @@ export const evaluateFinancialFairPlay = (params: {
         const prevUltimatumWeeks = previousFfp?.status === 'ultimatum'
             ? (previousFfp.ultimatumWeeksLeft ?? 3)
             : 3;
-        ultimatumWeeksLeft = advanceWeekStreak
-            ? Math.max(0, prevUltimatumWeeks - (previousFfp?.status === 'ultimatum' ? 1 : 0))
-            : prevUltimatumWeeks;
+        const windowFrozen = !transferWindowOpen && !severeDeficit;
+        if (windowFrozen) {
+            ultimatumWeeksLeft = prevUltimatumWeeks;
+            boardConfidenceDelta = 0;
+            reasonParts.push('Plazo congelado hasta apertura del mercado');
+        } else {
+            ultimatumWeeksLeft = advanceWeekStreak
+                ? Math.max(0, prevUltimatumWeeks - (previousFfp?.status === 'ultimatum' ? 1 : 0))
+                : prevUltimatumWeeks;
 
-        if (advanceWeekStreak) {
-            boardConfidenceDelta = ultimatumWeeksLeft === 0 ? -20 : -12;
+            if (advanceWeekStreak) {
+                boardConfidenceDelta = ultimatumWeeksLeft === 0 ? -20 : -12;
+            }
         }
     } else if (nextStage === 'embargo' && advanceWeekStreak) {
-        boardConfidenceDelta = -3;
+        boardConfidenceDelta = hasCashSolvencyShield ? -2 : -3;
     }
 
     const nextFfp: FinancialFairPlayState = {
@@ -596,7 +621,8 @@ export interface ClubFfpSnapshotInput {
  */
 export const evaluateClubFfpSnapshot = (
     input: ClubFfpSnapshotInput,
-    advanceWeekStreak: boolean = false
+    advanceWeekStreak: boolean = false,
+    transferWindowOpen: boolean = true
 ): FfpEvaluationResult => {
     const { team, stadium, sponsors, leagueTables, scouts = [], playerProfile, membership, gameMode, finances } = input;
     const playerPos = (leagueTables[team.leagueId] || []).find(r => r.teamId === team.id)?.position || 10;
@@ -638,5 +664,6 @@ export const evaluateClubFfpSnapshot = (
         previousFfp: finances.ffp,
         gameMode,
         advanceWeekStreak,
+        transferWindowOpen,
     });
 };

@@ -37,6 +37,126 @@ const resolveCompetitionLogos = (comp?: string, title?: string, compId?: string)
         const logo = resourceManager.competitionLogo('SUPERCOPA_ARGENTINA', 'Supercopa Argentina');
         return { id: 'SUPERCOPA_ARGENTINA', primary: logo, fallback: logo, badge: 'SUPERCOPA ARGENTINA', accent: '#FACC15' };
     }
+    if (raw.includes('community_shield') || raw.includes('community shield')) {
+        const logo = resourceManager.competitionLogo('COMMUNITY_SHIELD', 'FA Community Shield');
+        return { id: 'COMMUNITY_SHIELD', primary: logo, fallback: logo, badge: 'FA COMMUNITY SHIELD', accent: '#EF4444' };
+    }
+    if (raw.includes('supercopa_espana') || raw.includes('supercopa de españa')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_ESPANA', 'Supercopa de España');
+        return { id: 'SUPERCOPA_ESPANA', primary: logo, fallback: logo, badge: 'SUPERCOPA DE ESPAÑA', accent: '#F59E0B' };
+    }
+    if (raw.includes('dfl_supercup') || raw.includes('dfl-supercup')) {
+        const logo = resourceManager.competitionLogo('DFL_SUPERCUP', 'DFL-Supercup');
+        return { id: 'DFL_SUPERCUP', primary: logo, fallback: logo, badge: 'DFL-SUPERCUP', accent: '#EF4444' };
+    }
+    if (raw.includes('supercoppa_italiana') || raw.includes('supercoppa italiana')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPPA_ITALIANA', 'Supercoppa Italiana');
+        return { id: 'SUPERCOPPA_ITALIANA', primary: logo, fallback: logo, badge: 'SUPERCOPPA ITALIANA', accent: '#0284C7' };
+    }
+    if (raw.includes('trophee_des_champions') || raw.includes('trophée des champions')) {
+        const logo = resourceManager.competitionLogo('TROPHEE_DES_CHAMPIONS', 'Trophée des Champions');
+        return { id: 'TROPHEE_DES_CHAMPIONS', primary: logo, fallback: logo, badge: 'TROPHÉE DES CHAMPIONS', accent: '#3B82F6' };
+    }
+    if (raw.includes('coupe_de_france') || raw.includes('coupe de france')) {
+        const logo = resourceManager.competitionLogo('COUPE_DE_FRANCE', 'Coupe de France');
+        return { id: 'COUPE_DE_FRANCE', primary: logo, fallback: logo, badge: 'COUPE DE FRANCE', accent: '#1D4ED8' };
+    }
+    if (raw.includes('supercopa_do_brasil') || raw.includes('supercopa do brasil')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_DO_BRASIL', 'Supercopa do Brasil');
+        return { id: 'SUPERCOPA_DO_BRASIL', primary: logo, fallback: logo, badge: 'SUPERCOPA DO BRASIL', accent: '#EAB308' };
+    }
+    if (raw.includes('copa_do_brasil') || raw.includes('copa do brasil')) {
+        const logo = resourceManager.competitionLogo('COPA_DO_BRASIL', 'Copa do Brasil');
+        return { id: 'COPA_DO_BRASIL', primary: logo, fallback: logo, badge: 'COPA DO BRASIL', accent: '#16A34A' };
+    }
+    if (raw.includes('superliga_colombia') || raw.includes('superliga de colombia')) {
+        const logo = resourceManager.competitionLogo('SUPERLIGA_COLOMBIA', 'Superliga de Colombia');
+        return { id: 'SUPERLIGA_COLOMBIA', primary: logo, fallback: logo, badge: 'SUPERLIGA DE COLOMBIA', accent: '#2563EB' };
+    }
+    if (raw.includes('copa_colombia') || raw.includes('copa colombia')) {
+        const logo = resourceManager.competitionLogo('COPA_COLOMBIA', 'Copa Colombia');
+        return { id: 'COPA_COLOMBIA', primary: logo, fallback: logo, badge: 'COPA COLOMBIA', accent: '#CA8A04' };
+    }
+    if (raw.includes('supercopa_chile') || raw.includes('supercopa de chile')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_CHILE', 'Supercopa de Chile');
+        return { id: 'SUPERCOPA_CHILE', primary: logo, fallback: logo, badge: 'SUPERCOPA DE CHILE', accent: '#EF4444' };
+    }
+    if (raw.includes('copa_chile') || raw.includes('copa chile')) {
+        const logo = resourceManager.competitionLogo('COPA_CHILE', 'Copa Chile');
+        return { id: 'COPA_CHILE', primary: logo, fallback: logo, badge: 'COPA CHILE', accent: '#DC2626' };
+    }
+    if (raw.includes('supertaca_portugal') || raw.includes('supertaça de portugal')) {
+        const logo = resourceManager.competitionLogo('SUPERTACA_PORTUGAL', 'Supertaça de Portugal');
+        return { id: 'SUPERTACA_PORTUGAL', primary: logo, fallback: logo, badge: 'SUPERTAÇA DE PORTUGAL', accent: '#15803D' };
+    }
+    if (raw.includes('taca_de_portugal') || raw.includes('taça de portugal')) {
+        const logo = resourceManager.competitionLogo('TACA_DE_PORTUGAL', 'Taça de Portugal');
+        return { id: 'TACA_DE_PORTUGAL', primary: logo, fallback: logo, badge: 'TAÇA DE PORTUGAL', accent: '#16A34A' };
+    }
+    if (raw.includes('johan_cruyff_shield') || raw.includes('johan cruyff shield')) {
+        const logo = resourceManager.competitionLogo('JOHAN_CRUYFF_SHIELD', 'Johan Cruyff Shield');
+        return { id: 'JOHAN_CRUYFF_SHIELD', primary: logo, fallback: logo, badge: 'JOHAN CRUYFF SHIELD', accent: '#F97316' };
+    }
+    if (raw.includes('knvb_beker') || raw.includes('knvb beker')) {
+        const logo = resourceManager.competitionLogo('KNVB_BEKER', 'KNVB Beker');
+        return { id: 'KNVB_BEKER', primary: logo, fallback: logo, badge: 'KNVB BEKER', accent: '#EA580C' };
+    }
+    if (raw.includes('supercopa_paraguay') || raw.includes('supercopa paraguay')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_PARAGUAY', 'Supercopa Paraguay');
+        return { id: 'SUPERCOPA_PARAGUAY', primary: logo, fallback: logo, badge: 'SUPERCOPA PARAGUAY', accent: '#991B1B' };
+    }
+    if (raw.includes('copa_paraguay') || raw.includes('copa paraguay')) {
+        const logo = resourceManager.competitionLogo('COPA_PARAGUAY', 'Copa Paraguay');
+        return { id: 'COPA_PARAGUAY', primary: logo, fallback: logo, badge: 'COPA PARAGUAY', accent: '#DC2626' };
+    }
+    if (raw.includes('supercopa_uruguay') || raw.includes('supercopa uruguaya')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_URUGUAY', 'Supercopa Uruguaya');
+        return { id: 'SUPERCOPA_URUGUAY', primary: logo, fallback: logo, badge: 'SUPERCOPA URUGUAYA', accent: '#0369A1' };
+    }
+    if (raw.includes('copa_uruguay') || raw.includes('copa auf uruguay')) {
+        const logo = resourceManager.competitionLogo('COPA_URUGUAY', 'Copa AUF Uruguay');
+        return { id: 'COPA_URUGUAY', primary: logo, fallback: logo, badge: 'COPA AUF URUGUAY', accent: '#0284C7' };
+    }
+    if (raw.includes('supercopa_ecuador') || raw.includes('supercopa ecuador')) {
+        const logo = resourceManager.competitionLogo('SUPERCOPA_ECUADOR', 'Supercopa Ecuador');
+        return { id: 'SUPERCOPA_ECUADOR', primary: logo, fallback: logo, badge: 'SUPERCOPA ECUADOR', accent: '#EAB308' };
+    }
+    if (raw.includes('copa_ecuador') || raw.includes('copa ecuador')) {
+        const logo = resourceManager.competitionLogo('COPA_ECUADOR', 'Copa Ecuador');
+        return { id: 'COPA_ECUADOR', primary: logo, fallback: logo, badge: 'COPA ECUADOR', accent: '#CA8A04' };
+    }
+    if (raw.includes('us_open_cup') || raw.includes('u.s. open cup')) {
+        const logo = resourceManager.competitionLogo('US_OPEN_CUP', 'U.S. Open Cup');
+        return { id: 'US_OPEN_CUP', primary: logo, fallback: logo, badge: 'U.S. OPEN CUP', accent: '#1D4ED8' };
+    }
+    if (raw.includes('mls_cup_playoffs') || raw.includes('mls cup')) {
+        const logo = resourceManager.competitionLogo('MLS_CUP_PLAYOFFS', 'MLS Cup Playoffs');
+        return { id: 'MLS_CUP_PLAYOFFS', primary: logo, fallback: logo, badge: 'MLS CUP', accent: '#38BDF8' };
+    }
+    if (raw.includes('liguilla_liga_mx') || raw.includes('liguilla liga mx')) {
+        const logo = resourceManager.competitionLogo('LIGUILLA_LIGA_MX', 'Liguilla Liga MX');
+        return { id: 'LIGUILLA_LIGA_MX', primary: logo, fallback: logo, badge: 'LIGUILLA LIGA MX', accent: '#059669' };
+    }
+    if (raw.includes('campeon_de_campeones') || raw.includes('campeón de campeones')) {
+        const logo = resourceManager.competitionLogo('CAMPEON_DE_CAMPEONES', 'Campeón de Campeones');
+        return { id: 'CAMPEON_DE_CAMPEONES', primary: logo, fallback: logo, badge: 'CAMPEÓN DE CAMPEONES', accent: '#10B981' };
+    }
+    if (raw.includes('championship_playoffs') || raw.includes('playoffs championship')) {
+        const logo = resourceManager.competitionLogo('CHAMPIONSHIP_PLAYOFFS', 'Playoffs Championship');
+        return { id: 'CHAMPIONSHIP_PLAYOFFS', primary: logo, fallback: logo, badge: 'PLAYOFFS CHAMPIONSHIP', accent: '#3B82F6' };
+    }
+    if (raw.includes('segunda_esp_playoffs') || raw.includes('playoffs segunda')) {
+        const logo = resourceManager.competitionLogo('SEGUNDA_ESP_PLAYOFFS', 'Playoffs Segunda División');
+        return { id: 'SEGUNDA_ESP_PLAYOFFS', primary: logo, fallback: logo, badge: 'PLAYOFFS SEGUNDA DIVISIÓN', accent: '#F59E0B' };
+    }
+    if (raw.includes('serie_b_ita_playoffs') || raw.includes('playoffs serie b')) {
+        const logo = resourceManager.competitionLogo('SERIE_B_ITA_PLAYOFFS', 'Playoffs Serie B');
+        return { id: 'SERIE_B_ITA_PLAYOFFS', primary: logo, fallback: logo, badge: 'PLAYOFFS SERIE B', accent: '#10B981' };
+    }
+    if (raw.includes('bundesliga_relegation_playoff') || raw.includes('promoción bundesliga')) {
+        const logo = resourceManager.competitionLogo('BUNDESLIGA_RELEGATION_PLAYOFF', 'Promoción Bundesliga');
+        return { id: 'BUNDESLIGA_RELEGATION_PLAYOFF', primary: logo, fallback: logo, badge: 'PROMOCIÓN BUNDESLIGA', accent: '#EF4444' };
+    }
     if (raw.includes('club_world') || raw.includes('club world') || raw.includes('mundial de clubes') || raw.includes('mundial_de_clubes')) {
         const logo = resourceManager.competitionLogo('CLUB_WORLD_CUP', 'Mundial de Clubes FIFA');
         return { id: 'CLUB_WORLD_CUP', primary: logo, fallback: logo, badge: 'MUNDIAL DE CLUBES FIFA', accent: '#F59E0B' };

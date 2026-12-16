@@ -5,24 +5,15 @@ import { GameAction } from '../../state/reducer';
 import { formatCurrency } from '../../utils';
 import { TeamLogo } from '../../data/teams/helpers';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../services/leaderboard';
-import { computeClubNetWorth } from '../../services/economy';
+import { computeCanonicalCareerSummary } from '../../services/careerAnalytics';
 import { getDynastyExpectationPenalty } from '../../services/political';
 import { generateAssemblyQuestions, AssemblyOption } from '../../services/electionDebate';
 import { buildMandatePromises } from '../gameflow/PromiseSelection';
 import {
-    Vote,
-    Trophy,
-    Users,
-    Building2,
     CheckCircle2,
-    XCircle,
     X,
-    Award,
     RotateCcw,
     Globe,
-    Crown,
-    BarChart3,
-    Mic,
     ArrowRight,
     Check
 } from 'lucide-react';
@@ -76,16 +67,21 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
         isElectionYear: true,
         nextElectionSeason: gameState.season
     };
+    const canonicalSummary = useMemo(() => computeCanonicalCareerSummary(gameState), [gameState]);
     const managerName = gameState.playerProfile?.name || 'Presidente';
-    const fanApproval = gameState.fanApproval?.rating ?? 50;
-    const boardConfidence = gameState.boardConfidence ?? 50;
+    const managerPhoto = gameState.playerProfile?.photo;
+    const managerStyle = gameState.playerProfile?.style || 'Presidente';
+    const managerInitials = managerName
+        .split(' ')
+        .filter(Boolean)
+        .map(w => w[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase() || 'PR';
+    const fanApproval = canonicalSummary.fanApprovalRating;
+    const boardConfidence = canonicalSummary.boardConfidence;
     const balance = gameState.finances?.balance ?? 0;
-    const clubValue = computeClubNetWorth({
-        balance,
-        team,
-        stadium: gameState.stadium,
-        activeLoans: gameState.finances?.activeLoans || [],
-    });
+    const clubValue = canonicalSummary.netWorth;
 
     // Filter trophies won in current 4-year mandate
     const mandateStartSeason = mandate.startYear || (gameState.season - 4);
@@ -263,22 +259,30 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
             <div className="fixed bottom-0 right-1/4 translate-x-1/2 w-[550px] h-[550px] bg-emerald-500/10 blur-[150px] rounded-full pointer-events-none" />
 
             {/* Top Navigation & Status Bar */}
-            <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 flex items-center justify-between border-b border-white/10 relative z-20">
-                <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 flex items-center justify-center bg-white/[0.04] rounded-2xl p-1.5 border border-white/10 shadow-md">
+            <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-white/10 relative z-20">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 flex items-center justify-center bg-white/[0.04] rounded-xl p-1.5 border border-white/10 shrink-0">
                         <TeamLogo team={team} className="w-full h-full object-contain" />
                     </div>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-400 flex items-center gap-1">
-                                <Vote className="w-3 h-3 text-amber-400" />
-                                Asamblea de Socios
+                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-slate-900 border border-amber-400/35 flex items-center justify-center shrink-0">
+                        {managerPhoto ? (
+                            <img src={managerPhoto} alt={managerName} className="w-full h-full object-cover" />
+                        ) : (
+                            <span className="text-xs font-black tracking-wider text-amber-300">{managerInitials}</span>
+                        )}
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">
+                                Asamblea General de Socios
                             </span>
-                            <span className="text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 font-extrabold uppercase tracking-wider">
-                                Ciclo 4 Años
+                            <span className="text-[9px] px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/25 text-amber-300 font-extrabold uppercase tracking-wider">
+                                Mandato #{mandate.totalMandates} · 4 Años
                             </span>
                         </div>
-                        <h2 className="text-sm sm:text-lg font-black text-white uppercase tracking-tight">{team.name}</h2>
+                        <h2 className="text-sm sm:text-base font-black text-white uppercase tracking-tight truncate">
+                            {managerName} · <span className="text-slate-300 font-bold">{team.name}</span>
+                        </h2>
                     </div>
                 </div>
 
@@ -286,7 +290,7 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                 {phase === 'REVIEW' && onClose && (
                     <button
                         onClick={onClose}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white text-xs font-bold transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-sm"
+                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white text-xs font-bold transition-all cursor-pointer shrink-0"
                         title="Cerrar y revisar el club antes de votar"
                     >
                         <X className="w-4 h-4 text-slate-400" />
@@ -308,34 +312,52 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                             transition={{ duration: 0.2 }}
                             className="space-y-7"
                         >
-                            {/* Headline */}
-                            <div className="text-center space-y-2">
-                                <span className="text-[11px] font-black uppercase tracking-[0.25em] text-amber-400/90 block">
-                                    Fin de Mandato Institucional • Período {mandateStartSeason} - {gameState.season}
-                                </span>
-                                <h1 className="text-3xl sm:text-5xl font-black text-white uppercase tracking-tight">
-                                    Balance Presidencial #{mandate.totalMandates}
-                                </h1>
-                                <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto font-medium">
-                                    Has completado tu período constitucional de 4 años como presidente de <strong className="text-white font-bold">{team.name}</strong>. Los socios del club evalúan tu gestión para renovar tu mandato.
-                                </p>
+                            {/* Headline with President Identity */}
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-900/75 border border-white/10 rounded-2xl p-5 sm:p-6">
+                                <div className="flex items-center gap-4 text-center sm:text-left flex-col sm:flex-row">
+                                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-slate-950 border-2 border-amber-400/40 flex items-center justify-center shrink-0 shadow-lg">
+                                        {managerPhoto ? (
+                                            <img src={managerPhoto} alt={managerName} className="w-full h-full object-cover" />
+                                        ) : (
+                                            <span className="text-xl font-black tracking-wider text-amber-300">{managerInitials}</span>
+                                        )}
+                                    </div>
+                                    <div className="space-y-1">
+                                        <span className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-400 block">
+                                            Fin de Mandato · Período {mandateStartSeason}–{gameState.season}
+                                        </span>
+                                        <h1 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-tight leading-none">
+                                            Balance Presidencial #{mandate.totalMandates}
+                                        </h1>
+                                        <p className="text-xs text-slate-300 max-w-xl font-medium leading-relaxed">
+                                            <strong className="text-white">{managerName}</strong> ({managerStyle}) somete su gestión de 4 años en <strong className="text-white">{team.name}</strong> al voto de los socios.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="px-4 py-2.5 rounded-xl bg-black/35 border border-white/10 text-center sm:text-right shrink-0">
+                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block">Récord Oficial</span>
+                                    <span className="text-base font-black text-white tabular-nums">
+                                        {canonicalSummary.wins}G · {canonicalSummary.draws}E · {canonicalSummary.losses}P
+                                    </span>
+                                    <span className="text-[10px] font-bold text-emerald-400 block tabular-nums">
+                                        {canonicalSummary.winRate}% Efectividad
+                                    </span>
+                                </div>
                             </div>
 
-                            {/* 4 Essential Stat Cards */}
+                            {/* 4 Symmetrical Stat Cards */}
                             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                                 {/* Card 1: Títulos */}
-                                <div className="bg-slate-900/80 backdrop-blur-xl border border-amber-500/20 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
-                                    <div className="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
-                                        <span className="flex items-center gap-1.5 text-amber-300">
-                                            <Trophy className="w-4 h-4 text-amber-400" /> Títulos
-                                        </span>
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-400/10 text-amber-300 font-bold">4 Años</span>
+                                <div className="bg-slate-900/80 border border-amber-500/25 rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
+                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest mb-3">
+                                        <span className="text-amber-300">Títulos</span>
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-400/10 text-amber-300">Ciclo</span>
                                     </div>
                                     <div>
-                                        <div className="text-2xl sm:text-4xl font-black text-amber-400">
+                                        <div className="text-3xl sm:text-4xl font-black text-amber-400 tabular-nums">
                                             {trophiesInMandate.length}
                                         </div>
-                                        <p className="text-[11px] text-slate-400 mt-1 font-medium truncate">
+                                        <p className="text-[11px] text-slate-400 mt-1.5 font-medium truncate">
                                             {trophiesInMandate.length > 0 
                                                 ? trophiesInMandate.map(t => t.name).join(', ') 
                                                 : 'Sin títulos oficiales en este ciclo'}
@@ -344,56 +366,50 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                 </div>
 
                                 {/* Card 2: Apoyo Social */}
-                                <div className="bg-slate-900/80 backdrop-blur-xl border border-emerald-500/20 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
-                                    <div className="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
-                                        <span className="flex items-center gap-1.5 text-emerald-300">
-                                            <Users className="w-4 h-4 text-emerald-400" /> Socios
-                                        </span>
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-400/10 text-emerald-300 font-bold">Respaldo</span>
+                                <div className="bg-slate-900/80 border border-emerald-500/25 rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
+                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest mb-3">
+                                        <span className="text-emerald-300">Socios</span>
+                                        <span className="px-1.5 py-0.5 rounded bg-emerald-400/10 text-emerald-300">Respaldo</span>
                                     </div>
                                     <div>
-                                        <div className="text-2xl sm:text-4xl font-black text-emerald-400">
+                                        <div className="text-3xl sm:text-4xl font-black text-emerald-400 tabular-nums">
                                             {fanApproval}%
                                         </div>
-                                        <p className="text-[11px] text-slate-400 mt-1 font-medium">
-                                            {fanApproval >= 70 ? 'Apoyo social abrumador' : fanApproval >= 50 ? 'Respaldo mayoritario de socios' : 'Clima de descontento popular'}
+                                        <p className="text-[11px] text-slate-400 mt-1.5 font-medium">
+                                            {fanApproval >= 70 ? 'Apoyo social sólido' : fanApproval >= 50 ? 'Respaldo mayoritario' : 'Descontento en el padrón'}
                                         </p>
                                     </div>
                                 </div>
 
                                 {/* Card 3: Economía */}
-                                <div className="bg-slate-900/80 backdrop-blur-xl border border-sky-500/20 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
-                                    <div className="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
-                                        <span className="flex items-center gap-1.5 text-sky-300">
-                                            <Building2 className="w-4 h-4 text-sky-400" /> Balance
-                                        </span>
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-400/10 text-sky-300 font-bold">Finanzas</span>
+                                <div className="bg-slate-900/80 border border-sky-500/25 rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
+                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest mb-3">
+                                        <span className="text-sky-300">Tesorería</span>
+                                        <span className="px-1.5 py-0.5 rounded bg-sky-400/10 text-sky-300">Caja</span>
                                     </div>
                                     <div>
-                                        <div className={`text-xl sm:text-2xl font-black truncate ${balance >= 0 ? 'text-sky-300' : 'text-rose-400'}`}>
+                                        <div className={`text-xl sm:text-2xl font-black truncate tabular-nums ${balance >= 0 ? 'text-sky-300' : 'text-rose-400'}`}>
                                             {formatCurrency(balance)}
                                         </div>
-                                        <p className="text-[11px] text-slate-400 mt-1 font-medium truncate">
+                                        <p className="text-[11px] text-slate-400 mt-1.5 font-medium truncate tabular-nums">
                                             Patrimonio: {formatCurrency(clubValue)}
                                         </p>
                                     </div>
                                 </div>
 
                                 {/* Card 4: Promesas */}
-                                <div className="bg-slate-900/80 backdrop-blur-xl border border-purple-500/20 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
-                                    <div className="flex items-center justify-between text-slate-400 text-xs font-bold uppercase tracking-wider mb-2">
-                                        <span className="flex items-center gap-1.5 text-purple-300">
-                                            <CheckCircle2 className="w-4 h-4 text-purple-400" /> Promesas
-                                        </span>
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-400/10 text-purple-300 font-bold">Compromiso</span>
+                                <div className="bg-slate-900/80 border border-purple-500/25 rounded-2xl p-4 sm:p-5 flex flex-col justify-between h-full">
+                                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest mb-3">
+                                        <span className="text-purple-300">Promesas</span>
+                                        <span className="px-1.5 py-0.5 rounded bg-purple-400/10 text-purple-300">Gestión</span>
                                     </div>
                                     <div>
-                                        <div className="text-2xl sm:text-4xl font-black text-purple-300">
+                                        <div className="text-3xl sm:text-4xl font-black text-purple-300 tabular-nums">
                                             {fulfilledPromises}/{totalPromises}
                                         </div>
-                                        <p className="text-[11px] text-slate-400 mt-1 font-medium">
+                                        <p className="text-[11px] text-slate-400 mt-1.5 font-medium tabular-nums">
                                             {totalPromises > 0 
-                                                ? `${Math.round((fulfilledPromises / totalPromises) * 100)}% de cumplimiento electoral` 
+                                                ? `${Math.round((fulfilledPromises / totalPromises) * 100)}% cumplidas` 
                                                 : 'Sin promesas registradas'}
                                         </p>
                                     </div>
@@ -401,11 +417,10 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                             </div>
 
                             {/* Proyección Electoral Box */}
-                            <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl">
+                            <div className="bg-slate-900/90 border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-3">
                                     <div>
-                                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 flex items-center gap-1.5">
-                                            <BarChart3 className="w-3.5 h-3.5" />
+                                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 block">
                                             Sondeo Oficial de Socios
                                         </span>
                                         <h3 className="text-lg font-black text-white uppercase tracking-tight">
@@ -413,7 +428,7 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                         </h3>
                                     </div>
                                     <div className="text-left sm:text-right">
-                                        <span className="text-2xl sm:text-3xl font-black text-amber-400">
+                                        <span className="text-2xl sm:text-3xl font-black text-amber-400 tabular-nums">
                                             {Math.round(projection.projected)}%
                                         </span>
                                         <span className="text-xs text-slate-400 block font-semibold">de apoyo estimado</span>
@@ -490,8 +505,8 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                     onClick={() => setPhase('ASSEMBLY')}
                                     className="flex-1 py-4 px-8 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-amber-500/20 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer order-1 sm:order-2"
                                 >
-                                    <Mic className="w-5 h-5 text-slate-950" />
                                     <span>Defender Gestión en Asamblea (3 Preguntas)</span>
+                                    <ArrowRight className="w-4 h-4 text-slate-950" />
                                 </button>
                             </div>
                         </motion.div>
@@ -507,8 +522,7 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                             className="max-w-2xl mx-auto w-full space-y-5"
                         >
                             <div className="text-center space-y-2">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[10px] font-black uppercase tracking-widest">
-                                    <Mic className="w-3.5 h-3.5" />
+                                <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[10px] font-black uppercase tracking-widest">
                                     Asamblea de Socios · Pregunta {assemblyIdx + 1} de {assemblyQuestions.length}
                                 </span>
                                 <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-tight">
@@ -585,8 +599,17 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                             exit={{ opacity: 0, scale: 1.05 }}
                             className="max-w-xl mx-auto w-full text-center space-y-6 py-10"
                         >
-                            <div className="w-20 h-20 mx-auto rounded-3xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center text-amber-400 shadow-inner animate-pulse">
-                                <Vote className="w-10 h-10" />
+                            <div className="flex items-center justify-center gap-3">
+                                <div className="w-16 h-16 rounded-2xl overflow-hidden bg-slate-900 border-2 border-amber-400/40 flex items-center justify-center animate-pulse">
+                                    {managerPhoto ? (
+                                        <img src={managerPhoto} alt={managerName} className="w-full h-full object-cover" />
+                                    ) : (
+                                        <span className="text-lg font-black text-amber-300">{managerInitials}</span>
+                                    )}
+                                </div>
+                                <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/10 p-2 flex items-center justify-center">
+                                    <TeamLogo team={team} className="w-full h-full object-contain" />
+                                </div>
                             </div>
 
                             <div className="space-y-2">
@@ -628,8 +651,17 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                             animate={{ opacity: 1, scale: 1 }}
                             className="max-w-2xl mx-auto w-full space-y-6 text-center"
                         >
-                            <div className="w-20 h-20 mx-auto rounded-3xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shadow-2xl">
-                                <Award className="w-10 h-10" />
+                            <div className="flex items-center justify-center gap-3">
+                                <div className="w-16 h-16 rounded-2xl overflow-hidden bg-slate-900 border-2 border-emerald-400/50 flex items-center justify-center shadow-xl">
+                                    {managerPhoto ? (
+                                        <img src={managerPhoto} alt={managerName} className="w-full h-full object-cover" />
+                                    ) : (
+                                        <span className="text-lg font-black text-emerald-300">{managerInitials}</span>
+                                    )}
+                                </div>
+                                <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/10 p-2 flex items-center justify-center">
+                                    <TeamLogo team={team} className="w-full h-full object-contain" />
+                                </div>
                             </div>
 
                             <div className="space-y-2">
@@ -717,8 +749,8 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                 onClick={handleConfirmNewMandate}
                                 className="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-amber-400 hover:from-emerald-400 hover:to-amber-300 text-slate-950 font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-emerald-500/25 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
                             >
-                                <Crown className="w-5 h-5 text-slate-950" />
                                 <span>Comenzar Mandato #{mandate.totalMandates + 1} ({gameState.season})</span>
+                                <ArrowRight className="w-4 h-4 text-slate-950" />
                             </button>
                         </motion.div>
                     )}
@@ -731,19 +763,28 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                             animate={{ opacity: 1, scale: 1 }}
                             className="max-w-2xl mx-auto w-full space-y-6 text-center"
                         >
-                            <div className="w-20 h-20 mx-auto rounded-3xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-rose-400 shadow-2xl">
-                                <XCircle className="w-10 h-10" />
+                            <div className="flex items-center justify-center gap-4">
+                                <div className="w-16 h-16 rounded-2xl overflow-hidden bg-slate-900 border-2 border-rose-500/45 flex items-center justify-center shadow-xl">
+                                    {managerPhoto ? (
+                                        <img src={managerPhoto} alt={managerName} className="w-full h-full object-cover" />
+                                    ) : (
+                                        <span className="text-lg font-black text-rose-300">{managerInitials}</span>
+                                    )}
+                                </div>
+                                <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/10 p-2 flex items-center justify-center">
+                                    <TeamLogo team={team} className="w-full h-full object-contain" />
+                                </div>
                             </div>
 
                             <div className="space-y-2">
                                 <span className="text-[11px] font-black uppercase tracking-[0.25em] text-rose-400 block">
-                                    Asamblea General • Fin de Gestión
+                                    Asamblea General · Fin de Gestión
                                 </span>
-                                <h1 className="text-3xl sm:text-5xl font-black text-white uppercase tracking-tight">
-                                    Cese de Mandato
+                                <h1 className="text-3xl sm:text-4xl font-black text-white uppercase tracking-tight">
+                                    Derrota Electoral · Fin de Mandato
                                 </h1>
-                                <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto font-medium">
-                                    Los socios de <strong className="text-white font-bold">{team.name}</strong> han votado por un cambio en la presidencia tras no alcanzarse la mayoría requerida.
+                                <p className="text-xs sm:text-sm text-slate-300 max-w-lg mx-auto font-medium leading-relaxed">
+                                    Los socios de <strong className="text-white">{team.name}</strong> eligieron a la oposición al no alcanzarse el 50% requerido ({finalVoteShare}% obtenido por {managerName}).
                                 </p>
                             </div>
 

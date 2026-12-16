@@ -8,6 +8,10 @@ export interface LibertadoresQualificationContext {
     lastLibertadoresWinnerId?: number;
     lastSudamericanaWinnerId?: number;
     argentineQualifiedIds?: number[]; // from computeArgentineInternationalQualification
+    copaDoBrasilWinnerId?: number;
+    copaChileWinnerId?: number;
+    copaParaguayWinnerId?: number;
+    copaEcuadorWinnerId?: number;
     playerTeamId?: number;
 }
 
@@ -29,7 +33,7 @@ export function buildLibertadoresParticipants(context: LibertadoresQualification
     defendingChampion?: Team;
     sudamericanaChampion?: Team;
 } {
-    const { allTeams, leagueTables, lastLibertadoresWinnerId, lastSudamericanaWinnerId, argentineQualifiedIds = [], playerTeamId } = context;
+    const { allTeams, leagueTables, lastLibertadoresWinnerId, lastSudamericanaWinnerId, argentineQualifiedIds = [], copaDoBrasilWinnerId, copaChileWinnerId, copaParaguayWinnerId, copaEcuadorWinnerId, playerTeamId } = context;
     const allPool = [...(allTeams || []), ...SOUTH_AMERICAN_EXTRA_TEAMS];
     const findTeam = (id?: number) => id ? allPool.find(t => t.id === id) : undefined;
     const defendingChampion = findTeam(lastLibertadoresWinnerId);
@@ -167,20 +171,34 @@ export function buildLibertadoresParticipants(context: LibertadoresQualification
         usedIds.add(sudamericanaChampion.id);
     }
 
-    // 1. Brasil: 7 slots (5 direct, 2 in Phase 2)
+    // 1. Brasil: 7 slots (5 direct, 2 in Phase 2). Campeón de Copa do Brasil tiene cupo directo asegurado.
+    const copaDoBrasilChamp = copaDoBrasilWinnerId ? findTeam(copaDoBrasilWinnerId) : undefined;
+    let braDirectSlots = 5;
+    if (copaDoBrasilChamp && !usedIds.has(copaDoBrasilChamp.id)) {
+        directToGroups.push(copaDoBrasilChamp);
+        usedIds.add(copaDoBrasilChamp.id);
+        braDirectSlots = 4;
+    }
     const bra = getTeamsByCountry('BRA').filter(t => !usedIds.has(t.id));
-    bra.slice(0, 5).forEach(t => { directToGroups.push(t); usedIds.add(t.id); });
-    bra.slice(5, 7).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
+    bra.slice(0, braDirectSlots).forEach(t => { directToGroups.push(t); usedIds.add(t.id); });
+    bra.slice(braDirectSlots, braDirectSlots + 2).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
 
     // 2. Argentina: 6 slots (5 direct, 1 in Phase 2)
     const arg = getTeamsByCountry('ARG').filter(t => !usedIds.has(t.id));
     arg.slice(0, 5).forEach(t => { directToGroups.push(t); usedIds.add(t.id); });
     arg.slice(5, 6).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
 
-    // 3. Chile: 4 slots (2 direct, 2 in Phase 2)
+    // 3. Chile: 4 slots (2 direct, 2 in Phase 2). Campeón de Copa Chile obtiene cupo en Fase 2 (Chile 4).
+    const copaChileChamp = copaChileWinnerId ? findTeam(copaChileWinnerId) : undefined;
+    let chiPhase2Slots = 2;
+    if (copaChileChamp && !usedIds.has(copaChileChamp.id)) {
+        phase2Direct.push(copaChileChamp);
+        usedIds.add(copaChileChamp.id);
+        chiPhase2Slots = 1;
+    }
     const chi = getTeamsByCountry('CHI').filter(t => !usedIds.has(t.id));
     chi.slice(0, 2).forEach(t => { directToGroups.push(t); usedIds.add(t.id); });
-    chi.slice(2, 4).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
+    chi.slice(2, 2 + chiPhase2Slots).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
 
     // 4. Colombia: 4 slots (2 direct, 2 in Phase 2)
     const col = getTeamsByCountry('COL').filter(t => !usedIds.has(t.id));
@@ -188,13 +206,23 @@ export function buildLibertadoresParticipants(context: LibertadoresQualification
     col.slice(2, 4).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
 
     // 5. Rest of CONMEBOL (Bolivia, Ecuador, Paraguay, Perú, Uruguay, Venezuela):
-    // Each has 4 slots: 2 direct, 1 in Phase 2, 1 in Phase 1
+    // Each has 4 slots: 2 direct, 1 in Phase 2, 1 in Phase 1 (Copa Paraguay / Copa Ecuador winners enter Phase 1)
     const otherCountries = ['BOL', 'ECU', 'PAR', 'PER', 'URU', 'VEN'];
     otherCountries.forEach(code => {
+        let phase1Claimed = false;
+        const cupWinnerId = code === 'PAR' ? copaParaguayWinnerId : code === 'ECU' ? copaEcuadorWinnerId : undefined;
+        const cupTeam = cupWinnerId ? findTeam(cupWinnerId) : undefined;
+        if (cupTeam && !usedIds.has(cupTeam.id)) {
+            phase1Direct.push(cupTeam);
+            usedIds.add(cupTeam.id);
+            phase1Claimed = true;
+        }
         const list = getTeamsByCountry(code).filter(t => !usedIds.has(t.id));
         list.slice(0, 2).forEach(t => { directToGroups.push(t); usedIds.add(t.id); });
         list.slice(2, 3).forEach(t => { phase2Direct.push(t); usedIds.add(t.id); });
-        list.slice(3, 4).forEach(t => { phase1Direct.push(t); usedIds.add(t.id); });
+        if (!phase1Claimed) {
+            list.slice(3, 4).forEach(t => { phase1Direct.push(t); usedIds.add(t.id); });
+        }
     });
 
     // Ensure directToGroups has exactly 28 teams (fill with next best available CONMEBOL teams if slot was free)

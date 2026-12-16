@@ -6,6 +6,8 @@ export interface SudamericanaQualificationContext {
     leagueTables?: Partial<Record<LeagueId, LeagueTableRow[]>>;
     lastSudamericanaWinnerId?: number;
     argentineQualifiedIds?: number[]; // Puestos 7 a 12 en Tabla Anual
+    copaColombiaWinnerId?: number;
+    copaUruguayWinnerId?: number;
     libertadoresPhase3Losers: Team[]; // 4 losers from Libertadores Phase 3
     excludedTeamIds?: Set<number>; // Teams already participating in Copa Libertadores
     playerTeamId?: number;
@@ -29,7 +31,7 @@ export function buildSudamericanaParticipants(context: SudamericanaQualification
     nationalPreliminaries: Record<string, Team[]>; // country -> 4 teams
     phase3Transfers: Team[];
 } {
-    const { allTeams, leagueTables, argentineQualifiedIds = [], libertadoresPhase3Losers = [], excludedTeamIds = new Set(), playerTeamId } = context;
+    const { allTeams, leagueTables, argentineQualifiedIds = [], copaColombiaWinnerId, copaUruguayWinnerId, libertadoresPhase3Losers = [], excludedTeamIds = new Set(), playerTeamId } = context;
 
     const allPool = [...allTeams, ...SOUTH_AMERICAN_EXTRA_TEAMS];
     const findTeam = (id?: number) => id ? allPool.find(t => t.id === id) : undefined;
@@ -156,9 +158,21 @@ export function buildSudamericanaParticipants(context: SudamericanaQualification
     const nationalPreliminaries: Record<string, Team[]> = {};
 
     otherCountries.forEach(code => {
-        const list = getTeamsByCountry(code);
-        const selected = list.slice(0, 4);
-        selected.forEach(t => usedIds.add(t.id));
+        const selected: Team[] = [];
+        const cupWinnerId = code === 'COL' ? copaColombiaWinnerId : code === 'URU' ? copaUruguayWinnerId : undefined;
+        if (cupWinnerId && !usedIds.has(cupWinnerId)) {
+            const cupTeam = findTeam(cupWinnerId);
+            if (cupTeam) {
+                selected.push(cupTeam);
+                usedIds.add(cupTeam.id);
+            }
+        }
+        const list = getTeamsByCountry(code).filter(t => !usedIds.has(t.id));
+        const remainingNeed = 4 - selected.length;
+        list.slice(0, remainingNeed).forEach(t => {
+            selected.push(t);
+            usedIds.add(t.id);
+        });
         nationalPreliminaries[code] = selected;
     });
 

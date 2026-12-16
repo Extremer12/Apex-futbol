@@ -498,6 +498,12 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 breakdown,
                 activeLoans: updatedLoans
             };
+            const windowOpenNow = isTransferWindowOpen(state.currentWeek, {
+                season: state.season,
+                currentDate: state.currentDate,
+                teamId: updatedPlayerTeam.id,
+                clubWorldCup: newCups?.clubWorldCup || state.cups?.clubWorldCup,
+            });
             const ffpResult = evaluateClubFfpSnapshot({
                 team: updatedPlayerTeam,
                 stadium: updatedStadium,
@@ -508,7 +514,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 membership: activeMembership,
                 gameMode: state.gameMode,
                 finances: baseFinancesAfterTurn
-            }, state.currentTurn === 'weekend');
+            }, state.currentTurn === 'weekend', windowOpenNow);
 
             const finalBoardConfidence = Math.max(0, Math.min(100, adjustedConfidence + ffpResult.boardConfidenceDelta));
 

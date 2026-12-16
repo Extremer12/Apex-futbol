@@ -12,6 +12,7 @@ import {
     Flame
 } from 'lucide-react';
 import { calculateFanApproval } from '../../services/political';
+import { computeCanonicalCareerSummary } from '../../services/careerAnalytics';
 import {
     calculateBaselinePresidentXp,
     getPresidentLevelInfo,
@@ -118,43 +119,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
     // Socios Approval Rating
     const fanApproval = useMemo(() => calculateFanApproval(gameState), [gameState]);
 
-    // Career Stats Computation
+    // Career Stats Computation (canonical selector: league + cups + stints)
     const careerStats = useMemo(() => {
-        let totalMatches = 0;
-        let totalWins = 0;
-        let totalDraws = 0;
-        let totalLosses = 0;
-
-        if (seasonHistory && seasonHistory.length > 0) {
-            seasonHistory.forEach(rec => {
-                totalMatches += (rec.userWon + rec.userDrawn + rec.userLost);
-                totalWins += rec.userWon;
-                totalDraws += rec.userDrawn;
-                totalLosses += rec.userLost;
-            });
-        }
-
-        const currentTable = gameState.leagueTables[team.leagueId] || [];
-        const userRow = currentTable.find(r => r.teamId === team.id);
-        if (userRow) {
-            totalMatches += userRow.played;
-            totalWins += userRow.won;
-            totalDraws += userRow.drawn;
-            totalLosses += userRow.lost;
-        }
-
-        const winRate = totalMatches > 0 ? Math.round((totalWins / totalMatches) * 100) : 0;
-        const trophiesCount = team.trophyCabinet?.length || 0;
-
+        const summary = computeCanonicalCareerSummary(gameState);
         return {
-            totalMatches,
-            totalWins,
-            totalDraws,
-            totalLosses,
-            winRate,
-            trophiesCount
+            totalMatches: summary.totalMatches,
+            totalWins: summary.wins,
+            totalDraws: summary.draws,
+            totalLosses: summary.losses,
+            winRate: summary.winRate,
+            trophiesCount: summary.currentStintTrophiesCount
         };
-    }, [seasonHistory, gameState.leagueTables, team]);
+    }, [gameState]);
 
     const mandateYear = mandate?.currentYear || 1;
     const isElectionYear = mandate?.isElectionYear || mandateYear >= 4;

@@ -404,6 +404,36 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         ['Trofeo de Campeones LPF', workingCups?.trofeoCampeones],
         ['Supercopa Argentina', workingCups?.supercopaArgentina],
         ['Supercopa Internacional', workingCups?.supercopaInternacional],
+        ['Coupe de France', workingCups?.coupeDeFrance],
+        ['FA Community Shield', workingCups?.communityShield],
+        ['Supercopa de España', workingCups?.supercopaEspana],
+        ['DFL-Supercup', workingCups?.dflSupercup],
+        ['Supercoppa Italiana', workingCups?.supercoppaItaliana],
+        ['Trophée des Champions', workingCups?.tropheeDesChampions],
+        ['Copa do Brasil', workingCups?.copaDoBrasil],
+        ['Supercopa do Brasil', workingCups?.supercopaDoBrasil],
+        ['Copa Colombia', workingCups?.copaColombia],
+        ['Superliga de Colombia', workingCups?.superligaColombia],
+        ['Copa Chile', workingCups?.copaChile],
+        ['Supercopa de Chile', workingCups?.supercopaChile],
+        ['Taça de Portugal', workingCups?.tacaPortugal],
+        ['Supertaça de Portugal', workingCups?.supertacaPortugal],
+        ['KNVB Beker', workingCups?.knvbBeker],
+        ['Johan Cruyff Shield', workingCups?.johanCruyffShield],
+        ['Copa Paraguay', workingCups?.copaParaguay],
+        ['Supercopa Paraguay', workingCups?.supercopaParaguay],
+        ['Copa AUF Uruguay', workingCups?.copaUruguay],
+        ['Supercopa Uruguaya', workingCups?.supercopaUruguay],
+        ['Copa Ecuador', workingCups?.copaEcuador],
+        ['Supercopa Ecuador', workingCups?.supercopaEcuador],
+        ['U.S. Open Cup', workingCups?.usOpenCup],
+        ['MLS Cup Playoffs', workingCups?.mlsCupPlayoffs],
+        ['Liguilla Liga MX', workingCups?.liguillaMx],
+        ['Campeón de Campeones', workingCups?.campeonDeCampeones],
+        ['Playoffs Championship', workingCups?.championshipPlayoffs],
+        ['Playoffs Segunda División', workingCups?.segundaEspPlayoffs],
+        ['Playoffs Serie B', workingCups?.serieBItaPlayoffs],
+        ['Promoción Bundesliga', workingCups?.bundesligaRelegationPlayoff],
         ['Mundial de Clubes FIFA', workingCups?.clubWorldCup],
         ['Copa Intercontinental', workingCups?.copaIntercontinental],
     ];
@@ -497,55 +527,85 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         buildLeagueChamp('Premier League', 'Inglaterra', 'Liga', LeagueId.PREMIER_LEAGUE, 'Campeón'),
         buildCupChamp('FA Cup', 'FA_CUP', 'Inglaterra', 'Copa', workingCups?.faCup, 'Campeón'),
         buildCupChamp('Carabao Cup', 'CARABAO_CUP', 'Inglaterra', 'Copa', workingCups?.carabaoCup, 'Campeón'),
+        buildCupChamp('FA Community Shield', 'COMMUNITY_SHIELD', 'Inglaterra', 'Copa', workingCups?.communityShield, 'Supercampeón'),
         buildLeagueChamp('Championship', 'Inglaterra', 'Liga', LeagueId.CHAMPIONSHIP, 'Campeón'),
+        buildCupChamp('Playoffs Championship', 'CHAMPIONSHIP_PLAYOFFS', 'Inglaterra', 'Ascenso', workingCups?.championshipPlayoffs, '3º Ascenso'),
 
         // España
         buildLeagueChamp('LaLiga EA Sports', 'España', 'Liga', LeagueId.LA_LIGA, 'Campeón'),
         buildCupChamp('Copa del Rey', 'COPA_DEL_REY', 'España', 'Copa', workingCups?.copaDelRey, 'Campeón'),
+        buildCupChamp('Supercopa de España', 'SUPERCOPA_ESPANA', 'España', 'Copa', workingCups?.supercopaEspana, 'Supercampeón'),
         buildLeagueChamp('LaLiga Hypermotion', 'España', 'Liga', LeagueId.SEGUNDA_DIVISION_ESP, 'Campeón'),
+        buildCupChamp('Playoffs Segunda División', 'SEGUNDA_ESP_PLAYOFFS', 'España', 'Ascenso', workingCups?.segundaEspPlayoffs, '3º Ascenso'),
 
         // Italia
         buildLeagueChamp('Serie A', 'Italia', 'Liga', LeagueId.SERIE_A, 'Scudetto'),
         buildCupChamp('Coppa Italia', 'COPPA_ITALIA', 'Italia', 'Copa', workingCups?.coppaItalia, 'Campeón'),
+        buildCupChamp('Supercoppa Italiana', 'SUPERCOPPA_ITALIANA', 'Italia', 'Copa', workingCups?.supercoppaItaliana, 'Supercampeón'),
         buildLeagueChamp('Serie B', 'Italia', 'Liga', LeagueId.SERIE_B_ITA, 'Campeón'),
+        buildCupChamp('Playoffs Serie B', 'SERIE_B_ITA_PLAYOFFS', 'Italia', 'Ascenso', workingCups?.serieBItaPlayoffs, '3º Ascenso'),
 
         // Alemania
         buildLeagueChamp('Bundesliga', 'Alemania', 'Liga', LeagueId.BUNDESLIGA, 'Meisterschale'),
         buildCupChamp('DFB-Pokal', 'DFB_POKAL', 'Alemania', 'Copa', workingCups?.dfbPokal, 'Campeón'),
+        buildCupChamp('DFL-Supercup', 'DFL_SUPERCUP', 'Alemania', 'Copa', workingCups?.dflSupercup, 'Supercampeón'),
+        buildCupChamp('Promoción Bundesliga', 'BUNDESLIGA_RELEGATION_PLAYOFF', 'Alemania', 'Ascenso', workingCups?.bundesligaRelegationPlayoff, 'Relegation'),
         buildLeagueChamp('2. Bundesliga', 'Alemania', 'Liga', LeagueId.ZWEITE_BUNDESLIGA, 'Campeón'),
 
         // Francia
         buildLeagueChamp('Ligue 1', 'Francia', 'Liga', LeagueId.LIGUE_1, 'Campeón'),
+        buildCupChamp('Coupe de France', 'COUPE_DE_FRANCE', 'Francia', 'Copa', workingCups?.coupeDeFrance, 'Campeón'),
+        buildCupChamp('Trophée des Champions', 'TROPHEE_DES_CHAMPIONS', 'Francia', 'Copa', workingCups?.tropheeDesChampions, 'Supercampeón'),
         buildLeagueChamp('Ligue 2', 'Francia', 'Liga', LeagueId.LIGUE_2, 'Campeón'),
 
         // Brasil
         buildLeagueChamp('Brasileirão Série A', 'Brasil', 'Liga', LeagueId.BRASILEIRAO, 'Campeão'),
+        buildCupChamp('Copa do Brasil', 'COPA_DO_BRASIL', 'Brasil', 'Copa', workingCups?.copaDoBrasil, 'Campeão'),
+        buildCupChamp('Supercopa do Brasil', 'SUPERCOPA_DO_BRASIL', 'Brasil', 'Copa', workingCups?.supercopaDoBrasil, 'Supercampeão'),
         buildLeagueChamp('Brasileirão Série B', 'Brasil', 'Liga', LeagueId.SERIE_B_BR, 'Campeón'),
 
         // Paraguay
         buildLeagueChamp('Copa de Primera', 'Paraguay', 'Liga', LeagueId.COPA_DE_PRIMERA, 'Campeón'),
+        buildCupChamp('Copa Paraguay', 'COPA_PARAGUAY', 'Paraguay', 'Copa', workingCups?.copaParaguay, 'Campeón'),
+        buildCupChamp('Supercopa Paraguay', 'SUPERCOPA_PARAGUAY', 'Paraguay', 'Copa', workingCups?.supercopaParaguay, 'Supercampeón'),
 
         // Chile
         buildLeagueChamp('Primera División de Chile', 'Chile', 'Liga', LeagueId.PRIMERA_DIVISION_CHILE, 'Campeón'),
+        buildCupChamp('Copa Chile', 'COPA_CHILE', 'Chile', 'Copa', workingCups?.copaChile, 'Campeón'),
+        buildCupChamp('Supercopa de Chile', 'SUPERCOPA_CHILE', 'Chile', 'Copa', workingCups?.supercopaChile, 'Supercampeón'),
         buildLeagueChamp('Primera B de Chile', 'Chile', 'Ascenso', LeagueId.PRIMERA_B_CHILE, 'Campeón Ascenso'),
 
         // Colombia
         buildLeagueChamp('Liga BetPlay (Primera A)', 'Colombia', 'Liga', LeagueId.PRIMERA_A_COLOMBIA, 'Campeón'),
+        buildCupChamp('Copa Colombia', 'COPA_COLOMBIA', 'Colombia', 'Copa', workingCups?.copaColombia, 'Campeón'),
+        buildCupChamp('Superliga de Colombia', 'SUPERLIGA_COLOMBIA', 'Colombia', 'Copa', workingCups?.superligaColombia, 'Supercampeón'),
         buildLeagueChamp('Torneo BetPlay (Primera B)', 'Colombia', 'Ascenso', LeagueId.PRIMERA_B_COLOMBIA, 'Campeón Ascenso'),
 
         // México & EE.UU.
         buildLeagueChamp('Liga MX', 'México', 'Liga', LeagueId.LIGA_MX, 'Campeón'),
+        buildCupChamp('Liguilla Liga MX', 'LIGUILLA_LIGA_MX', 'México', 'Liga', workingCups?.liguillaMx, 'Campeón Liguilla'),
         buildLeagueChamp('Liga de Expansión MX', 'México', 'Ascenso', LeagueId.LIGA_EXPANSION_MX, 'Campeón Ascenso'),
         buildCupChamp('Copa MX', 'COPA_MX', 'México', 'Copa', (workingCups as any)?.copaMx, 'Campeón Copa'),
-        buildLeagueChamp('Major League Soccer', 'EE.UU.', 'Liga', LeagueId.MLS, 'MLS Cup'),
+        buildCupChamp('Campeón de Campeones', 'CAMPEON_DE_CAMPEONES', 'México', 'Copa', workingCups?.campeonDeCampeones, 'Supercampeón'),
+        buildLeagueChamp('Major League Soccer', 'EE.UU.', 'Liga', LeagueId.MLS, 'Supporters Shield'),
+        buildCupChamp('MLS Cup Playoffs', 'MLS_CUP_PLAYOFFS', 'EE.UU.', 'Liga', workingCups?.mlsCupPlayoffs, 'MLS Cup'),
+        buildCupChamp('U.S. Open Cup', 'US_OPEN_CUP', 'EE.UU.', 'Copa', workingCups?.usOpenCup, 'Campeón'),
 
         // Portugal & Países Bajos
         buildLeagueChamp('Liga Portugal Betclic', 'Portugal', 'Liga', LeagueId.PRIMEIRA_LIGA, 'Campeão'),
+        buildCupChamp('Taça de Portugal', 'TACA_DE_PORTUGAL', 'Portugal', 'Copa', workingCups?.tacaPortugal, 'Campeão'),
+        buildCupChamp('Supertaça de Portugal', 'SUPERTACA_PORTUGAL', 'Portugal', 'Copa', workingCups?.supertacaPortugal, 'Supercampeão'),
         buildLeagueChamp('Eredivisie', 'Países Bajos', 'Liga', LeagueId.EREDIVISIE, 'Kampioen'),
+        buildCupChamp('KNVB Beker', 'KNVB_BEKER', 'Países Bajos', 'Copa', workingCups?.knvbBeker, 'Campeón'),
+        buildCupChamp('Johan Cruyff Shield', 'JOHAN_CRUYFF_SHIELD', 'Países Bajos', 'Copa', workingCups?.johanCruyffShield, 'Supercampeón'),
 
         // Uruguay & Ecuador
         buildLeagueChamp('Liga AUF Uruguaya', 'Uruguay', 'Liga', LeagueId.LIGA_URUGUAYA, 'Campeón Uruguayo'),
+        buildCupChamp('Copa AUF Uruguay', 'COPA_URUGUAY', 'Uruguay', 'Copa', workingCups?.copaUruguay, 'Campeón'),
+        buildCupChamp('Supercopa Uruguaya', 'SUPERCOPA_URUGUAY', 'Uruguay', 'Copa', workingCups?.supercopaUruguay, 'Supercampeón'),
         buildLeagueChamp('LigaPro Serie A', 'Ecuador', 'Liga', LeagueId.LIGA_ECUADOR, 'Campeón Ecuador'),
+        buildCupChamp('Copa Ecuador', 'COPA_ECUADOR', 'Ecuador', 'Copa', workingCups?.copaEcuador, 'Campeón'),
+        buildCupChamp('Supercopa Ecuador', 'SUPERCOPA_ECUADOR', 'Ecuador', 'Copa', workingCups?.supercopaEcuador, 'Supercampeón'),
     ];
 
     // Ascensos y Descensos calculation specifically for active context
