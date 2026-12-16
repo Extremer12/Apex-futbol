@@ -177,4 +177,20 @@ export const MUSIC_PLAYLIST: MusicTrack[] = [
         durationLabel: '2:56',
         url: '/assets/audio/music/verano-de-accordion.mp3',
     },
+    {
+        id: 'eh-oh-eh',
+        title: 'Eh Oh Eh',
+        subtitle: 'Apex Trax · Estadio',
+        genre: 'Stadium Anthem',
+        durationLabel: '4:30',
+        url: '/assets/audio/music/Eh-oh-eh.mp3',
+    },
+    {
+        id: 'noct-electrotango',
+        title: 'Noct Electrotango',
+        subtitle: 'Apex Trax · Nocturno',
+        genre: 'Electrotango',
+        durationLabel: '3:10',
+        url: '/assets/audio/music/Noct%20electrotango.mp3',
+    },
 ];
