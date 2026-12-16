@@ -1,6 +1,8 @@
 import { CupCompetition, GameState, LeagueId, Team, Match, Player } from '../types';
-import { computeArgentineRelegation, computeSouthAmericanQualification } from './argentinaRegulations';
-import { finalizeSeasonCompetitions, determineTwoLeggedTieWinner, determineCupWinner } from './simulation';
+import { computeSouthAmericanQualification } from './argentinaRegulations';
+import { PROMOTION_RELEGATION_PAIRS, handlePromotionRelegation, determineTwoLeggedTieWinner, determineCupWinner } from './simulation';
+import { LEAGUE_REGISTRY } from './simulation/leagueRegistry';
+import { settleSeasonTablesAndCupsSnapshot } from './season/seasonMatchFinalizer';
 import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
 import { computeSeasonIndividualAwards } from './seasonAwardsEngine';
 
@@ -57,16 +59,7 @@ export interface SeasonSummaryData {
  * and guaranteeing that the season strictly culminates without infinite empty weeks.
  */
 function getMaxLeagueWeek(userLeagueId: LeagueId | string): number {
-    if (userLeagueId === LeagueId.LIGA_ARGENTINA) return 40;
-    if (userLeagueId === LeagueId.PRIMERA_NACIONAL) return 38;
-    if (userLeagueId === LeagueId.CHAMPIONSHIP) return 46;
-    if (userLeagueId === LeagueId.SEGUNDA_DIVISION_ESP) return 42;
-    if (userLeagueId === LeagueId.BUNDESLIGA || userLeagueId === LeagueId.ZWEITE_BUNDESLIGA || userLeagueId === LeagueId.LIGUE_1 || userLeagueId === LeagueId.LIGUE_2 || userLeagueId === LeagueId.LIGA_MX || userLeagueId === LeagueId.PRIMEIRA_LIGA || userLeagueId === LeagueId.LIGA_PORTUGAL_2 || userLeagueId === LeagueId.EREDIVISIE) return 34;
-    if (userLeagueId === LeagueId.PRIMERA_DIVISION_CHILE || userLeagueId === LeagueId.PRIMERA_B_CHILE || userLeagueId === LeagueId.PRIMERA_B_COLOMBIA || userLeagueId === LeagueId.DIVISION_INTERMEDIA_PAR || userLeagueId === LeagueId.LIGA_URUGUAYA || userLeagueId === LeagueId.LIGA_ECUADOR) return 30;
-    if (userLeagueId === LeagueId.COPA_DE_PRIMERA) return 44;
-    if (userLeagueId === LeagueId.MLS || userLeagueId === LeagueId.LIGA_EXPANSION_MX || userLeagueId === LeagueId.SEGUNDA_DIVISION_URU) return 26;
-    if (userLeagueId === LeagueId.SERIE_B_ECU) return 22;
-    return 38;
+    return LEAGUE_REGISTRY[userLeagueId as LeagueId]?.maxWeeks ?? 38;
 }
 
 export const isSeasonCompleted = (gameState: GameState | null): boolean => {
@@ -255,53 +248,14 @@ export function isTeamEliminatedFromCup(cup: CupCompetition | undefined | null, 
     return false;
 }
 
-function cloneCupsForSummary(cups: GameState['cups']): GameState['cups'] {
-    const cloned: Record<string, CupCompetition | undefined> = {};
-    for (const [key, cup] of Object.entries(cups || {})) {
-        if (!cup) {
-            cloned[key] = undefined;
-            continue;
-        }
-        cloned[key] = {
-            ...cup,
-            rounds: (cup.rounds || []).map(r => ({
-                ...r,
-                fixtures: (r.fixtures || []).map(f => ({ ...f })),
-                secondLegFixtures: r.secondLegFixtures ? r.secondLegFixtures.map(f => ({ ...f })) : undefined
-            })),
-            groups: cup.groups
-                ? cup.groups.map(g => ({
-                    ...g,
-                    teams: [...g.teams],
-                    table: g.table.map(row => ({ ...row, form: [...(row.form || [])] })),
-                    fixtures: g.fixtures.map(f => ({ ...f }))
-                }))
-                : undefined,
-            swissTable: cup.swissTable ? cup.swissTable.map(row => ({ ...row })) : undefined,
-            swissFixtures: cup.swissFixtures ? cup.swissFixtures.map(f => ({ ...f })) : undefined,
-            statistics: cup.statistics
-                ? {
-                    ...cup.statistics,
-                    topScorers: [...(cup.statistics.topScorers || [])],
-                    topAssisters: cup.statistics.topAssisters ? [...cup.statistics.topAssisters] : undefined,
-                    championsHistory: [...(cup.statistics.championsHistory || [])]
-                }
-                : undefined
-        };
-    }
-    return cloned as GameState['cups'];
-}
-
 export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData => {
-    // Clone cups & schedule before finalizing so React renders never mutate live GameState
-    const workingCups = cloneCupsForSummary(gameState.cups);
-    const workingSchedule = (gameState.schedule || []).map(m => ({ ...m }));
-    finalizeSeasonCompetitions(workingCups, gameState.allTeams, workingSchedule, gameState.season);
+    // Use shared deterministic end-of-season settlement so SeasonEndModal & startNewSeason match 100%
+    const { workingLeagueTables, workingCups } = settleSeasonTablesAndCupsSnapshot(gameState);
 
     const isArgentina = gameState.team.leagueId === LeagueId.LIGA_ARGENTINA;
     const userLeagueId = gameState.team.leagueId;
-    const table = (!isGuestConfederationLeagueId(userLeagueId) ? gameState.leagueTables[userLeagueId] : []) || [];
-    const sortedTable = [...table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
+    const table = (!isGuestConfederationLeagueId(userLeagueId) ? workingLeagueTables[userLeagueId] : []) || [];
+    const sortedTable = [...table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
     
     const userRowIndex = sortedTable.findIndex(r => r.teamId === gameState.team.id);
     const userPosition = userRowIndex >= 0 ? userRowIndex + 1 : 1;
@@ -313,9 +267,9 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     };
 
     const getLeagueSummary = (leagueId: LeagueId): { team: Team | null; runnerUp: Team | null; detailText?: string } => {
-        const leagueTable = gameState.leagueTables?.[leagueId];
+        const leagueTable = workingLeagueTables?.[leagueId];
         if (!leagueTable || leagueTable.length === 0) return { team: null, runnerUp: null };
-        const sorted = [...leagueTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
+        const sorted = [...leagueTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
         const champRow = sorted[0];
         const runnerRow = sorted[1];
         const team = findTeam(champRow?.teamId);
@@ -620,76 +574,17 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         buildLeagueChamp('LigaPro Serie B', 'Ecuador', 'Ascenso', LeagueId.SERIE_B_ECU, 'Campeón Ascenso'),
     ];
 
-    // Ascensos y Descensos calculation specifically for active context
+    // Ascensos y Descensos calculation specifically for active context (supports 1st & 2nd divisions + all playoffs)
     let relegatedTeams: Team[] = [];
     let promotedTeams: Team[] = [];
 
-    if (userLeagueId === LeagueId.LIGA_ARGENTINA || userLeagueId === LeagueId.PRIMERA_NACIONAL) {
-        const argTable = gameState.leagueTables[LeagueId.LIGA_ARGENTINA] || [];
-        const pnTable = gameState.leagueTables[LeagueId.PRIMERA_NACIONAL] || [];
-        const sortedPn = [...pnTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
-
-        // Exact AFA relegation (1 Promedios + 1 Tabla Anual with priority shift)
-        const relResult = computeArgentineRelegation(argTable);
-        relegatedTeams = relResult.relegatedIds.map(id => findTeam(id)).filter(Boolean) as Team[];
-
-        // Promoted from Primera Nacional
-        const primerAscensoId = workingCups.nacionalPrimerAscenso?.winnerId;
-        const reducidoId = workingCups.nacionalReducido?.winnerId;
-
-        const promo1 = findTeam(primerAscensoId) || findTeam(sortedPn[0]?.teamId);
-        let promo2 = findTeam(reducidoId);
-        if (!promo2 || promo2.id === promo1?.id) {
-            promo2 = findTeam(sortedPn.find(r => r.teamId !== promo1?.id)?.teamId);
-        }
-
-        if (promo1) promotedTeams.push(promo1);
-        if (promo2 && promo2.id !== promo1?.id) promotedTeams.push(promo2);
-    } else {
-        const div1Table = gameState.leagueTables[userLeagueId] || [];
-        const lowerLeagueMap: Record<string, LeagueId> = {
-            [LeagueId.PREMIER_LEAGUE]: LeagueId.CHAMPIONSHIP,
-            [LeagueId.LA_LIGA]: LeagueId.SEGUNDA_DIVISION_ESP,
-            [LeagueId.BUNDESLIGA]: LeagueId.ZWEITE_BUNDESLIGA,
-            [LeagueId.SERIE_A]: LeagueId.SERIE_B_ITA,
-            [LeagueId.LIGUE_1]: LeagueId.LIGUE_2,
-            [LeagueId.BRASILEIRAO]: LeagueId.SERIE_B_BR,
-            [LeagueId.COPA_DE_PRIMERA]: LeagueId.DIVISION_INTERMEDIA_PAR,
-            [LeagueId.LIGA_MX]: LeagueId.LIGA_EXPANSION_MX,
-            [LeagueId.PRIMERA_DIVISION_CHILE]: LeagueId.PRIMERA_B_CHILE,
-            [LeagueId.PRIMERA_A_COLOMBIA]: LeagueId.PRIMERA_B_COLOMBIA,
-            [LeagueId.LIGA_URUGUAYA]: LeagueId.SEGUNDA_DIVISION_URU,
-            [LeagueId.LIGA_ECUADOR]: LeagueId.SERIE_B_ECU,
-            [LeagueId.PRIMEIRA_LIGA]: LeagueId.LIGA_PORTUGAL_2,
-            [LeagueId.EREDIVISIE]: LeagueId.EERSTEDIVISIE,
-        };
-        const lowerLeagueId = lowerLeagueMap[userLeagueId];
-        const div2Table = lowerLeagueId ? (gameState.leagueTables[lowerLeagueId] || []) : [];
-
-        const sortedDiv1 = [...div1Table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
-        const sortedDiv2 = [...div2Table].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
-
-        const slots = [
-            LeagueId.PRIMERA_DIVISION_CHILE,
-            LeagueId.PRIMERA_A_COLOMBIA,
-            LeagueId.LIGA_ECUADOR,
-            LeagueId.LIGA_MX,
-            LeagueId.BUNDESLIGA,
-            LeagueId.LIGUE_1,
-            LeagueId.EREDIVISIE,
-            LeagueId.PRIMEIRA_LIGA
-        ].includes(userLeagueId as LeagueId) ? 2 : (userLeagueId === LeagueId.BRASILEIRAO ? 4 : 3);
-
-        if (lowerLeagueId && sortedDiv2.length > 0) {
-            relegatedTeams = sortedDiv1.slice(-slots).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
-            if (userLeagueId === LeagueId.LIGA_URUGUAYA) {
-                const direct2 = sortedDiv2.slice(0, 2).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
-                const poWinner = findTeam(workingCups?.uruguayPlayoffs?.winnerId) || findTeam(sortedDiv2[2]?.teamId);
-                promotedTeams = poWinner && !direct2.some(t => t.id === poWinner.id) ? [...direct2, poWinner] : sortedDiv2.slice(0, 3).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
-            } else {
-                promotedTeams = sortedDiv2.slice(0, slots).map(r => findTeam(r.teamId)).filter(Boolean) as Team[];
-            }
-        }
+    const activePair = PROMOTION_RELEGATION_PAIRS.find(([d1, d2]) => userLeagueId === d1 || userLeagueId === d2);
+    if (activePair) {
+        const [div1, div2] = activePair;
+        const origById = new Map<number, LeagueId>(gameState.allTeams.map(t => [t.id, t.leagueId as LeagueId]));
+        const afterTeams = handlePromotionRelegation(gameState.allTeams, workingLeagueTables, workingCups);
+        promotedTeams = afterTeams.filter(t => t.leagueId === div1 && origById.get(t.id) === div2);
+        relegatedTeams = afterTeams.filter(t => t.leagueId === div2 && origById.get(t.id) === div1);
     }
 
     // International qualifications
@@ -719,7 +614,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     ].includes(userLeagueId as LeagueId);
 
     if (isSouthAmericanFirstDiv) {
-        const saTable = gameState.leagueTables[userLeagueId] || [];
+        const saTable = workingLeagueTables[userLeagueId] || [];
         const qualification = computeSouthAmericanQualification(userLeagueId, saTable, workingCups);
         qualification.libertadores.forEach(entry => {
             const t = findTeam(entry.teamId);
@@ -794,7 +689,7 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
     const { goldenBoot, leagueGoldenBoot, ballonDor } = computeSeasonIndividualAwards({
         teams: gameState.allTeams || [],
         userLeagueId,
-        leagueTables: gameState.leagueTables,
+        leagueTables: workingLeagueTables,
         cups: workingCups,
     });
 

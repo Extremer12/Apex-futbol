@@ -174,11 +174,12 @@ export function getCoachNationalityForClub(leagueId?: string, clubCountry?: Play
 
 export function getLeagueCountryCode(leagueId?: LeagueId | GuestConfederationLeagueId): CountryCode {
     if (!leagueId || leagueId === 'CONMEBOL') return 'ARG';
-    if (leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC') return 'ENG';
+    if (leagueId === 'UEFA' || leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC') return 'ENG';
     return LEAGUE_COUNTRY[leagueId] || 'ENG';
 }
 
 const GUEST_DEFAULT_PLAYER_NATIONALITY: Partial<Record<GuestConfederationLeagueId, PlayerNationality>> = {
+    UEFA: 'NED',
     CONMEBOL: 'ARG',
     AFC: 'KSA',
     CAF: 'EGY',
@@ -266,7 +267,7 @@ export function resolveBase2026Age(
     }
 
     if (player.age !== undefined && player.age > 0) {
-        const isGuestLeague = leagueId === 'CONMEBOL' || leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC';
+        const isGuestLeague = leagueId === 'UEFA' || leagueId === 'CONMEBOL' || leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC';
         if (!isGenericClub && leagueId && !isGuestLeague && LEAGUES_2024_AGE_BASELINE.has(leagueId)) {
             return player.age + 2;
         }

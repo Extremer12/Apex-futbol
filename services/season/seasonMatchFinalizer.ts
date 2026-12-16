@@ -75,6 +75,165 @@ export const getCupWinnerId = (cup?: CupCompetition): number | null => {
     return null;
 };
 
+function mulberry32(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function cloneCupsSnapshot(cups: GameState['cups']): GameState['cups'] {
+    const cloned: Record<string, CupCompetition | undefined> = {};
+    for (const [key, cup] of Object.entries(cups || {})) {
+        if (!cup) {
+            cloned[key] = undefined;
+            continue;
+        }
+        cloned[key] = {
+            ...cup,
+            rounds: (cup.rounds || []).map(r => ({
+                ...r,
+                fixtures: (r.fixtures || []).map(f => ({ ...f })),
+                secondLegFixtures: r.secondLegFixtures ? r.secondLegFixtures.map(f => ({ ...f })) : undefined
+            })),
+            groups: cup.groups
+                ? cup.groups.map(g => ({
+                    ...g,
+                    teams: [...g.teams],
+                    table: g.table.map(row => ({ ...row, form: [...(row.form || [])] })),
+                    fixtures: g.fixtures.map(f => ({ ...f }))
+                }))
+                : undefined,
+            swissTable: cup.swissTable ? cup.swissTable.map(row => ({ ...row })) : undefined,
+            swissFixtures: cup.swissFixtures ? cup.swissFixtures.map(f => ({ ...f })) : undefined,
+            statistics: cup.statistics
+                ? {
+                    ...cup.statistics,
+                    topScorers: [...(cup.statistics.topScorers || [])],
+                    topAssisters: cup.statistics.topAssisters ? [...cup.statistics.topAssisters] : undefined,
+                    championsHistory: [...(cup.statistics.championsHistory || [])]
+                }
+                : undefined
+        };
+    }
+    return cloned as GameState['cups'];
+}
+
+/**
+ * Pure, deterministic end-of-season settlement shared by both SeasonEndModal preview
+ * and startNewSeason finalization so league winners, cups, playoffs, and qualifiers match 100%.
+ */
+export const settleSeasonTablesAndCupsSnapshot = (currentState: GameState): {
+    workingLeagueTables: Record<LeagueId, LeagueTableRow[]>;
+    workingSchedule: Match[];
+    workingCups: GameState['cups'];
+} => {
+    const workingLeagueTables: Record<LeagueId, LeagueTableRow[]> = {} as Record<LeagueId, LeagueTableRow[]>;
+    Object.entries(currentState.leagueTables || {}).forEach(([lid, rows]) => {
+        workingLeagueTables[lid as LeagueId] = (rows || []).map(r => ({
+            ...r,
+            form: [...(r.form || [])]
+        }));
+    });
+    const workingSchedule: Match[] = (currentState.schedule || []).map(m => ({ ...m }));
+    const workingCups: GameState['cups'] = cloneCupsSnapshot(currentState.cups);
+    const workingTeams: Team[] = (currentState.allTeams || []).map(t => ({
+        ...t,
+        squad: (t.squad || []).map(p => ({ ...p, stats: p.stats ? { ...p.stats } : undefined }))
+    }));
+
+    const seed = ((currentState.season || 2026) * 10007 + (currentState.currentWeek || 0) * 31 + (currentState.team?.id || 1)) >>> 0;
+    const origRandom = Math.random;
+    Math.random = mulberry32(seed);
+    try {
+        const unplayedLeagueMatches = workingSchedule.filter(m => m.result === undefined && !m.isCupMatch);
+        if (unplayedLeagueMatches.length > 0) {
+            const teamMap = new Map<number, Team>(workingTeams.map(t => [t.id, t]));
+            const tableRowIndex = new Map<LeagueId, Map<number, LeagueTableRow>>();
+            Object.entries(workingLeagueTables).forEach(([lid, rows]) => {
+                tableRowIndex.set(lid as LeagueId, new Map(rows.map(r => [r.teamId, r])));
+            });
+
+            unplayedLeagueMatches.forEach(m => {
+                const hTeam = teamMap.get(m.homeTeamId);
+                const aTeam = teamMap.get(m.awayTeamId);
+                if (!hTeam || !aTeam) return;
+
+                const leagueRowsMap = tableRowIndex.get(hTeam.leagueId as LeagueId);
+                const hRow = leagueRowsMap?.get(hTeam.id);
+                const aRow = leagueRowsMap?.get(aTeam.id);
+
+                const simResult = simulateMacroMatch(hTeam, aTeam, hRow, aRow, false);
+                const hScore = simResult.homeScore;
+                const aScore = simResult.awayScore;
+
+                m.result = {
+                    homeScore: hScore,
+                    awayScore: aScore,
+                    events: simResult.events,
+                    scorers: simResult.scorers
+                };
+
+                if (hRow && aRow) {
+                    hRow.played++; aRow.played++;
+                    hRow.goalsFor += hScore;
+                    hRow.goalsAgainst += aScore;
+                    aRow.goalsFor += aScore;
+                    aRow.goalsAgainst += hScore;
+                    hRow.goalDifference = hRow.goalsFor - hRow.goalsAgainst;
+                    aRow.goalDifference = aRow.goalsFor - aRow.goalsAgainst;
+
+                    if (hScore > aScore) {
+                        hRow.won++; hRow.points += 3;
+                        aRow.lost++;
+                        hRow.form.unshift('W');
+                        aRow.form.unshift('L');
+                    } else if (aScore > hScore) {
+                        aRow.won++; aRow.points += 3;
+                        hRow.lost++;
+                        aRow.form.unshift('W');
+                        hRow.form.unshift('L');
+                    } else {
+                        hRow.drawn++; hRow.points += 1;
+                        aRow.drawn++; aRow.points += 1;
+                        hRow.form.unshift('D');
+                        aRow.form.unshift('D');
+                    }
+                    hRow.playedTotal = (hRow.playedTotal || 0) + 1;
+                    hRow.pointsTotal = (hRow.pointsTotal || 0) + (hScore > aScore ? 3 : hScore === aScore ? 1 : 0);
+                    hRow.promedio = Number((hRow.pointsTotal / Math.max(1, hRow.playedTotal)).toFixed(3));
+                    aRow.playedTotal = (aRow.playedTotal || 0) + 1;
+                    aRow.pointsTotal = (aRow.pointsTotal || 0) + (aScore > hScore ? 3 : aScore === hScore ? 1 : 0);
+                    aRow.promedio = Number((aRow.pointsTotal / Math.max(1, aRow.playedTotal)).toFixed(3));
+                }
+            });
+        }
+
+        (Object.keys(workingLeagueTables) as LeagueId[]).forEach(lid => {
+            const sorted = [...workingLeagueTables[lid]].sort(
+                (a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+            );
+            sorted.forEach((row, idx) => {
+                row.position = idx + 1;
+            });
+            workingLeagueTables[lid] = sorted;
+        });
+
+        finalizeSeasonCompetitions(workingCups, workingTeams, workingSchedule, currentState.season, workingLeagueTables);
+    } finally {
+        Math.random = origRandom;
+    }
+
+    return {
+        workingLeagueTables,
+        workingSchedule,
+        workingCups,
+    };
+};
+
 /**
  * Resolves all remaining unplayed league fixtures, settles every domestic/international cup
  * for the completed season, and awards official trophies into club trophy cabinets.
@@ -86,90 +245,11 @@ export const finalizeTablesAndCups = (params: {
 }) => {
     const { currentState, processedTeams, currentSeason } = params;
 
-    const workingLeagueTables: Record<LeagueId, LeagueTableRow[]> = {} as Record<LeagueId, LeagueTableRow[]>;
-    Object.entries(currentState.leagueTables || {}).forEach(([lid, rows]) => {
-        workingLeagueTables[lid as LeagueId] = (rows || []).map(r => ({
-            ...r,
-            form: [...(r.form || [])]
-        }));
-    });
-    const workingSchedule: Match[] = (currentState.schedule || []).map(m => ({ ...m }));
-    const workingCups: GameState['cups'] = { ...currentState.cups };
-
-    const unplayedLeagueMatches = workingSchedule.filter(m => m.result === undefined && !m.isCupMatch);
-    if (unplayedLeagueMatches.length > 0) {
-        const teamMap = new Map<number, Team>(currentState.allTeams.map(t => [t.id, t]));
-        const tableRowIndex = new Map<LeagueId, Map<number, LeagueTableRow>>();
-        Object.entries(workingLeagueTables).forEach(([lid, rows]) => {
-            tableRowIndex.set(lid as LeagueId, new Map(rows.map(r => [r.teamId, r])));
-        });
-
-        unplayedLeagueMatches.forEach(m => {
-            const hTeam = teamMap.get(m.homeTeamId);
-            const aTeam = teamMap.get(m.awayTeamId);
-            if (!hTeam || !aTeam) return;
-
-            const leagueRowsMap = tableRowIndex.get(hTeam.leagueId as LeagueId);
-            const hRow = leagueRowsMap?.get(hTeam.id);
-            const aRow = leagueRowsMap?.get(aTeam.id);
-
-            const simResult = simulateMacroMatch(hTeam, aTeam, hRow, aRow, false);
-            const hScore = simResult.homeScore;
-            const aScore = simResult.awayScore;
-
-            m.result = {
-                homeScore: hScore,
-                awayScore: aScore,
-                events: simResult.events,
-                scorers: simResult.scorers
-            };
-
-            if (hRow && aRow) {
-                hRow.played++; aRow.played++;
-                hRow.goalsFor += hScore;
-                hRow.goalsAgainst += aScore;
-                aRow.goalsFor += aScore;
-                aRow.goalsAgainst += hScore;
-                hRow.goalDifference = hRow.goalsFor - hRow.goalsAgainst;
-                aRow.goalDifference = aRow.goalsFor - aRow.goalsAgainst;
-
-                if (hScore > aScore) {
-                    hRow.won++; hRow.points += 3;
-                    aRow.lost++;
-                    hRow.form.unshift('W');
-                    aRow.form.unshift('L');
-                } else if (aScore > hScore) {
-                    aRow.won++; aRow.points += 3;
-                    hRow.lost++;
-                    aRow.form.unshift('W');
-                    hRow.form.unshift('L');
-                } else {
-                    hRow.drawn++; hRow.points += 1;
-                    aRow.drawn++; aRow.points += 1;
-                    hRow.form.unshift('D');
-                    aRow.form.unshift('D');
-                }
-                hRow.playedTotal = (hRow.playedTotal || 0) + 1;
-                hRow.pointsTotal = (hRow.pointsTotal || 0) + (hScore > aScore ? 3 : hScore === aScore ? 1 : 0);
-                hRow.promedio = Number((hRow.pointsTotal / Math.max(1, hRow.playedTotal)).toFixed(3));
-                aRow.playedTotal = (aRow.playedTotal || 0) + 1;
-                aRow.pointsTotal = (aRow.pointsTotal || 0) + (aScore > hScore ? 3 : aScore === hScore ? 1 : 0);
-                aRow.promedio = Number((aRow.pointsTotal / Math.max(1, aRow.playedTotal)).toFixed(3));
-            }
-        });
-    }
-
-    (Object.keys(workingLeagueTables) as LeagueId[]).forEach(lid => {
-        const sorted = [...workingLeagueTables[lid]].sort(
-            (a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
-        );
-        sorted.forEach((row, idx) => {
-            row.position = idx + 1;
-        });
-        workingLeagueTables[lid] = sorted;
-    });
-
-    finalizeSeasonCompetitions(workingCups, currentState.allTeams, workingSchedule, currentSeason);
+    const {
+        workingLeagueTables,
+        workingSchedule,
+        workingCups,
+    } = settleSeasonTablesAndCupsSnapshot(currentState);
 
     const trophiesToAward: AwardedTrophy[] = [];
 
@@ -197,7 +277,6 @@ export const finalizeTablesAndCups = (params: {
         { cup: workingCups.aperturaPlayoffs, name: 'Torneo Apertura', type: 'league' },
         { cup: workingCups.clausuraPlayoffs, name: 'Torneo Clausura', type: 'league' },
         { cup: workingCups.nacionalPrimerAscenso, name: 'Primera Nacional (1º Ascenso)', type: 'cup' },
-        { cup: workingCups.nacionalReducido, name: 'Torneo Reducido', type: 'cup' },
         { cup: workingCups.championsLeague, name: 'UEFA Champions League', type: 'cup' },
         { cup: workingCups.europaLeague, name: 'UEFA Europa League', type: 'cup' },
         { cup: workingCups.copaLibertadores, name: 'Copa Libertadores', type: 'cup' },
@@ -231,13 +310,6 @@ export const finalizeTablesAndCups = (params: {
         { cup: workingCups.mlsCupPlayoffs, name: 'MLS Cup', type: 'league' },
         { cup: workingCups.liguillaMx, name: 'Liguilla Liga MX', type: 'league' },
         { cup: workingCups.campeonDeCampeones, name: 'Campeón de Campeones', type: 'cup' },
-        { cup: workingCups.championshipPlayoffs, name: 'Playoffs Championship', type: 'cup' },
-        { cup: workingCups.segundaEspPlayoffs, name: 'Playoffs Segunda División', type: 'cup' },
-        { cup: workingCups.serieBItaPlayoffs, name: 'Playoffs Serie B', type: 'cup' },
-        { cup: workingCups.bundesligaRelegationPlayoff, name: 'Promoción Bundesliga', type: 'cup' },
-        { cup: workingCups.eredivisieRelegationPlayoff, name: 'Promoción Eredivisie', type: 'cup' },
-        { cup: workingCups.primeiraLigaRelegationPlayoff, name: 'Promoción Primeira Liga', type: 'cup' },
-        { cup: workingCups.uruguayPlayoffs, name: 'Playoffs Segunda División Uruguay', type: 'cup' },
         { cup: workingCups.trofeoCampeones, name: 'Trofeo de Campeones LPF', type: 'cup' },
         { cup: workingCups.supercopaArgentina, name: 'Supercopa Argentina', type: 'cup' },
         { cup: workingCups.supercopaInternacional, name: 'Supercopa Internacional', type: 'cup' },

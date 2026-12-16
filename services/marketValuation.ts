@@ -43,7 +43,8 @@ const MARKET_VALUE_LEAGUE_SCALES: Record<string, number> = {
     [LeagueId.LIGA_PORTUGAL_2]: 0.20,
     [LeagueId.EERSTEDIVISIE]: 0.20,
 
-    // Guest CWC Confederations
+    // Guest Confederations
+    UEFA: 0.45,
     AFC: 0.52,
     CAF: 0.22,
     OFC: 0.10,

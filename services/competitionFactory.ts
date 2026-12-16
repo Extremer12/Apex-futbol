@@ -17,6 +17,7 @@ import { isClubWorldCupSeason, getNextClubWorldCupSeason, getCwcHostConfig } fro
 import { BESPOKE_COMPETITION_LOGOS } from '../data/competitionLogoCatalog';
 import { ResourceFallback } from './resources/ResourceFallback';
 import { preventSameTurnTeamCollisions } from './simulation/scheduleCollision';
+import { UEFA_EXTRA_TEAMS } from '../data/teams/uefaExtraClubs';
 
 export { preventSameTurnTeamCollisions };
 
@@ -225,19 +226,27 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         [prevClWinner, prevElWinner].forEach(champId => {
             if (!champId) return;
             const champTeam = allTeams.find(t => t.id === champId);
-            if (champTeam && UEFA_LEAGUES.has(champTeam.leagueId as LeagueId)) {
+            if (champTeam && (UEFA_LEAGUES.has(champTeam.leagueId as LeagueId) || champTeam.leagueId === 'UEFA')) {
                 clMap.set(champTeam.id, champTeam);
             }
         });
     }
+    const uefaExtraPool = UEFA_EXTRA_TEAMS.map(e => allTeams.find(t => t.id === e.id) || e);
+    const uefaExtraUcl = uefaExtraPool.filter(t => UEFA_EXTRA_TEAMS.find(e => e.id === t.id)?.uefaCompetition === 'UCL');
+    const uefaExtraUel = uefaExtraPool.filter(t => UEFA_EXTRA_TEAMS.find(e => e.id === t.id)?.uefaCompetition === 'UEL');
+
     [
-        ...selectEuro(LeagueId.PREMIER_LEAGUE, 0, 6),
-        ...selectEuro(LeagueId.LA_LIGA, 0, 6),
-        ...selectEuro(LeagueId.BUNDESLIGA, 0, 6),
-        ...selectEuro(LeagueId.SERIE_A, 0, 6),
-        ...selectEuro(LeagueId.LIGUE_1, 0, 5),
-        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 0, 4),
-        ...selectEuro(LeagueId.EREDIVISIE, 0, 3)
+        ...selectEuro(LeagueId.PREMIER_LEAGUE, 0, 4),
+        ...selectEuro(LeagueId.LA_LIGA, 0, 4),
+        ...selectEuro(LeagueId.BUNDESLIGA, 0, 4),
+        ...selectEuro(LeagueId.SERIE_A, 0, 4),
+        ...selectEuro(LeagueId.LIGUE_1, 0, 3),
+        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 0, 2),
+        ...selectEuro(LeagueId.EREDIVISIE, 0, 2),
+        ...uefaExtraUcl,
+        ...uefaExtraUel,
+        ...selectEuro(LeagueId.PREMIER_LEAGUE, 4, 2),
+        ...selectEuro(LeagueId.LA_LIGA, 4, 2),
     ].forEach(t => {
         if (clMap.size < 36) clMap.set(t.id, t);
     });
@@ -262,13 +271,19 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         });
     }
     [
-        ...selectEuro(LeagueId.PREMIER_LEAGUE, 6, 6),
-        ...selectEuro(LeagueId.LA_LIGA, 6, 6),
-        ...selectEuro(LeagueId.BUNDESLIGA, 6, 6),
-        ...selectEuro(LeagueId.SERIE_A, 6, 6),
-        ...selectEuro(LeagueId.LIGUE_1, 5, 5),
-        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 4, 4),
-        ...selectEuro(LeagueId.EREDIVISIE, 3, 3)
+        ...selectEuro(LeagueId.PREMIER_LEAGUE, 4, 3),
+        ...selectEuro(LeagueId.LA_LIGA, 4, 3),
+        ...selectEuro(LeagueId.BUNDESLIGA, 4, 3),
+        ...selectEuro(LeagueId.SERIE_A, 4, 3),
+        ...selectEuro(LeagueId.LIGUE_1, 3, 3),
+        ...selectEuro(LeagueId.PRIMEIRA_LIGA, 2, 2),
+        ...selectEuro(LeagueId.EREDIVISIE, 2, 2),
+        ...uefaExtraUel,
+        ...uefaExtraUcl,
+        ...selectEuro(LeagueId.PREMIER_LEAGUE, 7, 3),
+        ...selectEuro(LeagueId.LA_LIGA, 7, 3),
+        ...selectEuro(LeagueId.BUNDESLIGA, 7, 3),
+        ...selectEuro(LeagueId.SERIE_A, 7, 3),
     ]
         .filter(t => !clMap.has(t.id))
         .forEach(t => {

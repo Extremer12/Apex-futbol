@@ -52,6 +52,80 @@ export const buildDoubleRoundRobin = (
 };
 
 /**
+ * Generates an authentic 30-club, 34-week MLS regular season schedule
+ * (Eastern vs Western Conferences, 28 intra-conference + 6 inter-conference matches).
+ */
+export const generateMlsSchedule = (teams: Team[]): Match[] => {
+    if (teams.length !== 30) {
+        return buildDoubleRoundRobin(teams, 'League');
+    }
+    const shuffled = [...teams].sort(() => 0.5 - Math.random());
+    const east = shuffled.slice(0, 15);
+    const west = shuffled.slice(15, 30);
+
+    const eastIds: Array<number | null> = [...east.map(t => t.id), null];
+    const westIds: Array<number | null> = [...west.map(t => t.id), null];
+    const numWeeks = 15;
+    const halfSeasonSize = 8;
+    const eastSlice = eastIds.slice(1);
+    const westSlice = westIds.slice(1);
+
+    const firstHalf: Match[] = [];
+    const secondHalf: Match[] = [];
+
+    for (let week = 0; week < numWeeks; week++) {
+        const eastPairs: { home: number | null; away: number | null }[] = [
+            { home: eastIds[0], away: eastSlice[week % eastSlice.length] },
+        ];
+        const westPairs: { home: number | null; away: number | null }[] = [
+            { home: westIds[0], away: westSlice[week % westSlice.length] },
+        ];
+        for (let i = 1; i < halfSeasonSize; i++) {
+            const hIdx = (week + i) % eastSlice.length;
+            const aIdx = (week + eastSlice.length - i) % eastSlice.length;
+            eastPairs.push({ home: eastSlice[hIdx], away: eastSlice[aIdx] });
+            westPairs.push({ home: westSlice[hIdx], away: westSlice[aIdx] });
+        }
+
+        let eastByeId: number | null = null;
+        let westByeId: number | null = null;
+
+        eastPairs.forEach(p => {
+            if (p.home === null && p.away !== null) eastByeId = p.away;
+            else if (p.away === null && p.home !== null) eastByeId = p.home;
+            else if (p.home !== null && p.away !== null) {
+                firstHalf.push({ week: week + 1, homeTeamId: p.home, awayTeamId: p.away, competition: 'League', isCupMatch: false });
+                secondHalf.push({ week: week + 1 + numWeeks, homeTeamId: p.away, awayTeamId: p.home, competition: 'League', isCupMatch: false });
+            }
+        });
+
+        westPairs.forEach(p => {
+            if (p.home === null && p.away !== null) westByeId = p.away;
+            else if (p.away === null && p.home !== null) westByeId = p.home;
+            else if (p.home !== null && p.away !== null) {
+                firstHalf.push({ week: week + 1, homeTeamId: p.home, awayTeamId: p.away, competition: 'League', isCupMatch: false });
+                secondHalf.push({ week: week + 1 + numWeeks, homeTeamId: p.away, awayTeamId: p.home, competition: 'League', isCupMatch: false });
+            }
+        });
+
+        if (eastByeId !== null && westByeId !== null) {
+            firstHalf.push({ week: week + 1, homeTeamId: eastByeId, awayTeamId: westByeId, competition: 'League', isCupMatch: false });
+            secondHalf.push({ week: week + 1 + numWeeks, homeTeamId: westByeId, awayTeamId: eastByeId, competition: 'League', isCupMatch: false });
+        }
+    }
+
+    const extraInterConference: Match[] = [];
+    for (let i = 0; i < 15; i++) {
+        extraInterConference.push({ week: 31, homeTeamId: east[i].id, awayTeamId: west[(i + 1) % 15].id, competition: 'League', isCupMatch: false });
+        extraInterConference.push({ week: 32, homeTeamId: west[(i + 2) % 15].id, awayTeamId: east[i].id, competition: 'League', isCupMatch: false });
+        extraInterConference.push({ week: 33, homeTeamId: east[i].id, awayTeamId: west[(i + 3) % 15].id, competition: 'League', isCupMatch: false });
+        extraInterConference.push({ week: 34, homeTeamId: west[(i + 4) % 15].id, awayTeamId: east[i].id, competition: 'League', isCupMatch: false });
+    }
+
+    return [...firstHalf, ...secondHalf, ...extraInterConference];
+};
+
+/**
  * Generates a standard double round-robin league schedule.
  */
 export const generateLeagueSchedule = (teams: Team[], _leagueId: string): Match[] => {
@@ -89,6 +163,13 @@ export const generateSeasonSchedule = (allTeams: Team[], season: number = 2026):
             } else if (leagueId === LeagueId.PRIMERA_NACIONAL) {
                 const schedule = generatePrimeraNacionalSchedule(teamsInLeague);
                 fullSchedule = [...fullSchedule, ...schedule];
+            } else if (leagueId === LeagueId.MLS) {
+                const schedule = generateMlsSchedule(teamsInLeague);
+                fullSchedule = [...fullSchedule, ...schedule];
+            } else if (leagueId === LeagueId.COPA_DE_PRIMERA) {
+                const apertura = buildDoubleRoundRobin(teamsInLeague, 'League');
+                const clausura = buildDoubleRoundRobin(teamsInLeague, 'League').map(m => ({ ...m, week: (m.week || 1) + 22 }));
+                fullSchedule = [...fullSchedule, ...apertura, ...clausura];
             } else {
                 const schedule = generateLeagueSchedule(teamsInLeague, leagueId);
                 fullSchedule = [...fullSchedule, ...schedule];

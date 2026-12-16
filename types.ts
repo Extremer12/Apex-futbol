@@ -130,7 +130,7 @@ export enum LeagueId {
 
 export type ConfederationCode = 'UEFA' | 'CONMEBOL' | 'CONCACAF' | 'AFC' | 'CAF' | 'OFC';
 
-export type GuestConfederationLeagueId = 'CONMEBOL' | 'AFC' | 'CAF' | 'OFC';
+export type GuestConfederationLeagueId = 'UEFA' | 'CONMEBOL' | 'AFC' | 'CAF' | 'OFC';
 
 export type CountryCode =
   | 'ENG' | 'ESP' | 'GER' | 'ITA' | 'FRA' | 'POR' | 'NED'

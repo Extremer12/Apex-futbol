@@ -20,6 +20,7 @@ import { primeiraLigaTeams, ligaPortugal2Teams, eredivisieTeams, eersteDivisieTe
 import { mlsTeams, uruguayExpansionTeams, ecuadorExpansionTeams } from './data/teams/americasExpansion';
 import { SOUTH_AMERICAN_EXTRA_TEAMS } from './data/teams/southAmericanClubs';
 import { WORLD_CWC_GUEST_CLUBS } from './data/teams/worldCwcClubs';
+import { UEFA_EXTRA_TEAMS } from './data/teams/uefaExtraClubs';
 
 export * from './data/teams/helpers';
 
@@ -53,6 +54,7 @@ const rawTeams: Team[] = [
   ...(ecuadorExpansionTeams || []),
   ...(mlsTeams || []),
   ...(SOUTH_AMERICAN_EXTRA_TEAMS || []),
+  ...(UEFA_EXTRA_TEAMS || []),
   ...(WORLD_CWC_GUEST_CLUBS || []),
 ];
 

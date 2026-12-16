@@ -1,5 +1,10 @@
 import { Team, Match, CupCompetition, EuropeanTableRow, LeagueTableRow, LeagueId } from '../../types';
-import { generateArgentinePlayoffs } from './argentineFormat';
+import {
+    generateArgentinePlayoffs,
+    generateNacionalPrimerAscenso,
+    generateNacionalReducidoPhase1,
+    generateNacionalReducidoCuartos
+} from './argentineFormat';
 import { calculateTournamentStandings } from '../argentinaRegulations';
 import { simulateMacroMatch } from './matchEngine';
 import { PROMOTION_RELEGATION_PAIRS } from './promotionRelegation';
@@ -1158,17 +1163,7 @@ export const finalizeSingleCupCompetition = (
             }
         }
         if (!fallbackWinnerId) {
-            const regionalTeams = allTeams.filter(t => {
-                if (cup.id === 'copa_argentina' || cup.id?.includes('apertura') || cup.id?.includes('clausura')) {
-                    return t.leagueId === LeagueId.LIGA_ARGENTINA;
-                }
-                if (cup.id === 'copa_mx') return t.leagueId === LeagueId.LIGA_MX;
-                if (cup.id === 'copa_del_rey') return t.leagueId === LeagueId.LA_LIGA;
-                if (cup.id === 'dfb_pokal') return t.leagueId === LeagueId.BUNDESLIGA;
-                if (cup.id === 'coppa_italia') return t.leagueId === LeagueId.SERIE_A;
-                if (cup.id === 'fa_cup' || cup.id === 'carabao_cup') return t.leagueId === LeagueId.PREMIER_LEAGUE;
-                return true;
-            });
+            const regionalTeams = getEligibleFallbackTeamsForCup(cup.id, allTeams);
             fallbackWinnerId = regionalTeams[0]?.id || allTeams[0]?.id || 1;
         }
         cup.winnerId = fallbackWinnerId;
@@ -1197,6 +1192,77 @@ export const finalizeSingleCupCompetition = (
     return cup;
 };
 
+function getEligibleFallbackTeamsForCup(cupId: string | undefined, allTeams: Team[]): Team[] {
+    const id = (cupId || '').toLowerCase();
+    const by = (...lids: LeagueId[]) => allTeams.filter(t => lids.includes(t.leagueId as LeagueId));
+
+    if (id === 'fa_cup' || id === 'carabao_cup') return by(LeagueId.PREMIER_LEAGUE, LeagueId.CHAMPIONSHIP);
+    if (id === 'community_shield') return by(LeagueId.PREMIER_LEAGUE);
+    if (id === 'championship_playoffs') return by(LeagueId.CHAMPIONSHIP);
+
+    if (id === 'copa_del_rey') return by(LeagueId.LA_LIGA, LeagueId.SEGUNDA_DIVISION_ESP);
+    if (id === 'supercopa_espana') return by(LeagueId.LA_LIGA);
+    if (id === 'segunda_esp_playoffs') return by(LeagueId.SEGUNDA_DIVISION_ESP);
+
+    if (id === 'dfb_pokal') return by(LeagueId.BUNDESLIGA, LeagueId.ZWEITE_BUNDESLIGA);
+    if (id === 'dfl_supercup') return by(LeagueId.BUNDESLIGA);
+    if (id === 'bundesliga_relegation_playoff') return by(LeagueId.BUNDESLIGA, LeagueId.ZWEITE_BUNDESLIGA);
+
+    if (id === 'coppa_italia') return by(LeagueId.SERIE_A, LeagueId.SERIE_B_ITA);
+    if (id === 'supercoppa_italiana') return by(LeagueId.SERIE_A);
+    if (id === 'serie_b_ita_playoffs') return by(LeagueId.SERIE_B_ITA);
+
+    if (id === 'coupe_de_france') return by(LeagueId.LIGUE_1, LeagueId.LIGUE_2);
+    if (id === 'trophee_des_champions') return by(LeagueId.LIGUE_1);
+
+    if (id === 'taca_de_portugal') return by(LeagueId.PRIMEIRA_LIGA, LeagueId.LIGA_PORTUGAL_2);
+    if (id === 'supertaca_portugal') return by(LeagueId.PRIMEIRA_LIGA);
+    if (id === 'primeira_liga_relegation_playoff') return by(LeagueId.PRIMEIRA_LIGA, LeagueId.LIGA_PORTUGAL_2);
+
+    if (id === 'knvb_beker') return by(LeagueId.EREDIVISIE, LeagueId.EERSTEDIVISIE);
+    if (id === 'johan_cruyff_shield') return by(LeagueId.EREDIVISIE);
+    if (id === 'eredivisie_relegation_playoff') return by(LeagueId.EREDIVISIE, LeagueId.EERSTEDIVISIE);
+
+    if (id === 'copa_argentina') return by(LeagueId.LIGA_ARGENTINA, LeagueId.PRIMERA_NACIONAL);
+    if (id === 'apertura_playoffs' || id === 'clausura_playoffs' || id === 'trofeo_de_campeones' || id === 'supercopa_argentina' || id === 'supercopa_internacional') {
+        return by(LeagueId.LIGA_ARGENTINA);
+    }
+    if (id === 'nacional_primer_ascenso' || id === 'nacional_reducido') return by(LeagueId.PRIMERA_NACIONAL);
+
+    if (id === 'copa_do_brasil') return by(LeagueId.BRASILEIRAO, LeagueId.SERIE_B_BR);
+    if (id === 'supercopa_do_brasil') return by(LeagueId.BRASILEIRAO);
+
+    if (id === 'copa_colombia') return by(LeagueId.PRIMERA_A_COLOMBIA, LeagueId.PRIMERA_B_COLOMBIA);
+    if (id === 'superliga_colombia') return by(LeagueId.PRIMERA_A_COLOMBIA);
+
+    if (id === 'copa_chile') return by(LeagueId.PRIMERA_DIVISION_CHILE, LeagueId.PRIMERA_B_CHILE);
+    if (id === 'supercopa_chile') return by(LeagueId.PRIMERA_DIVISION_CHILE);
+
+    if (id === 'copa_paraguay') return by(LeagueId.COPA_DE_PRIMERA, LeagueId.DIVISION_INTERMEDIA_PAR);
+    if (id === 'supercopa_paraguay') return by(LeagueId.COPA_DE_PRIMERA);
+
+    if (id === 'copa_uruguay') return by(LeagueId.LIGA_URUGUAYA, LeagueId.SEGUNDA_DIVISION_URU);
+    if (id === 'supercopa_uruguay') return by(LeagueId.LIGA_URUGUAYA);
+    if (id === 'uruguay_playoffs') return by(LeagueId.SEGUNDA_DIVISION_URU);
+
+    if (id === 'copa_ecuador') return by(LeagueId.LIGA_ECUADOR, LeagueId.SERIE_B_ECU);
+    if (id === 'supercopa_ecuador') return by(LeagueId.LIGA_ECUADOR);
+
+    if (id === 'us_open_cup' || id === 'mls_cup_playoffs') return by(LeagueId.MLS);
+
+    if (id === 'copa_mx') return by(LeagueId.LIGA_MX, LeagueId.LIGA_EXPANSION_MX);
+    if (id === 'liguilla_liga_mx' || id === 'campeon_de_campeones') return by(LeagueId.LIGA_MX);
+
+    if (id === 'champions_league' || id === 'europa_league' || id === 'uefa_super_cup') {
+        return by(LeagueId.PREMIER_LEAGUE, LeagueId.LA_LIGA, LeagueId.BUNDESLIGA, LeagueId.SERIE_A, LeagueId.LIGUE_1, LeagueId.PRIMEIRA_LIGA, LeagueId.EREDIVISIE);
+    }
+    if (id === 'copa_libertadores' || id === 'copa_sudamericana' || id === 'recopa_sudamericana') {
+        return by(LeagueId.LIGA_ARGENTINA, LeagueId.BRASILEIRAO, LeagueId.PRIMERA_A_COLOMBIA, LeagueId.PRIMERA_DIVISION_CHILE, LeagueId.COPA_DE_PRIMERA, LeagueId.LIGA_URUGUAYA, LeagueId.LIGA_ECUADOR);
+    }
+
+    return allTeams;
+}
+
 /**
  * Ensures all competitions of the season are completely resolved, crowned, and archived,
  * guaranteeing that NO tournament is left in "En Disputa" at season end.
@@ -1205,9 +1271,54 @@ export const finalizeSeasonCompetitions = (
     cups: Record<string, CupCompetition | undefined>,
     allTeams: Team[],
     schedule?: Match[],
-    season?: number
+    season?: number,
+    leagueTables?: Partial<Record<LeagueId, LeagueTableRow[]>>
 ): void => {
     if (!cups) return;
+
+    const getSortedLeagueTable = (lid: LeagueId): LeagueTableRow[] => {
+        const raw = leagueTables?.[lid];
+        if (raw && raw.length > 0) {
+            return [...raw].sort((a, b) =>
+                b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+            );
+        }
+        const divTeams = allTeams
+            .filter(t => t.leagueId === lid)
+            .sort((a, b) => (b.squadPower?.overall || 70) - (a.squadPower?.overall || 70) || (b.budget || 0) - (a.budget || 0));
+        return divTeams.map((t, idx) => ({
+            teamId: t.id,
+            position: idx + 1,
+            played: 0,
+            won: 0,
+            drawn: 0,
+            lost: 0,
+            goalsFor: 0,
+            goalsAgainst: 0,
+            goalDifference: 0,
+            points: Math.max(0, 80 - idx * 2),
+            form: [],
+            zone: t.zone
+        }));
+    };
+
+    // Lazily initialize Apertura Playoffs if still empty at season end
+    if (schedule && cups.aperturaPlayoffs && !cups.aperturaPlayoffs.winnerId && (!cups.aperturaPlayoffs.rounds || cups.aperturaPlayoffs.rounds.length === 0)) {
+        const { zoneA, zoneB } = calculateTournamentStandings(schedule, 'Torneo_Apertura', allTeams);
+        if (zoneA.length >= 8 && zoneB.length >= 8) {
+            const octavosFixtures = generateArgentinePlayoffs(zoneA.slice(0, 8), zoneB.slice(0, 8), 'Playoffs_Apertura', 17);
+            cups.aperturaPlayoffs = {
+                ...cups.aperturaPlayoffs,
+                id: 'apertura_playoffs',
+                name: 'Playoffs Apertura',
+                type: 'knockout',
+                phase: 'knockout',
+                rounds: [{ name: 'Round of 16', fixtures: octavosFixtures, completed: false }],
+                currentRoundIndex: 0,
+                statistics: { topScorers: [], championsHistory: cups.aperturaPlayoffs.statistics?.championsHistory || [] }
+            };
+        }
+    }
 
     // Check if Clausura Playoffs need initialization from schedule
     if (schedule && (!cups.clausuraPlayoffs || !cups.clausuraPlayoffs.rounds || cups.clausuraPlayoffs.rounds.length === 0)) {
@@ -1223,6 +1334,213 @@ export const finalizeSeasonCompetitions = (
                 currentRoundIndex: 0,
                 statistics: { topScorers: [], championsHistory: cups.clausuraPlayoffs?.statistics?.championsHistory || [] }
             };
+        }
+    }
+
+    // Lazily initialize Primera Nacional (1º Ascenso & Reducido) before single-cup fallback
+    if (cups.nacionalPrimerAscenso || cups.nacionalReducido) {
+        const pnTable = getSortedLeagueTable(LeagueId.PRIMERA_NACIONAL);
+        const zoneATeams = pnTable.filter(r => (r.zone || allTeams.find(t => t.id === r.teamId)?.zone) === 'A')
+            .map(r => allTeams.find(t => t.id === r.teamId)!).filter(Boolean);
+        const zoneBTeams = pnTable.filter(r => (r.zone || allTeams.find(t => t.id === r.teamId)?.zone) === 'B')
+            .map(r => allTeams.find(t => t.id === r.teamId)!).filter(Boolean);
+
+        if (cups.nacionalPrimerAscenso && !cups.nacionalPrimerAscenso.winnerId && (!cups.nacionalPrimerAscenso.rounds || cups.nacionalPrimerAscenso.rounds.length === 0) && zoneATeams.length >= 1 && zoneBTeams.length >= 1) {
+            const finalPrimerAscensoFixture = generateNacionalPrimerAscenso(zoneATeams[0], zoneBTeams[0], 35);
+            cups.nacionalPrimerAscenso = {
+                ...cups.nacionalPrimerAscenso,
+                id: 'nacional_primer_ascenso',
+                name: 'Final 1º Ascenso',
+                type: 'knockout',
+                phase: 'knockout',
+                rounds: [{ name: 'Final', fixtures: [finalPrimerAscensoFixture], completed: false }],
+                currentRoundIndex: 0,
+                statistics: { topScorers: [], championsHistory: cups.nacionalPrimerAscenso.statistics?.championsHistory || [] }
+            };
+        }
+        if (cups.nacionalPrimerAscenso && !cups.nacionalPrimerAscenso.winnerId && cups.nacionalPrimerAscenso.rounds?.length) {
+            cups.nacionalPrimerAscenso = finalizeSingleCupCompetition(cups.nacionalPrimerAscenso, allTeams, season);
+        }
+
+        if (cups.nacionalReducido && !cups.nacionalReducido.winnerId) {
+            const pnSeedRankByTeamId: Record<number, number> = {};
+            pnTable.forEach((r, idx) => { pnSeedRankByTeamId[r.teamId] = idx + 1; });
+            const primerAscensoMatch = cups.nacionalPrimerAscenso?.rounds?.[0]?.fixtures?.[0];
+            const primerWinnerId = cups.nacionalPrimerAscenso?.winnerId;
+            const loserId = primerAscensoMatch
+                ? (primerWinnerId === primerAscensoMatch.homeTeamId ? primerAscensoMatch.awayTeamId : primerAscensoMatch.homeTeamId)
+                : zoneBTeams[0]?.id;
+            const loserTeam = allTeams.find(t => t.id === loserId) || zoneBTeams[0];
+
+            if ((!cups.nacionalReducido.rounds || cups.nacionalReducido.rounds.length === 0) && zoneATeams.length >= 8 && zoneBTeams.length >= 8 && loserTeam) {
+                const phase1Fixtures = generateNacionalReducidoPhase1(zoneATeams, zoneBTeams, 35);
+                phase1Fixtures.forEach(f => { if (!f.result) resolveUnplayedCupMatch(f, allTeams); });
+                const winnersPhase1 = phase1Fixtures.map(m => allTeams.find(t => t.id === determineCupWinner(m))!).filter(Boolean);
+                const cuartosFixtures = generateNacionalReducidoCuartos(winnersPhase1, loserTeam, 36, pnSeedRankByTeamId);
+                cups.nacionalReducido = {
+                    ...cups.nacionalReducido,
+                    id: 'nacional_reducido',
+                    name: 'Torneo Reducido',
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [
+                        { name: 'Round of 16', fixtures: phase1Fixtures, completed: true },
+                        { name: 'Quarter-Final', fixtures: cuartosFixtures, completed: false }
+                    ],
+                    currentRoundIndex: 1,
+                    seedRankByTeamId: pnSeedRankByTeamId,
+                    statistics: { topScorers: [], championsHistory: cups.nacionalReducido.statistics?.championsHistory || [] }
+                };
+            } else if (cups.nacionalReducido.rounds?.length === 1 && loserTeam) {
+                const p1 = cups.nacionalReducido.rounds[0];
+                p1.fixtures.forEach(f => { if (!f.result) resolveUnplayedCupMatch(f, allTeams); });
+                const winnersPhase1 = p1.fixtures.map(m => allTeams.find(t => t.id === determineCupWinner(m))!).filter(Boolean);
+                const cuartosFixtures = generateNacionalReducidoCuartos(winnersPhase1, loserTeam, 36, cups.nacionalReducido.seedRankByTeamId || pnSeedRankByTeamId);
+                cups.nacionalReducido = {
+                    ...cups.nacionalReducido,
+                    rounds: [
+                        { ...p1, completed: true },
+                        { name: 'Quarter-Final', fixtures: cuartosFixtures, completed: false }
+                    ],
+                    currentRoundIndex: 1,
+                };
+            }
+        }
+    }
+
+    // Lazily initialize 4-team two-legged Semi-Final Promotion Playoffs
+    const promoPlayoffSpecs: Array<{
+        key: 'championshipPlayoffs' | 'segundaEspPlayoffs' | 'serieBItaPlayoffs' | 'uruguayPlayoffs';
+        id: string;
+        name: string;
+        comp: Match['competition'];
+        leagueId: LeagueId;
+        triggerWeek: number;
+    }> = [
+        { key: 'championshipPlayoffs', id: 'championship_playoffs', name: 'Playoffs Championship', comp: 'Championship_Playoffs', leagueId: LeagueId.CHAMPIONSHIP, triggerWeek: 46 },
+        { key: 'segundaEspPlayoffs', id: 'segunda_esp_playoffs', name: 'Playoffs Segunda División', comp: 'Segunda_Esp_Playoffs', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, triggerWeek: 42 },
+        { key: 'serieBItaPlayoffs', id: 'serie_b_ita_playoffs', name: 'Playoffs Serie B', comp: 'Serie_B_Ita_Playoffs', leagueId: LeagueId.SERIE_B_ITA, triggerWeek: 38 },
+        { key: 'uruguayPlayoffs', id: 'uruguay_playoffs', name: 'Playoffs Segunda Uruguay', comp: 'Uruguay_Playoffs', leagueId: LeagueId.SEGUNDA_DIVISION_URU, triggerWeek: 26 },
+    ];
+    for (const spec of promoPlayoffSpecs) {
+        const cupObj = cups[spec.key];
+        if (cupObj && !cupObj.winnerId && (!cupObj.rounds || cupObj.rounds.length === 0)) {
+            const table = getSortedLeagueTable(spec.leagueId);
+            if (table.length >= 6) {
+                const pos3 = table[2].teamId;
+                const pos4 = table[3].teamId;
+                const pos5 = table[4].teamId;
+                const pos6 = table[5].teamId;
+                cups[spec.key] = {
+                    ...cupObj,
+                    id: spec.id,
+                    name: spec.name,
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [{
+                        name: 'Semi-Finals',
+                        fixtures: [
+                            { week: spec.triggerWeek + 1, homeTeamId: pos6, awayTeamId: pos3, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                            { week: spec.triggerWeek + 1, homeTeamId: pos5, awayTeamId: pos4, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                        ],
+                        secondLegFixtures: [
+                            { week: spec.triggerWeek + 2, homeTeamId: pos3, awayTeamId: pos6, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                            { week: spec.triggerWeek + 2, homeTeamId: pos4, awayTeamId: pos5, competition: spec.comp, isCupMatch: true, isMidweek: false },
+                        ],
+                        completed: false
+                    }],
+                    currentRoundIndex: 0,
+                    statistics: { topScorers: [], championsHistory: cupObj.statistics?.championsHistory || [] }
+                };
+            }
+        }
+    }
+
+    // Lazily initialize 16th Div1 vs 3rd Div2 Relegation Playoffs
+    const relPlayoffSpecs: Array<{
+        key: 'bundesligaRelegationPlayoff' | 'eredivisieRelegationPlayoff' | 'primeiraLigaRelegationPlayoff';
+        id: string;
+        name: string;
+        comp: Match['competition'];
+        div1: LeagueId;
+        div2: LeagueId;
+        triggerWeek: number;
+    }> = [
+        { key: 'bundesligaRelegationPlayoff', id: 'bundesliga_relegation_playoff', name: 'Promoción Bundesliga', comp: 'Bundesliga_Relegation_Playoff', div1: LeagueId.BUNDESLIGA, div2: LeagueId.ZWEITE_BUNDESLIGA, triggerWeek: 34 },
+        { key: 'eredivisieRelegationPlayoff', id: 'eredivisie_relegation_playoff', name: 'Promoción Eredivisie', comp: 'Eredivisie_Relegation_Playoff', div1: LeagueId.EREDIVISIE, div2: LeagueId.EERSTEDIVISIE, triggerWeek: 38 },
+        { key: 'primeiraLigaRelegationPlayoff', id: 'primeira_liga_relegation_playoff', name: 'Promoción Primeira Liga', comp: 'Primeira_Liga_Relegation_Playoff', div1: LeagueId.PRIMEIRA_LIGA, div2: LeagueId.LIGA_PORTUGAL_2, triggerWeek: 34 },
+    ];
+    for (const rSpec of relPlayoffSpecs) {
+        const relCup = cups[rSpec.key];
+        if (relCup && !relCup.winnerId && (!relCup.rounds || relCup.rounds.length === 0)) {
+            const d1Table = getSortedLeagueTable(rSpec.div1);
+            const d2Table = getSortedLeagueTable(rSpec.div2);
+            if (d1Table.length >= 16 && d2Table.length >= 3) {
+                const div1_16 = d1Table[15].teamId;
+                const div2_3 = d2Table[2].teamId;
+                cups[rSpec.key] = {
+                    ...relCup,
+                    id: rSpec.id,
+                    name: rSpec.name,
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [{
+                        name: 'Final',
+                        fixtures: [{ week: rSpec.triggerWeek + 1, homeTeamId: div1_16, awayTeamId: div2_3, competition: rSpec.comp, isCupMatch: true, isMidweek: false }],
+                        secondLegFixtures: [{ week: rSpec.triggerWeek + 2, homeTeamId: div2_3, awayTeamId: div1_16, competition: rSpec.comp, isCupMatch: true, isMidweek: false }],
+                        completed: false
+                    }],
+                    currentRoundIndex: 0,
+                    statistics: { topScorers: [], championsHistory: relCup.statistics?.championsHistory || [] }
+                };
+            }
+        }
+    }
+
+    // Lazily initialize Top-8 League Playoffs (MLS Cup Playoffs & Liguilla Liga MX)
+    const top8PlayoffSpecs: Array<{
+        key: 'mlsCupPlayoffs' | 'liguillaMx';
+        id: string;
+        name: string;
+        comp: Match['competition'];
+        leagueId: LeagueId;
+        triggerWeek: number;
+    }> = [
+        { key: 'mlsCupPlayoffs', id: 'mls_cup_playoffs', name: 'MLS Cup Playoffs', comp: 'MLS_Cup_Playoffs', leagueId: LeagueId.MLS, triggerWeek: 34 },
+        { key: 'liguillaMx', id: 'liguilla_liga_mx', name: 'Liguilla Liga MX', comp: 'Liguilla_Liga_MX', leagueId: LeagueId.LIGA_MX, triggerWeek: 34 },
+    ];
+    for (const spec of top8PlayoffSpecs) {
+        const cupObj = cups[spec.key];
+        if (cupObj && !cupObj.winnerId && (!cupObj.rounds || cupObj.rounds.length === 0)) {
+            const table = getSortedLeagueTable(spec.leagueId);
+            if (table.length >= 8) {
+                const top8 = table.slice(0, 8);
+                const seedRankByTeamId: Record<number, number> = {};
+                top8.forEach((r, idx) => { seedRankByTeamId[r.teamId] = idx + 1; });
+                const qfPairs: [number, number][] = [[0, 7], [3, 4], [1, 6], [2, 5]];
+                cups[spec.key] = {
+                    ...cupObj,
+                    id: spec.id,
+                    name: spec.name,
+                    type: 'knockout',
+                    phase: 'knockout',
+                    rounds: [{
+                        name: 'Quarter-Finals',
+                        fixtures: qfPairs.map(([hIdx, aIdx]) => ({
+                            week: spec.triggerWeek + 1,
+                            homeTeamId: top8[hIdx].teamId,
+                            awayTeamId: top8[aIdx].teamId,
+                            competition: spec.comp,
+                            isCupMatch: true,
+                            isMidweek: false
+                        })),
+                        completed: false
+                    }],
+                    currentRoundIndex: 0,
+                    seedRankByTeamId,
+                    statistics: { topScorers: [], championsHistory: cupObj.statistics?.championsHistory || [] }
+                };
+            }
         }
     }
 

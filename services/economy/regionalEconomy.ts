@@ -42,6 +42,7 @@ export const getRegionalFinancialScale = (leagueId?: string): number => {
     if (SOUTH_AMERICAN_LEAGUES.has(leagueId)) return 0.20;
     if (NORTH_AMERICAN_LEAGUES.has(leagueId)) return 0.42;
     if (EUROPE_SECONDARY_FIRST_DIVS.has(leagueId)) return 0.50;
+    if (leagueId === 'UEFA') return 0.48;
     if (leagueId === 'AFC') return 0.55;
     if (leagueId === 'CAF') return 0.18;
     if (leagueId === 'OFC') return 0.08;
@@ -103,6 +104,8 @@ export const getRegionalWageScale = (leagueId?: string, tier: Team['tier'] = 'Mi
         case LeagueId.SERIE_B_ECU:
         case 'SERIE_B_ECU':
             return 0.15;
+        case 'UEFA':
+            return tier === 'Top' ? 0.55 : 0.36;
         case 'AFC':
             return tier === 'Top' ? 0.85 : 0.35;
         case 'CAF':

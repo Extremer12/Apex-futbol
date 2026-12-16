@@ -1,6 +1,7 @@
 import { ConfederationCode, GuestConfederationLeagueId, LEAGUE_COUNTRY, LeagueId, Player, Team } from '../../types';
 import { createGenericSquad } from './squadHelpers';
 import { getTeamConmebolMeta } from './southAmericanClubs';
+import { getUefaExtraMeta } from './uefaExtraClubs';
 
 export interface WorldCwcTeamMeta {
     confederation: 'AFC' | 'CAF' | 'OFC';
@@ -570,12 +571,14 @@ export function getTeamConfederationAndCountry(team: Team): {
     }
 
     // Default UEFA
+    const uefaMeta = team.leagueId === 'UEFA' ? getUefaExtraMeta(team.id) : undefined;
     const country = COUNTRY_OVERRIDES_BY_TEAM_ID[team.id]
+        || uefaMeta?.country
         || LEAGUE_COUNTRY[team.leagueId as LeagueId]
         || 'ENG';
     return { confederation: 'UEFA', country };
 }
 
 export function isGuestConfederationLeagueId(leagueId?: string): leagueId is GuestConfederationLeagueId {
-    return leagueId === 'CONMEBOL' || leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC';
+    return leagueId === 'UEFA' || leagueId === 'CONMEBOL' || leagueId === 'AFC' || leagueId === 'CAF' || leagueId === 'OFC';
 }

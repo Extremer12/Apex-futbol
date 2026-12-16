@@ -70,7 +70,7 @@ export function getRegionalMediaSource(leagueId: LeagueId | GuestConfederationLe
     if (category === 'institutional' || category === 'warning') {
         return category === 'institutional' ? 'Comunicado Oficial' : 'Redacción de Emergencia';
     }
-    if (leagueId && leagueId !== 'CONMEBOL' && leagueId !== 'AFC' && leagueId !== 'CAF' && leagueId !== 'OFC') {
+    if (leagueId && leagueId !== 'UEFA' && leagueId !== 'CONMEBOL' && leagueId !== 'AFC' && leagueId !== 'CAF' && leagueId !== 'OFC') {
         const country = LEAGUE_COUNTRY[leagueId];
         const outlets = REGIONAL_OUTLETS[country];
         if (outlets && outlets.length > 0) {
@@ -828,7 +828,7 @@ export function buildContextualClubNews(
         (gameState.newsFeed || []).map(n => cleanHeadlineText(n.headline).toLowerCase())
     );
 
-    const leagueTable = team.leagueId !== 'CONMEBOL' ? (gameState.leagueTables?.[team.leagueId] || []) : [];
+    const leagueTable = (team.leagueId !== 'CONMEBOL' && team.leagueId !== 'UEFA') ? (gameState.leagueTables?.[team.leagueId as LeagueId] || []) : [];
     const sorted = [...leagueTable].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference);
     const rowIdx = sorted.findIndex(r => r.teamId === team.id);
     const position = rowIdx >= 0 ? rowIdx + 1 : undefined;
