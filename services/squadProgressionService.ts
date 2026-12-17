@@ -304,6 +304,8 @@ export function simulateAITransferWindow(
 
         const buyer = potentialBuyers[Math.floor(Math.random() * potentialBuyers.length)];
         const buyerBudget = normalizeMonetaryValue(buyer.budget, 0);
+        const buyerTransferBudget = normalizeMonetaryValue(buyer.transferBudget, buyerBudget);
+        const availableSpend = Math.min(buyerBudget, Math.max(buyerTransferBudget, Math.round(buyerBudget * 0.60)));
 
         // Find positions buyer might need
         const posCounts = {
@@ -321,7 +323,7 @@ export function simulateAITransferWindow(
                         posCounts.CEN < 6 ? 'CEN' :
                             (['DEF', 'CEN', 'DEL'] as Player['position'][])[Math.floor(Math.random() * 3)]);
 
-        const maxOfferCap = isMarqueeSlot ? buyerBudget * 0.92 : buyerBudget * 0.80;
+        const maxOfferCap = Math.round(availableSpend * (isMarqueeSlot ? 0.66 : 0.50));
 
         // Safe floor >= 17 unlocks Benfica/Ajax/Feyenoord/Chelsea/PSG while protecting 16-player clubs
         const isEligibleCandidate = (p: Player, seller: Team): boolean => {
@@ -353,7 +355,7 @@ export function simulateAITransferWindow(
                     p.position === targetPos &&
                     p.rating >= 74 &&
                     (p.age || 25) <= 29 &&
-                    normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85
+                    normalizeMonetaryValue(p.value, 250_000) <= Math.round(availableSpend * 0.55)
                 )
             );
         }
@@ -369,7 +371,7 @@ export function simulateAITransferWindow(
                 p.position === targetPos &&
                 p.rating >= 74 &&
                 (p.age || 25) <= 29 &&
-                normalizeMonetaryValue(p.value, 250_000) <= buyerBudget * 0.85
+                normalizeMonetaryValue(p.value, 250_000) <= Math.round(availableSpend * 0.55)
             );
         }
 
@@ -383,13 +385,57 @@ export function simulateAITransferWindow(
         );
         const playerToBuy = candidates[Math.floor(Math.random() * Math.min(2, candidates.length))];
 
-        // Transfer fee calculation in normalized EUR integers: market value + competitive premium
-        const normalizedVal = normalizeMonetaryValue(playerToBuy.value, 250_000);
-        const premium = isMarqueeSlot ? (1.15 + Math.random() * 0.35) : (1.05 + Math.random() * 0.25);
-        const rawFee = Math.round((normalizedVal * premium) / 50_000) * 50_000;
-        const fee = Math.min(buyerBudget, Math.max(normalizedVal, rawFee));
+        // Audited transfer fee based on:
+        // 1) Age, Potential, Contract, Recent Performance & League Scale (calculateIntrinsicPlayerValue)
+        // 2) Buyer competition (number of other wealthy clubs able to bid for this profile)
+        // 3) Seller contract leverage
+        // 4) Buyer's real single-deal financial capacity
+        const contractYears = playerToBuy.contractYears ?? 3;
+        const age = playerToBuy.age || 25;
+        const potential = Math.max(playerToBuy.rating, playerToBuy.potential ?? playerToBuy.rating);
+        const intrinsicVal = calculateIntrinsicPlayerValue(
+            { ...playerToBuy, contractYears },
+            { leagueId: seller.leagueId, teamTier: seller.tier, contractYears }
+        );
 
-        if (buyerBudget < fee) continue;
+        const rivalDemandCount = aiTeams.filter(t =>
+            t.id !== buyer.id &&
+            t.id !== seller.id &&
+            !isSecondDivisionLeague(t.leagueId) &&
+            t.tier === 'Top' &&
+            normalizeMonetaryValue(t.budget, 0) >= intrinsicVal * 1.4
+        ).length;
+
+        const isEliteMarketTarget =
+            (playerToBuy.rating >= 84 && age <= 27) ||
+            (potential >= 87 && age <= 22);
+
+        const demandMult = !isEliteMarketTarget
+            ? (rivalDemandCount >= 3 ? 1.05 : 1.00)
+            : rivalDemandCount >= 4
+                ? 1.16
+                : rivalDemandCount >= 2
+                    ? 1.09
+                    : 1.02;
+
+        const sellerLeverage = contractYears <= 1
+            ? 0.88
+            : (seller.tier === 'Top' && playerToBuy.rating >= 82 && contractYears >= 3)
+                ? 1.12
+                : contractYears >= 4
+                    ? 1.06
+                    : 1.00;
+
+        const isGenerationalDeal =
+            ((playerToBuy.rating >= 85 && age <= 26) || (potential >= 88 && age <= 23)) &&
+            contractYears >= 2;
+        const dealCap = Math.round(availableSpend * (isGenerationalDeal ? 0.66 : 0.52));
+
+        const marketVariance = 0.97 + Math.random() * 0.06;
+        const computedFee = Math.round((intrinsicVal * demandMult * sellerLeverage * marketVariance) / 50_000) * 50_000;
+        const fee = Math.min(buyerBudget, dealCap, Math.max(150_000, computedFee));
+
+        if (buyerBudget < fee || fee <= 0) continue;
 
         // Execute transfer
         const buyerMinFloor = Math.max(250_000, Math.round(500_000 * getRegionalFinancialScale(buyer.leagueId)));

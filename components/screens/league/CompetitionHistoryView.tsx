@@ -19,6 +19,7 @@ export const CompetitionHistoryView: React.FC<CompetitionHistoryViewProps> = ({
     gameState
 }) => {
     const packsVersion = usePacksVersion();
+    const [activeSection, setActiveSection] = React.useState<'PALMARES' | 'EDITIONS'>('PALMARES');
     const isCup = competition.type === 'CUP';
     const logo = React.useMemo(
         () => customPacksService.resolveCompetitionLogo(competition.id, competition.name, competition.logo),
@@ -83,81 +84,108 @@ export const CompetitionHistoryView: React.FC<CompetitionHistoryViewProps> = ({
                 </div>
             </div>
 
-            {/* Grid of Historical Records */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Columna Izquierda: Palmarés / Títulos por Club */}
-                <div className="lg:col-span-5 rounded-2xl bg-[#0B0F19] border border-white/10 p-4 shadow-xl space-y-3 flex flex-col relative overflow-hidden">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-2.5 relative z-10">
-                        <div className="flex items-center gap-2">
-                            <Trophy className="w-4 h-4 text-[var(--apex-gold)]" />
-                            <h3 className="text-xs font-black text-white uppercase tracking-wider">Títulos Registrados</h3>
-                        </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-400 bg-white/5 px-2 py-0.5 rounded">
-                            {titleTally.length} {titleTally.length === 1 ? 'Club' : 'Clubes'}
-                        </span>
-                    </div>
+            {/* Section Switcher: Separated & Visual */}
+            <div className="flex items-center gap-2 p-1 rounded-xl bg-[#0B0F19] border border-white/10 w-full sm:w-fit">
+                <button
+                    type="button"
+                    onClick={() => setActiveSection('PALMARES')}
+                    className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                        activeSection === 'PALMARES'
+                            ? 'bg-[var(--apex-gold)] text-slate-950 shadow-md'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                    }`}
+                >
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span>Títulos Registrados</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${activeSection === 'PALMARES' ? 'bg-black/20 text-slate-950' : 'bg-white/10 text-slate-300'}`}>
+                        {titleTally.length}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveSection('EDITIONS')}
+                    className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                        activeSection === 'EDITIONS'
+                            ? 'bg-cyan-400 text-slate-950 shadow-md'
+                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                    }`}
+                >
+                    <History className="w-3.5 h-3.5" />
+                    <span>Historial de Ediciones</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${activeSection === 'EDITIONS' ? 'bg-black/20 text-slate-950' : 'bg-white/10 text-slate-300'}`}>
+                        {totalEditionsCount}
+                    </span>
+                </button>
+            </div>
 
+            {activeSection === 'PALMARES' ? (
+                <div className="rounded-2xl bg-[#0B0F19] border border-white/10 p-4 sm:p-5 shadow-xl relative overflow-hidden">
                     {titleTally.length === 0 ? (
-                        <div className="text-center py-10 text-slate-500 space-y-2 flex-1 flex flex-col justify-center relative z-10">
-                            <Shield className="w-8 h-8 mx-auto opacity-30 text-slate-400" />
-                            <p className="text-xs font-bold uppercase tracking-wider">Sin títulos archivados</p>
-                            <p className="text-[11px] text-slate-500">Se registrarán al culminar la temporada en curso.</p>
+                        <div className="text-center py-14 text-slate-500 space-y-2.5">
+                            <Shield className="w-10 h-10 mx-auto opacity-30 text-slate-400" />
+                            <p className="text-sm font-black uppercase tracking-wider text-slate-300">Sin títulos archivados</p>
+                            <p className="text-xs text-slate-500">Se registrarán al culminar la temporada en curso.</p>
                         </div>
                     ) : (
-                        <div className="space-y-1.5 max-h-[520px] overflow-y-auto pr-1 custom-scrollbar relative z-10">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             {titleTally.map((t, idx) => {
                                 const isUserTeam = normalizeClubKey(t.matchedTeam?.name || t.name) === userNormKey;
+                                const maxCount = Math.max(1, titleTally[0]?.count || 1);
+                                const barPct = Math.max(12, Math.round((t.count / maxCount) * 100));
 
                                 return (
                                     <div
                                         key={`${t.name}-${idx}`}
-                                        className={`flex items-center justify-between p-2.5 rounded-xl border transition-all relative overflow-hidden ${
+                                        className={`p-3.5 sm:p-4 rounded-2xl border transition-all relative overflow-hidden flex flex-col justify-between gap-3 ${
                                             isUserTeam
-                                                ? 'bg-amber-500/10 border-amber-500/50 shadow-[0_0_12px_rgba(245,158,11,0.15)]'
+                                                ? 'bg-amber-500/10 border-amber-500/50 shadow-[0_0_16px_rgba(245,158,11,0.16)]'
                                                 : idx === 0
-                                                    ? 'bg-gradient-to-r from-amber-500/10 via-slate-900/60 to-transparent border-amber-500/30'
-                                                    : 'bg-white/[0.02] border-white/5 hover:border-white/15'
+                                                    ? 'bg-gradient-to-br from-amber-500/12 via-slate-900/70 to-slate-950 border-amber-500/35'
+                                                    : 'bg-white/[0.025] border-white/10 hover:border-white/20'
                                         }`}
                                     >
-                                        <div className="flex items-center gap-2.5 min-w-0">
-                                            <PodiumRankBadge rank={idx + 1} />
-
-                                            <div className="w-6 h-6 shrink-0 flex items-center justify-center">
-                                                {t.matchedTeam ? (
-                                                    <TeamLogo team={t.matchedTeam} className="w-6 h-6" />
-                                                ) : (
-                                                    renderClubBadge(t.name, 'w-6 h-6')
-                                                )}
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <PodiumRankBadge rank={idx + 1} />
+                                                <div className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl bg-black/40 border border-white/10 p-1">
+                                                    {t.matchedTeam ? (
+                                                        <TeamLogo team={t.matchedTeam} className="w-full h-full object-contain" />
+                                                    ) : (
+                                                        renderClubBadge(t.name, 'w-full h-full object-contain')
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className={`text-sm font-black truncate ${
+                                                        isUserTeam ? 'text-amber-300' : 'text-white'
+                                                    }`}>
+                                                        {t.name}
+                                                    </div>
+                                                    {isUserTeam && (
+                                                        <span className="inline-block mt-0.5 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">
+                                                            Tu Club
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
 
-                                            <div className="flex items-center gap-1.5 truncate">
-                                                <span className={`text-xs truncate ${
-                                                    isUserTeam
-                                                        ? 'font-black text-amber-300'
-                                                        : idx === 0
-                                                            ? 'font-black text-white'
-                                                            : 'font-semibold text-white/90'
-                                                }`}>
-                                                    {t.name}
-                                                </span>
-                                                {isUserTeam && (
-                                                    <span className="text-[8px] font-black uppercase px-1 py-0.2 rounded bg-amber-400 text-slate-950 shrink-0">
-                                                        TU CLUB
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {t.addedInSave > 0 && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-black text-emerald-300 tabular-nums">
+                                                        +{t.addedInSave}
                                                     </span>
                                                 )}
+                                                <div className="flex items-center gap-1.5 text-base font-black text-amber-400 font-mono bg-black/60 px-2.5 py-1 rounded-xl border border-amber-500/25 tabular-nums">
+                                                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                                                    <span>{t.count}</span>
+                                                </div>
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                                            {t.addedInSave > 0 && (
-                                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-black text-emerald-300 tabular-nums">
-                                                    +{t.addedInSave}
-                                                </span>
-                                            )}
-                                            <div className="flex items-center gap-1.5 text-xs font-black text-amber-400 font-mono bg-black/50 px-2 py-0.5 rounded-lg border border-amber-500/20">
-                                                <Trophy className="w-3 h-3 text-amber-400" />
-                                                <span>{t.count}</span>
-                                            </div>
+                                        <div className="w-full h-1.5 rounded-full bg-black/50 overflow-hidden">
+                                            <div
+                                                className={`h-full rounded-full ${idx === 0 || isUserTeam ? 'bg-amber-400' : 'bg-slate-500/70'}`}
+                                                style={{ width: `${barPct}%` }}
+                                            />
                                         </div>
                                     </div>
                                 );
@@ -165,86 +193,73 @@ export const CompetitionHistoryView: React.FC<CompetitionHistoryViewProps> = ({
                         </div>
                     )}
                 </div>
-
-                {/* Columna Derecha: Historial Temporada por Temporada */}
-                <div className="lg:col-span-7 rounded-xl bg-[#0B0F19] border border-white/10 p-4 shadow-xl space-y-3 flex flex-col">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                        <div className="flex items-center gap-2">
-                            <History className="w-4 h-4 text-cyan-400" />
-                            <h3 className="text-xs font-black text-white uppercase tracking-wider">Historial de Ediciones</h3>
-                        </div>
-                        <span className="text-[10px] font-mono font-bold text-slate-400 bg-white/5 px-2 py-0.5 rounded">
-                            {totalEditionsCount} Registros
-                        </span>
-                    </div>
-
-                    <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 custom-scrollbar flex-1">
-                        {isCup ? (
-                            inGameCupEditions.length > 0 && (
-                                <div className="space-y-2">
-                                    <div className="text-[10px] font-black uppercase text-[var(--apex-gold)] tracking-wider flex items-center gap-1.5">
-                                        <Trophy className="w-3 h-3" />
-                                        <span>Ediciones en tu Partida</span>
-                                    </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        {inGameCupEditions.map((c, i) => (
-                                            <div key={i} className="flex items-center justify-between p-2.5 rounded-lg bg-gradient-to-r from-amber-950/30 to-slate-900/60 border border-amber-500/30">
-                                                <div className="flex items-center gap-2.5 min-w-0">
-                                                    <span className="px-2 py-0.5 rounded bg-[var(--apex-gold)]/15 text-[var(--apex-gold)] text-[10px] font-bold font-mono shrink-0">
-                                                        T{c.season}
-                                                    </span>
-                                                    <div className="w-5 h-5 shrink-0 flex items-center justify-center">
-                                                        {renderClubBadge(c.winnerName, 'w-5 h-5')}
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs font-black text-white truncate">{c.winnerName}</div>
-                                                        <div className="text-[9px] text-amber-400/90 font-bold uppercase">Campeón de Copa</div>
-                                                    </div>
-                                                </div>
-                                                <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0 ml-1.5" />
-                                            </div>
-                                        ))}
-                                    </div>
+            ) : (
+                <div className="rounded-2xl bg-[#0B0F19] border border-white/10 p-4 sm:p-5 shadow-xl space-y-5">
+                    {isCup ? (
+                        inGameCupEditions.length > 0 && (
+                            <div className="space-y-3">
+                                <div className="text-[11px] font-black uppercase text-[var(--apex-gold)] tracking-wider flex items-center gap-2">
+                                    <Trophy className="w-3.5 h-3.5" />
+                                    <span>Ediciones en tu Partida</span>
                                 </div>
-                            )
-                        ) : (
-                            inGameLeagueEditions.length > 0 && (
-                                <div className="space-y-2">
-                                    <div className="text-[10px] font-black uppercase text-[var(--apex-gold)] tracking-wider flex items-center gap-1.5">
-                                        <Calendar className="w-3 h-3" />
-                                        <span>Temporadas Archivadas en tu Partida</span>
-                                    </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {inGameCupEditions.map((c, i) => (
+                                        <div key={i} className="flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-amber-950/30 to-slate-900/70 border border-amber-500/30 gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <span className="px-2.5 py-1 rounded-lg bg-[var(--apex-gold)]/15 text-[var(--apex-gold)] text-xs font-black font-mono shrink-0">
+                                                    T{c.season}
+                                                </span>
+                                                <div className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-black/40 border border-white/10 p-1">
+                                                    {renderClubBadge(c.winnerName, 'w-full h-full object-contain')}
+                                                </div>
+                                                <div className="text-sm font-black text-white truncate">{c.winnerName}</div>
+                                            </div>
+                                            <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )
+                    ) : (
+                        inGameLeagueEditions.length > 0 && (
+                            <div className="space-y-3">
+                                <div className="text-[11px] font-black uppercase text-[var(--apex-gold)] tracking-wider flex items-center gap-2">
+                                    <Calendar className="w-3.5 h-3.5" />
+                                    <span>Temporadas en tu Partida</span>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                     {inGameLeagueEditions.map((ed, idx) => (
-                                        <div key={idx} className="p-3 rounded-lg bg-slate-900/80 border border-amber-500/30 space-y-2">
-                                            <div className="flex items-center justify-between border-b border-white/5 pb-1.5">
-                                                <span className="text-[11px] font-black text-amber-400 uppercase font-mono">
+                                        <div key={idx} className="p-4 rounded-2xl bg-slate-900/80 border border-amber-500/30 space-y-3">
+                                            <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                                                <span className="text-xs font-black text-amber-400 uppercase font-mono">
                                                     Temporada {ed.season}
                                                 </span>
                                                 {ed.userPosition !== undefined ? (
-                                                    <span className="text-[10px] text-slate-400">
-                                                        {ed.userTeamName}: <strong className="text-white">{ed.userPosition}º Puesto ({ed.userPoints} pts)</strong>
+                                                    <span className="text-xs text-slate-300 font-semibold tabular-nums">
+                                                        {ed.userTeamName}: <strong className="text-white">{ed.userPosition}º ({ed.userPoints} pts)</strong>
                                                     </span>
                                                 ) : ed.points !== undefined ? (
-                                                    <span className="text-[10px] text-slate-400">
-                                                        Campeón: <strong className="text-amber-300">{ed.points} pts</strong>
+                                                    <span className="text-xs font-black text-amber-300 tabular-nums">
+                                                        {ed.points} pts
                                                     </span>
                                                 ) : null}
                                             </div>
-                                            <div className="flex items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2.5 min-w-0">
-                                                    <div className="w-5 h-5 shrink-0 flex items-center justify-center">
-                                                        {renderClubBadge(ed.champion || '', 'w-5 h-5')}
+                                            <div className="flex items-center justify-between gap-3">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-black/40 border border-white/10 p-1">
+                                                        {renderClubBadge(ed.champion || '', 'w-full h-full object-contain')}
                                                     </div>
-                                                    <div className="text-xs font-black text-white truncate">
-                                                        {competition.id === 'LIGA_ARGENTINA' ? 'Tabla Anual: ' : 'Campeón: '}
-                                                        <span className="text-amber-300">{ed.champion || 'N/A'}</span>
+                                                    <div className="min-w-0">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                                                            {competition.id === 'LIGA_ARGENTINA' ? 'Tabla Anual' : 'Campeón'}
+                                                        </span>
+                                                        <span className="text-sm font-black text-white truncate block">{ed.champion || 'N/A'}</span>
                                                     </div>
                                                 </div>
                                                 {ed.runnerUp && (
-                                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400 shrink-0">
-                                                        <span className="text-slate-500 font-bold">Sub:</span>
-                                                        <div className="w-3.5 h-3.5 shrink-0 flex items-center justify-center">
-                                                            {renderClubBadge(ed.runnerUp, 'w-3.5 h-3.5')}
+                                                    <div className="flex items-center gap-2 text-xs text-slate-300 shrink-0">
+                                                        <div className="w-6 h-6 shrink-0 flex items-center justify-center">
+                                                            {renderClubBadge(ed.runnerUp, 'w-full h-full object-contain')}
                                                         </div>
                                                         <span className="truncate max-w-[110px]">{ed.runnerUp}</span>
                                                     </div>
@@ -252,13 +267,13 @@ export const CompetitionHistoryView: React.FC<CompetitionHistoryViewProps> = ({
                                             </div>
 
                                             {ed.subWinners && ed.subWinners.length > 0 && (
-                                                <div className="pt-1.5 border-t border-white/5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                                <div className="pt-2 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                     {ed.subWinners.map((cw, ci) => (
-                                                        <div key={ci} className="flex items-center gap-2 bg-black/30 px-2 py-1 rounded">
-                                                            <div className="w-4 h-4 shrink-0 flex items-center justify-center">
-                                                                {renderClubBadge(cw.winnerName, 'w-4 h-4')}
+                                                        <div key={ci} className="flex items-center gap-2 bg-black/35 px-2.5 py-1.5 rounded-lg">
+                                                            <div className="w-5 h-5 shrink-0 flex items-center justify-center">
+                                                                {renderClubBadge(cw.winnerName, 'w-full h-full object-contain')}
                                                             </div>
-                                                            <div className="text-[10px] text-white truncate">
+                                                            <div className="text-[11px] text-white truncate">
                                                                 <span className="text-slate-400 font-bold">{cw.cupName}: </span>
                                                                 <span className="text-amber-300 font-black">{cw.winnerName}</span>
                                                             </div>
@@ -269,71 +284,68 @@ export const CompetitionHistoryView: React.FC<CompetitionHistoryViewProps> = ({
                                         </div>
                                     ))}
                                 </div>
-                            )
-                        )}
+                            </div>
+                        )
+                    )}
 
-                        {/* Historial Oficial Reciente con Logos Reales */}
-                        {historicalData?.recentEditions && historicalData.recentEditions.length > 0 ? (
-                            <div className="space-y-2">
-                                <div className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                                    Ediciones Oficiales Recientes
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    {historicalData.recentEditions.map((ed, idx) => (
-                                        <div
-                                            key={idx}
-                                            className="p-2.5 rounded-lg bg-slate-900/50 border border-white/5 hover:border-white/15 transition-all flex flex-col justify-between"
-                                        >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="px-1.5 py-0.5 rounded bg-black/60 text-slate-300 font-mono text-[10px] font-bold border border-white/10 shrink-0">
-                                                    {ed.season}
+                    {/* Historial Oficial Reciente con Logos Reales */}
+                    {historicalData?.recentEditions && historicalData.recentEditions.length > 0 ? (
+                        <div className="space-y-3">
+                            <div className="text-[11px] font-black uppercase text-slate-400 tracking-wider">
+                                Ediciones Oficiales Recientes
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {historicalData.recentEditions.map((ed, idx) => (
+                                    <div
+                                        key={idx}
+                                        className="p-3.5 rounded-2xl bg-slate-900/60 border border-white/10 hover:border-white/20 transition-all flex flex-col justify-between gap-2.5"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="px-2 py-0.5 rounded-md bg-black/60 text-slate-200 font-mono text-xs font-bold border border-white/10 shrink-0">
+                                                {ed.season}
+                                            </span>
+                                            {ed.score && (
+                                                <span className="font-mono text-xs text-amber-300 font-black shrink-0">
+                                                    {ed.score}
                                                 </span>
-                                                <div className="w-5 h-5 rounded bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-                                                    <Trophy className="w-3 h-3 text-amber-400" />
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-2 mt-1.5 min-w-0">
-                                                <div className="w-5 h-5 shrink-0 flex items-center justify-center">
-                                                    {renderClubBadge(ed.winnerName, 'w-5 h-5')}
-                                                </div>
-                                                <span className="text-xs font-black text-white truncate">
-                                                    {ed.winnerName}
-                                                </span>
-                                            </div>
-
-                                            {ed.runnerUp && (
-                                                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-1 pl-0.5 min-w-0">
-                                                    <span className="text-slate-500 text-[9px] uppercase font-bold shrink-0">Sub:</span>
-                                                    <div className="w-3.5 h-3.5 shrink-0 flex items-center justify-center">
-                                                        {renderClubBadge(ed.runnerUp, 'w-3.5 h-3.5')}
-                                                    </div>
-                                                    <span className="truncate">{ed.runnerUp}</span>
-                                                    {ed.score && (
-                                                        <span className="font-mono text-slate-400 shrink-0 font-bold">
-                                                            {ed.score}
-                                                        </span>
-                                                    )}
-                                                </div>
                                             )}
                                         </div>
-                                    ))}
-                                </div>
+
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl bg-black/40 border border-white/10 p-1">
+                                                {renderClubBadge(ed.winnerName, 'w-full h-full object-contain')}
+                                            </div>
+                                            <span className="text-sm font-black text-white truncate">
+                                                {ed.winnerName}
+                                            </span>
+                                        </div>
+
+                                        {ed.runnerUp && (
+                                            <div className="flex items-center gap-2 text-xs text-slate-400 pt-2 border-t border-white/5 min-w-0">
+                                                <span className="text-slate-500 text-[10px] uppercase font-bold shrink-0">2º</span>
+                                                <div className="w-5 h-5 shrink-0 flex items-center justify-center">
+                                                    {renderClubBadge(ed.runnerUp, 'w-full h-full object-contain')}
+                                                </div>
+                                                <span className="truncate">{ed.runnerUp}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
                             </div>
-                        ) : (
-                            inGameCupEditions.length === 0 && inGameLeagueEditions.length === 0 && (
-                                <div className="text-center py-12 text-slate-500 space-y-2">
-                                    <Trophy className="w-10 h-10 mx-auto opacity-20 text-slate-400" />
-                                    <p className="text-xs font-bold text-slate-300 uppercase tracking-wider">Edición en Disputa</p>
-                                    <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                                        Al consagrarse el nuevo campeón, los registros se archivarán automáticamente.
-                                    </p>
-                                </div>
-                            )
-                        )}
-                    </div>
+                        </div>
+                    ) : (
+                        inGameCupEditions.length === 0 && inGameLeagueEditions.length === 0 && (
+                            <div className="text-center py-14 text-slate-500 space-y-2.5">
+                                <Trophy className="w-10 h-10 mx-auto opacity-25 text-slate-400" />
+                                <p className="text-sm font-black text-slate-300 uppercase tracking-wider">Edición en Disputa</p>
+                                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                                    Al consagrarse el nuevo campeón, los registros se archivarán automáticamente.
+                                </p>
+                            </div>
+                        )
+                    )}
                 </div>
-            </div>
+            )}
         </div>
     );
 };
