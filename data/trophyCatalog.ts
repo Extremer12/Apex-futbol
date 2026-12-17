@@ -255,3 +255,32 @@ export function findTrophySpec(identifierOrName?: string): TrophySpec | undefine
         return slug.includes(specIdSlug) || specNameSlug.includes(slug);
     });
 }
+
+/**
+ * Real competition trophy SVG / PNG artwork hosted on Wikimedia Commons.
+ * Falls back gracefully to ResourceFallback.trophy(...) if a specific competition has no external asset.
+ */
+export const REAL_TROPHY_URLS: Record<string, string> = {
+    CHAMPIONS_LEAGUE: 'https://upload.wikimedia.org/wikipedia/commons/8/8b/Coppa_Campioni.svg',
+    EUROPA_LEAGUE: 'https://upload.wikimedia.org/wikipedia/commons/d/dc/Uefa_cup.svg',
+    COPA_LIBERTADORES: 'https://upload.wikimedia.org/wikipedia/commons/7/7e/Copa_Libertadores_%28no_oficial%29.svg',
+    COPA_SUDAMERICANA: 'https://upload.wikimedia.org/wikipedia/commons/1/12/Copa_Sudamericana_%28no_oficial%29.svg',
+    PREMIER_LEAGUE: 'https://upload.wikimedia.org/wikipedia/commons/9/93/Premier_League_10.svg',
+    COPA_DEL_REY: 'https://upload.wikimedia.org/wikipedia/commons/a/a7/Copadelrey.svg',
+    BUNDESLIGA: 'https://upload.wikimedia.org/wikipedia/commons/0/0e/Meisterschale-10.svg',
+    DFB_POKAL: 'https://upload.wikimedia.org/wikipedia/commons/d/d8/DFB_Pokal_Trophy.png',
+    COPPA_ITALIA: 'https://upload.wikimedia.org/wikipedia/commons/0/06/Coppa_Italia_%28Italy_Cup%29.svg',
+    CLUB_WORLD_CUP: 'https://upload.wikimedia.org/wikipedia/commons/f/fa/W.Cup2.svg',
+    COPA_INTERCONTINENTAL: 'https://upload.wikimedia.org/wikipedia/commons/f/fa/W.Cup2.svg',
+};
+
+export function getRealTrophyUrl(competitionId?: string, name?: string): string | undefined {
+    const byId = competitionId ? REAL_TROPHY_URLS[competitionId.toUpperCase()] : undefined;
+    if (byId) return byId;
+
+    const spec = findTrophySpec(competitionId) || findTrophySpec(name);
+    if (spec && REAL_TROPHY_URLS[spec.id]) {
+        return REAL_TROPHY_URLS[spec.id];
+    }
+    return undefined;
+}

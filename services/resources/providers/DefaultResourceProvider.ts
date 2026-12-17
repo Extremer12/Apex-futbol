@@ -9,6 +9,7 @@ import { ResourceType, ResourceResolution } from '../ResourceTypes';
 import { ResourceFallback } from '../ResourceFallback';
 import { ResourceCache } from '../ResourceCache';
 import { notifyPacksStore } from '../packNotifierBridge';
+import { getRealTrophyUrl } from '../../../data/trophyCatalog';
 
 export const COMMUNITY_PACK_CDN = 'https://cdn.jsdelivr.net/gh/Extremer12/community-data-packs@main';
 
@@ -328,6 +329,15 @@ export class DefaultResourceProvider {
      * Returns bespoke high-detail engraved SVG trophies for all 40 official competitions.
      */
     public static resolveTrophy(competitionId: string, name?: string): ResourceResolution | null {
+        const realUrl = getRealTrophyUrl(competitionId, name);
+        if (realUrl) {
+            return {
+                url: realUrl,
+                source: 'builtin-cdn',
+                packId: this.ID,
+                isFallback: false
+            };
+        }
         const svgUrl = ResourceFallback.trophy(name || competitionId);
         if (svgUrl) {
             return {

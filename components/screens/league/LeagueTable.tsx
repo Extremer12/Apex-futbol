@@ -40,9 +40,19 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
 
     const packsVersion = usePacksVersion();
     const [argView, setArgView] = useState<ArgViewMode>(initialArgView || 'ZONA_A');
+    const [argZoneTournament, setArgZoneTournament] = useState<'AUTO' | 'Torneo_Apertura' | 'Torneo_Clausura'>('AUTO');
     const isArgentina = leagueId === 'LIGA_ARGENTINA';
     const isPrimeraNacional = leagueId === 'PRIMERA_NACIONAL';
     const isZonalLeague = isArgentina || isPrimeraNacional;
+    const isClausuraActive = useMemo(() => {
+        if (!isArgentina) return false;
+        return Boolean(gameState.cups.aperturaPlayoffs?.winnerId) ||
+            gameState.schedule.some(m => m.competition === 'Torneo_Clausura' && Boolean(m.result));
+    }, [isArgentina, gameState.cups.aperturaPlayoffs?.winnerId, gameState.schedule]);
+    const activeArgTournament: 'Torneo_Apertura' | 'Torneo_Clausura' =
+        argZoneTournament === 'AUTO'
+            ? (isClausuraActive ? 'Torneo_Clausura' : 'Torneo_Apertura')
+            : argZoneTournament;
     const theme = LEAGUE_THEMES[leagueId] || 'purple';
     const fallbackLogo = useMemo(() => ResourceFallback.competitionLogo(title), [title]);
     const logo = useMemo(() => customPacksService.resolveCompetitionLogo(leagueId, title, logoPath), [leagueId, title, logoPath, packsVersion]);
@@ -63,14 +73,71 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
             return table;
         }
 
-        if (argView === 'ZONA_A') {
-            const zoneRows = table.filter(r => r.zone === 'A');
-            const sorted = [...zoneRows].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
-            return sorted.map((r, idx) => ({ ...r, position: idx + 1 }));
-        }
+        if (argView === 'ZONA_A' || argView === 'ZONA_B') {
+            const targetZone = argView === 'ZONA_A' ? 'A' : 'B';
+            const zoneRows = table.filter(r => r.zone === targetZone);
 
-        if (argView === 'ZONA_B') {
-            const zoneRows = table.filter(r => r.zone === 'B');
+            // En Liga Argentina, Apertura y Clausura arrancan desde 0 puntos en sus zonas;
+            // solo la Tabla Anual acumula ambos torneos.
+            if (isArgentina) {
+                const stats = new Map<number, {
+                    played: number;
+                    won: number;
+                    drawn: number;
+                    lost: number;
+                    goalsFor: number;
+                    goalsAgainst: number;
+                    points: number;
+                    form: ('W' | 'D' | 'L')[];
+                }>();
+                for (const r of zoneRows) {
+                    stats.set(r.teamId, { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0, form: [] });
+                }
+
+                for (const m of gameState.schedule) {
+                    if (m.competition !== activeArgTournament || !m.result) continue;
+                    const home = stats.get(m.homeTeamId);
+                    const away = stats.get(m.awayTeamId);
+                    const hg = m.result.homeScore;
+                    const ag = m.result.awayScore;
+                    if (home) {
+                        home.played++;
+                        home.goalsFor += hg;
+                        home.goalsAgainst += ag;
+                        if (hg > ag) { home.won++; home.points += 3; home.form.push('W'); }
+                        else if (hg < ag) { home.lost++; home.form.push('L'); }
+                        else { home.drawn++; home.points += 1; home.form.push('D'); }
+                    }
+                    if (away) {
+                        away.played++;
+                        away.goalsFor += ag;
+                        away.goalsAgainst += hg;
+                        if (ag > hg) { away.won++; away.points += 3; away.form.push('W'); }
+                        else if (ag < hg) { away.lost++; away.form.push('L'); }
+                        else { away.drawn++; away.points += 1; away.form.push('D'); }
+                    }
+                }
+
+                const freshRows = zoneRows.map(r => {
+                    const s = stats.get(r.teamId);
+                    if (!s) return r;
+                    return {
+                        ...r,
+                        played: s.played,
+                        won: s.won,
+                        drawn: s.drawn,
+                        lost: s.lost,
+                        goalsFor: s.goalsFor,
+                        goalsAgainst: s.goalsAgainst,
+                        goalDifference: s.goalsFor - s.goalsAgainst,
+                        points: s.points,
+                        form: s.form.slice(-5),
+                    };
+                });
+                const sorted = freshRows.sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
+                return sorted.map((r, idx) => ({ ...r, position: idx + 1 }));
+            }
+
             const sorted = [...zoneRows].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
             return sorted.map((r, idx) => ({ ...r, position: idx + 1 }));
         }
@@ -86,7 +153,7 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
         }
 
         return table;
-    }, [table, isZonalLeague, argView]);
+    }, [table, isZonalLeague, isArgentina, argView, activeArgTournament, gameState.schedule]);
 
     const isSouthAmericanFirstDiv = [
         LeagueId.BRASILEIRAO,
@@ -397,7 +464,26 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
 
                 {/* Sub-Tabs de Liga Argentina */}
                 {isArgentina && (
-                    <div className="flex items-center gap-1 bg-black/20 p-1 rounded-xl backdrop-blur-md self-start sm:self-auto overflow-x-auto max-w-full">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 self-start sm:self-auto max-w-full">
+                        {(argView === 'ZONA_A' || argView === 'ZONA_B') && (
+                            <div className="flex items-center gap-1 bg-black/30 p-1 rounded-xl border border-white/10 self-start sm:self-auto">
+                                <button
+                                    type="button"
+                                    onClick={() => setArgZoneTournament('Torneo_Apertura')}
+                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${activeArgTournament === 'Torneo_Apertura' ? 'bg-amber-400 text-slate-950 shadow' : 'text-white/75 hover:text-white'}`}
+                                >
+                                    Apertura
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setArgZoneTournament('Torneo_Clausura')}
+                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${activeArgTournament === 'Torneo_Clausura' ? 'bg-cyan-400 text-slate-950 shadow' : 'text-white/75 hover:text-white'}`}
+                                >
+                                    Clausura
+                                </button>
+                            </div>
+                        )}
+                        <div className="flex items-center gap-1 bg-black/20 p-1 rounded-xl backdrop-blur-md self-start sm:self-auto overflow-x-auto max-w-full">
                         <button
                             onClick={() => setArgView('ZONA_A')}
                             className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${argView === 'ZONA_A' ? 'bg-white text-slate-900 shadow-md' : 'text-white/80 hover:text-white hover:bg-white/10'
@@ -442,6 +528,7 @@ export const LeagueTable: React.FC<LeagueTableProps> = React.memo(({
                             <Trophy className="w-3.5 h-3.5 text-cyan-500" />
                             Playoffs Clausura
                         </button>
+                        </div>
                     </div>
                 )}
 
