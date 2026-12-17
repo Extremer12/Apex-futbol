@@ -18,8 +18,12 @@ import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
 export { isTransferWindowOpen };
 
 export interface NotableTransferRecord {
+    playerId?: number;
     playerName: string;
+    playerPhoto?: string;
+    fromTeamId?: number;
     fromTeam: string;
+    toTeamId?: number;
     toTeam: string;
     fee: number;
     rating: number;
@@ -235,8 +239,12 @@ export function replenishAIClubBudgets(
 }
 
 export interface NotableTransferRecord {
+    playerId?: number;
     playerName: string;
+    playerPhoto?: string;
+    fromTeamId?: number;
     fromTeam: string;
+    toTeamId?: number;
     toTeam: string;
     fee: number;
     rating: number;
@@ -421,8 +429,12 @@ export function simulateAITransferWindow(
         // Record significant & blockbuster transfers for news and world records
         if (playerToBuy.rating >= 76 || fee >= 4_000_000) {
             notableTransfers.push({
+                playerId: playerToBuy.id,
                 playerName: playerToBuy.name,
+                playerPhoto: playerToBuy.photo,
+                fromTeamId: seller.id,
                 fromTeam: seller.name,
+                toTeamId: buyer.id,
                 toTeam: buyer.name,
                 fee,
                 rating: playerToBuy.rating,

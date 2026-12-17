@@ -232,23 +232,14 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
             }
         });
 
-        showToast(
-            regCheck.target === 'RESERVE'
-                ? `¡${payload.player.name} ha firmado! Asignado a la Reserva por cupo de Primer Equipo.`
-                : `¡${payload.player.name} ha firmado oficialmente con el club!`,
-            'success'
-        );
         playCashTransfer();
         setNegotiatingPlayer(null);
     };
 
     // Incoming Offers Handlers
     const handleAcceptIncomingOffer = (offer: Offer) => {
-        const player = myTeam.squad.find(p => p.id === offer.playerId) || reservePlayers.find(p => p.id === offer.playerId);
-        const offeringTeam = teamsById.get(offer.offeringTeamId);
         dispatch({ type: 'ACCEPT_OFFER', payload: { offerId: offer.id } });
         playCashTransfer();
-        showToast(`Traspaso de ${player?.name || 'Jugador'} al ${offeringTeam?.name || 'club rival'} cerrado por ${formatCurrency(offer.counterOfferValue || offer.offerValue)}.`, 'success');
     };
 
     const handleRejectIncomingOffer = (offer: Offer) => {

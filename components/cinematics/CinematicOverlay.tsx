@@ -6,6 +6,7 @@ import { formatCurrency } from '../../utils';
 import { TeamLogo, usePacksVersion } from '../../data/teams/helpers';
 import { resourceManager } from '../../services/resources/ResourceManager';
 import { TrophyImage } from '../screens/trophies/TrophyImage';
+import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { StatCell } from '../screens/transfers/TransferUI';
 import { playTrophyFanfare, playUiClick, stopTrophyFanfare } from '../../services/soundService';
 
@@ -759,6 +760,108 @@ export const CinematicOverlay: React.FC<CinematicOverlayProps> = ({ event, onCon
                         </div>
                     </div>
                 );
+            case 'TRANSFER_CONFIRMED': {
+                const t = event.metadata?.transfer;
+                if (!t) {
+                    return (
+                        <div className="text-center px-4">
+                            <h1 id={titleId} className="text-3xl sm:text-4xl font-black text-white uppercase">{cleanTitle}</h1>
+                            <p className="text-base text-slate-300 mt-3">{cleanSubtitle}</p>
+                        </div>
+                    );
+                }
+                const isIncoming = t.direction === 'IN';
+                const feeLabel = t.isFreeAgent || t.fee <= 0 ? 'Agente Libre' : formatCurrency(t.fee);
+                const sellerMonogram = t.fromTeamName.slice(0, 2).toUpperCase();
+                const buyerMonogram = t.toTeamName.slice(0, 2).toUpperCase();
+                return (
+                    <div className="flex flex-col items-center justify-center relative z-10 max-w-lg w-full px-4 text-center apex-trophy-spring">
+                        <span className="text-[10px] font-black uppercase tracking-[0.28em] text-[var(--apex-gold)] mb-5">
+                            {isIncoming ? 'Fichaje Confirmado' : 'Traspaso Confirmado'}
+                        </span>
+
+                        {/* Player Portrait */}
+                        <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden border border-[var(--apex-gold)]/45 bg-slate-900 shadow-2xl mb-4">
+                            <PlayerAvatar
+                                player={{
+                                    id: t.playerId || 0,
+                                    name: t.playerName,
+                                    photo: t.playerPhoto,
+                                }}
+                                className="w-full h-full object-cover"
+                            />
+                        </div>
+
+                        <h1 id={titleId} className="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight">
+                            {t.playerName}
+                        </h1>
+                        {(t.position || t.rating) && (
+                            <p className="mt-1.5 text-xs font-bold uppercase tracking-[0.2em] text-slate-400 tabular-nums">
+                                {[t.position, t.rating ? `${t.rating} OVR` : null].filter(Boolean).join(' · ')}
+                            </p>
+                        )}
+
+                        {/* Seller -> Buyer Clubs */}
+                        <div className="mt-7 w-full rounded-2xl bg-white/[0.03] border border-white/10 p-4 sm:p-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                            <div className="flex flex-col items-center gap-2 min-w-0">
+                                <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
+                                    Vendedor
+                                </span>
+                                <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center">
+                                    {t.fromTeamId ? (
+                                        <TeamLogo
+                                            team={{ id: t.fromTeamId, name: t.fromTeamName } as any}
+                                            className="w-full h-full object-contain drop-shadow"
+                                        />
+                                    ) : (
+                                        <div className="w-11 h-11 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-xs font-black text-slate-300">
+                                            {sellerMonogram}
+                                        </div>
+                                    )}
+                                </div>
+                                <span className="text-xs sm:text-sm font-bold text-slate-200 truncate w-full">
+                                    {t.fromTeamName}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center justify-center text-[var(--apex-gold)]">
+                                <ArrowRight className="w-5 h-5" />
+                            </div>
+
+                            <div className="flex flex-col items-center gap-2 min-w-0">
+                                <span className="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-400/90">
+                                    Comprador
+                                </span>
+                                <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center">
+                                    {t.toTeamId ? (
+                                        <TeamLogo
+                                            team={{ id: t.toTeamId, name: t.toTeamName } as any}
+                                            className="w-full h-full object-contain drop-shadow"
+                                        />
+                                    ) : (
+                                        <div className="w-11 h-11 rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center text-xs font-black text-slate-300">
+                                            {buyerMonogram}
+                                        </div>
+                                    )}
+                                </div>
+                                <span className="text-xs sm:text-sm font-black text-white truncate w-full">
+                                    {t.toTeamName}
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Transfer Fee */}
+                        <div className="mt-4 w-full rounded-xl bg-[var(--apex-gold)]/10 border border-[var(--apex-gold)]/30 px-5 py-3 flex items-center justify-between gap-3">
+                            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-300">
+                                Monto
+                            </span>
+                            <span className="text-lg sm:text-xl font-black text-[var(--apex-gold)] tabular-nums">
+                                {feeLabel}
+                            </span>
+                        </div>
+                    </div>
+                );
+            }
             default:
                 return (
                     <div className="text-center px-4">

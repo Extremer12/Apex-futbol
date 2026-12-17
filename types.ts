@@ -380,6 +380,21 @@ export interface NewsStatCallout {
   detail?: string;
 }
 
+export interface NewsTransferMeta {
+  playerId?: number;
+  playerName: string;
+  playerPhoto?: string;
+  position?: string;
+  rating?: number;
+  fromTeamId?: number;
+  fromTeamName: string;
+  toTeamId?: number;
+  toTeamName: string;
+  fee: number;
+  isFreeAgent?: boolean;
+  isUserClub?: boolean;
+}
+
 export interface NewsItem {
   id: string;
   headline: string;
@@ -399,6 +414,8 @@ export interface NewsItem {
   playerPhoto?: string;
   teamId?: number;
   matchMeta?: NewsMatchMeta;
+  transferMeta?: NewsTransferMeta;
+  transferHighlights?: NewsTransferMeta[];
   image?: string;
 }
 
@@ -882,12 +899,26 @@ export interface CinematicEventMetadata {
     goalDifference: number;
   };
   customBadge?: string;
+  transfer?: {
+    playerId?: number;
+    playerName: string;
+    playerPhoto?: string;
+    position?: string;
+    rating?: number;
+    fromTeamId?: number;
+    fromTeamName: string;
+    toTeamId?: number;
+    toTeamName: string;
+    fee: number;
+    isFreeAgent?: boolean;
+    direction: 'IN' | 'OUT';
+  };
   [key: string]: unknown;
 }
 
 export interface CinematicEvent {
   id: string;
-  type: 'LEAGUE_WIN' | 'CUP_WIN' | 'PROMOTION' | 'RELEGATION' | 'SEASON_SUMMARY' | 'CUP_KICKOFF' | 'GROUP_DRAW';
+  type: 'LEAGUE_WIN' | 'CUP_WIN' | 'PROMOTION' | 'RELEGATION' | 'SEASON_SUMMARY' | 'CUP_KICKOFF' | 'GROUP_DRAW' | 'TRANSFER_CONFIRMED';
   title: string;
   subtitle: string;
   metadata?: CinematicEventMetadata;

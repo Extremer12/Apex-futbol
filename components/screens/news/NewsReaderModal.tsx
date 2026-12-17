@@ -6,9 +6,10 @@ import { TeamLogo } from '../../../data/teams/helpers';
 import { PlayerAvatar } from '../../ui/PlayerAvatar';
 import { LinkedText } from '../../ui/LinkedText';
 import { StatCell } from '../transfers/TransferUI';
-import { formatCurrencyShort } from '../../../utils';
+import { formatCurrency, formatCurrencyShort } from '../../../utils';
 import { playUiClick } from '../../../services/soundService';
 import {
+    ArrowRight,
     BarChart3,
     ChevronLeft,
     ChevronRight,
@@ -424,6 +425,177 @@ export const NewsReaderModal: React.FC<NewsReaderModalProps> = ({
                                     </div>
                                 )}
                             </div>
+                        ) : (activeArticle.transferMeta || (activeArticle.transferHighlights && activeArticle.transferHighlights.length > 0)) ? (
+                            (() => {
+                                const highlights = activeArticle.transferHighlights && activeArticle.transferHighlights.length > 0
+                                    ? activeArticle.transferHighlights
+                                    : activeArticle.transferMeta
+                                        ? [activeArticle.transferMeta]
+                                        : [];
+                                const primaryTransfer = activeArticle.transferMeta || highlights[0];
+                                const fromTeam = primaryTransfer?.fromTeamId ? teamsById.get(primaryTransfer.fromTeamId) : undefined;
+                                const toTeam = primaryTransfer?.toTeamId ? teamsById.get(primaryTransfer.toTeamId) : undefined;
+
+                                if (highlights.length > 1) {
+                                    return (
+                                        <div className="mb-6 rounded-2xl bg-[#090E1A]/90 border border-white/10 p-4 sm:p-5 shadow-xl space-y-3">
+                                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                                                <span className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--apex-gold)]">
+                                                    Movimientos Destacados del Mercado
+                                                </span>
+                                                <span className="text-[10px] font-bold text-slate-400 tabular-nums">
+                                                    {highlights.length} operaciones
+                                                </span>
+                                            </div>
+                                            <div className="space-y-2.5">
+                                                {highlights.map((t, idx) => {
+                                                    const seller = t.fromTeamId ? teamsById.get(t.fromTeamId) : undefined;
+                                                    const buyer = t.toTeamId ? teamsById.get(t.toTeamId) : undefined;
+                                                    const feeText = t.isFreeAgent || t.fee <= 0 ? 'Agente Libre' : formatCurrency(t.fee);
+                                                    return (
+                                                        <div
+                                                            key={`${t.playerName}-${idx}`}
+                                                            className="rounded-xl bg-white/[0.03] border border-white/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                                        >
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <div className="w-11 h-11 rounded-xl overflow-hidden border border-white/15 bg-slate-900 shrink-0">
+                                                                    <PlayerAvatar
+                                                                        player={{ id: t.playerId || 0, name: t.playerName, photo: t.playerPhoto }}
+                                                                        className="w-full h-full object-cover"
+                                                                    />
+                                                                </div>
+                                                                <div className="min-w-0">
+                                                                    <p className="text-sm font-black text-white truncate">{t.playerName}</p>
+                                                                    {(t.position || t.rating) && (
+                                                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 tabular-nums">
+                                                                            {[t.position, t.rating ? `${t.rating} OVR` : null].filter(Boolean).join(' · ')}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="flex items-center justify-between sm:justify-end gap-2.5 flex-wrap">
+                                                                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                                                                    {seller ? (
+                                                                        <TeamLogo team={seller} className="w-5 h-5 object-contain shrink-0" />
+                                                                    ) : t.fromTeamId ? (
+                                                                        <TeamLogo team={{ id: t.fromTeamId, name: t.fromTeamName } as Team} className="w-5 h-5 object-contain shrink-0" />
+                                                                    ) : null}
+                                                                    <span className="truncate max-w-[90px]">{t.fromTeamName}</span>
+                                                                    <ArrowRight className="w-3.5 h-3.5 text-[var(--apex-gold)] shrink-0" />
+                                                                    {buyer ? (
+                                                                        <TeamLogo team={buyer} className="w-5 h-5 object-contain shrink-0" />
+                                                                    ) : t.toTeamId ? (
+                                                                        <TeamLogo team={{ id: t.toTeamId, name: t.toTeamName } as Team} className="w-5 h-5 object-contain shrink-0" />
+                                                                    ) : null}
+                                                                    <span className="truncate max-w-[90px] text-white font-black">{t.toTeamName}</span>
+                                                                </div>
+                                                                <span className="px-2.5 py-1 rounded-lg bg-[var(--apex-gold)]/15 border border-[var(--apex-gold)]/35 text-[var(--apex-gold)] text-xs font-black tabular-nums shrink-0">
+                                                                    {feeText}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                }
+
+                                if (!primaryTransfer) return null;
+                                const feeLabel = primaryTransfer.isFreeAgent || primaryTransfer.fee <= 0 ? 'Agente Libre' : formatCurrency(primaryTransfer.fee);
+                                return (
+                                    <div className="mb-6 rounded-2xl bg-[#090E1A]/90 border border-white/10 p-4 sm:p-5 shadow-xl space-y-4">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="flex items-center gap-4 min-w-0">
+                                                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-[var(--apex-gold)]/45 bg-slate-900 shrink-0 shadow-lg">
+                                                    <PlayerAvatar
+                                                        player={assocPlayer || {
+                                                            id: primaryTransfer.playerId || 0,
+                                                            name: primaryTransfer.playerName,
+                                                            photo: primaryTransfer.playerPhoto
+                                                        }}
+                                                        className="w-full h-full object-cover"
+                                                    />
+                                                </div>
+                                                <div className="min-w-0 space-y-1">
+                                                    <span className="text-[10px] font-black uppercase tracking-[0.22em] text-[var(--apex-gold)] block">
+                                                        Operación Oficial
+                                                    </span>
+                                                    <h2 className="text-base sm:text-xl font-black text-white truncate">
+                                                        {primaryTransfer.playerName}
+                                                    </h2>
+                                                    {(primaryTransfer.position || primaryTransfer.rating) && (
+                                                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 tabular-nums">
+                                                            {[primaryTransfer.position, primaryTransfer.rating ? `${primaryTransfer.rating} OVR` : null].filter(Boolean).join(' · ')}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center gap-2.5 shrink-0">
+                                                <div className="px-3.5 py-2 rounded-xl bg-[var(--apex-gold)]/15 border border-[var(--apex-gold)]/35 text-right">
+                                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-300 block">
+                                                        Monto
+                                                    </span>
+                                                    <span className="text-sm sm:text-base font-black text-[var(--apex-gold)] tabular-nums">
+                                                        {feeLabel}
+                                                    </span>
+                                                </div>
+                                                {assocPlayer && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            handleClose();
+                                                            onPlayerClick(assocPlayer.name);
+                                                        }}
+                                                        className="px-3.5 py-2.5 rounded-xl bg-[var(--apex-gold)] hover:bg-[#d8b85e] text-slate-950 font-black text-xs uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer"
+                                                    >
+                                                        <UserCheck className="w-4 h-4" />
+                                                        <span className="hidden sm:inline">Ver Ficha</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 pt-3 border-t border-white/10">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/10 p-1.5 flex items-center justify-center shrink-0">
+                                                    {fromTeam ? (
+                                                        <TeamLogo team={fromTeam} className="w-full h-full object-contain" />
+                                                    ) : primaryTransfer.fromTeamId ? (
+                                                        <TeamLogo team={{ id: primaryTransfer.fromTeamId, name: primaryTransfer.fromTeamName } as Team} className="w-full h-full object-contain" />
+                                                    ) : (
+                                                        <span className="text-[10px] font-black text-slate-300">{primaryTransfer.fromTeamName.slice(0, 2).toUpperCase()}</span>
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-500 block">Vendedor</span>
+                                                    <span className="text-xs sm:text-sm font-bold text-slate-200 truncate block">{primaryTransfer.fromTeamName}</span>
+                                                </div>
+                                            </div>
+
+                                            <ArrowRight className="w-4 h-4 text-[var(--apex-gold)] shrink-0" />
+
+                                            <div className="flex items-center justify-end gap-2.5 min-w-0 text-right">
+                                                <div className="min-w-0">
+                                                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-400/90 block">Comprador</span>
+                                                    <span className="text-xs sm:text-sm font-black text-white truncate block">{primaryTransfer.toTeamName}</span>
+                                                </div>
+                                                <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/10 p-1.5 flex items-center justify-center shrink-0">
+                                                    {toTeam ? (
+                                                        <TeamLogo team={toTeam} className="w-full h-full object-contain" />
+                                                    ) : primaryTransfer.toTeamId ? (
+                                                        <TeamLogo team={{ id: primaryTransfer.toTeamId, name: primaryTransfer.toTeamName } as Team} className="w-full h-full object-contain" />
+                                                    ) : (
+                                                        <span className="text-[10px] font-black text-slate-300">{primaryTransfer.toTeamName.slice(0, 2).toUpperCase()}</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()
                         ) : assocPlayer ? (
                             <div className="mb-6 rounded-2xl bg-[#090E1A]/90 border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
                                 <div className="flex items-center gap-4 min-w-0">

@@ -914,7 +914,22 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                     sourceName: isBlockbuster ? 'Apex Global Wire' : 'Mercado Internacional',
                     isBreaking: transfer.fee >= 45_000_000,
                     tags: ['Mercado', transfer.toTeam],
-                    playerName: transfer.playerName
+                    playerId: transfer.playerId,
+                    playerName: transfer.playerName,
+                    playerPhoto: transfer.playerPhoto,
+                    transferMeta: {
+                        playerId: transfer.playerId,
+                        playerName: transfer.playerName,
+                        playerPhoto: transfer.playerPhoto,
+                        position: transfer.position,
+                        rating: transfer.rating,
+                        fromTeamId: transfer.fromTeamId,
+                        fromTeamName: transfer.fromTeam,
+                        toTeamId: transfer.toTeamId,
+                        toTeamName: transfer.toTeam,
+                        fee: transfer.fee,
+                        isUserClub: false,
+                    }
                 });
             }
         }

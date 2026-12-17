@@ -1,4 +1,4 @@
-import { GameState, Player, Offer, NewsItem, WorldTransferRecord } from '../../types';
+import { GameState, Player, Offer, NewsItem, WorldTransferRecord, CinematicEvent } from '../../types';
 import { formatDate, formatCurrency, isTransferWindowOpen, normalizeMonetaryValue } from '../../utils';
 import {
     MAX_OFFERS_PER_PLAYER,
@@ -148,16 +148,52 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const retentionNote = retentionRate < 1
                 ? ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% fiscal/federativo y retención del ${Math.round(retentionRate * 100)}% para fichajes (solvencia ${health.grade}).`
                 : ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% de impuestos, agencia y solidaridad.`;
+            const buyerTeamName = offeringTeam?.name || 'Club Exterior';
             const newsItem: NewsItem = {
                 id: `news_${Date.now()}_${player.id}`,
-                headline: `¡OFICIAL! ${player.name} traspasado al ${offeringTeam?.name || 'otro club'}`,
-                body: `${player.name} ha completado su traspaso al ${offeringTeam?.name || 'otro club'} por ${formatCurrency(finalFee)}.${retentionNote}`,
+                headline: `¡OFICIAL! ${player.name} traspasado al ${buyerTeamName}`,
+                body: `${player.name} ha completado su traspaso al ${buyerTeamName} por ${formatCurrency(finalFee)}.${retentionNote}`,
                 date: formatDate(state.currentDate),
                 type: 'transfer',
                 sourceName: 'Comunicado Oficial',
                 playerId: player.id,
                 playerName: player.name,
-                playerPhoto: player.photo
+                playerPhoto: player.photo,
+                transferMeta: {
+                    playerId: player.id,
+                    playerName: player.name,
+                    playerPhoto: player.photo,
+                    position: player.position,
+                    rating: player.rating,
+                    fromTeamId: state.team.id,
+                    fromTeamName: state.team.name,
+                    toTeamId: offeringTeam?.id,
+                    toTeamName: buyerTeamName,
+                    fee: finalFee,
+                    isUserClub: true,
+                },
+            };
+
+            const saleCinematic: CinematicEvent = {
+                id: `cin_transfer_${Date.now()}_${player.id}`,
+                type: 'TRANSFER_CONFIRMED',
+                title: 'Traspaso Confirmado',
+                subtitle: `${state.team.name} → ${buyerTeamName}`,
+                metadata: {
+                    transfer: {
+                        playerId: player.id,
+                        playerName: player.name,
+                        playerPhoto: player.photo,
+                        position: player.position,
+                        rating: player.rating,
+                        fromTeamId: state.team.id,
+                        fromTeamName: state.team.name,
+                        toTeamId: offeringTeam?.id,
+                        toTeamName: buyerTeamName,
+                        fee: finalFee,
+                        direction: 'OUT',
+                    },
+                },
             };
 
             const nextLedger = appendLedgerEntry(state.finances.ledger, {
@@ -216,6 +252,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 // Remove ALL offers for the sold player so stale bids vanish automatically
                 incomingOffers: state.incomingOffers.filter(o => o.playerId !== player.id),
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
+                cinematicQueue: [...(state.cinematicQueue || []), saleCinematic],
             };
         }
 
@@ -403,6 +440,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 : state.freeAgents;
 
             // Add signing news
+            const sellerTeamName = isFreeAgentSigning ? 'Agente Libre' : (sellingClub?.name || 'Mercado Internacional');
             const newsItem: NewsItem = {
                 id: `news_${Date.now()}_${player.id}`,
                 headline: isFreeAgentSigning
@@ -416,7 +454,44 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 sourceName: 'Comunicado Oficial',
                 playerId: player.id,
                 playerName: player.name,
-                playerPhoto: player.photo
+                playerPhoto: player.photo,
+                transferMeta: {
+                    playerId: player.id,
+                    playerName: player.name,
+                    playerPhoto: player.photo,
+                    position: player.position,
+                    rating: player.rating,
+                    fromTeamId: sellingClub?.id,
+                    fromTeamName: sellerTeamName,
+                    toTeamId: state.team.id,
+                    toTeamName: state.team.name,
+                    fee: effectiveFee,
+                    isFreeAgent: isFreeAgentSigning,
+                    isUserClub: true,
+                },
+            };
+
+            const signCinematic: CinematicEvent = {
+                id: `cin_transfer_${Date.now()}_${player.id}`,
+                type: 'TRANSFER_CONFIRMED',
+                title: 'Fichaje Confirmado',
+                subtitle: `${sellerTeamName} → ${state.team.name}`,
+                metadata: {
+                    transfer: {
+                        playerId: player.id,
+                        playerName: player.name,
+                        playerPhoto: player.photo,
+                        position: player.position,
+                        rating: player.rating,
+                        fromTeamId: sellingClub?.id,
+                        fromTeamName: sellerTeamName,
+                        toTeamId: state.team.id,
+                        toTeamName: state.team.name,
+                        fee: effectiveFee,
+                        isFreeAgent: isFreeAgentSigning,
+                        direction: 'IN',
+                    },
+                },
             };
 
             const signLedger = totalCashDeductedWithFree > 0
@@ -478,7 +553,8 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                     ...signFinancesBase,
                     ffp: refreshedSignFfp
                 },
-                newsFeed: [newsItem, ...state.newsFeed].slice(0, 20)
+                newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
+                cinematicQueue: [...(state.cinematicQueue || []), signCinematic],
             };
 
             // Star signing ("Efecto Ilusión"): boost fan approval & membership
@@ -913,6 +989,41 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 playerId: player.id,
                 playerName: player.name,
                 playerPhoto: player.photo,
+                transferMeta: {
+                    playerId: player.id,
+                    playerName: player.name,
+                    playerPhoto: player.photo,
+                    position: player.position,
+                    rating: player.rating,
+                    fromTeamId: parentId,
+                    fromTeamName: parentName,
+                    toTeamId: state.team.id,
+                    toTeamName: state.team.name,
+                    fee: buyFee,
+                    isUserClub: true,
+                },
+            };
+
+            const loanBuyCinematic: CinematicEvent = {
+                id: `cin_transfer_${Date.now()}_${player.id}`,
+                type: 'TRANSFER_CONFIRMED',
+                title: 'Fichaje Confirmado',
+                subtitle: `${parentName} → ${state.team.name}`,
+                metadata: {
+                    transfer: {
+                        playerId: player.id,
+                        playerName: player.name,
+                        playerPhoto: player.photo,
+                        position: player.position,
+                        rating: player.rating,
+                        fromTeamId: parentId,
+                        fromTeamName: parentName,
+                        toTeamId: state.team.id,
+                        toTeamName: state.team.name,
+                        fee: buyFee,
+                        direction: 'IN',
+                    },
+                },
             };
 
             return {
@@ -937,6 +1048,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                     }),
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
+                cinematicQueue: [...(state.cinematicQueue || []), loanBuyCinematic],
             };
         }
 

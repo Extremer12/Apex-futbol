@@ -325,7 +325,7 @@ export const buildSeasonHistoryAndTransfers = (params: {
     processedTeams: Team[];
     workingLeagueTables: Record<LeagueId, LeagueTableRow[]>;
     workingCups: GameState['cups'];
-    notableTransfers: Array<{ playerName: string; position?: string; rating: number; fromTeam: string; toTeam: string; fee: number }>;
+    notableTransfers: Array<{ playerId?: number; playerName: string; playerPhoto?: string; position?: string; rating: number; fromTeamId?: number; fromTeam: string; toTeamId?: number; toTeam: string; fee: number }>;
     retiredLegends: Array<{ name: string; teamName: string; age: number; rating: number }>;
     currentSeason: number;
     playerPosition: number;
@@ -506,7 +506,7 @@ export const buildSeasonNewsItems = (params: {
     goldenBootTeamName: string;
     maxGoals: number;
     retiredLegends: Array<{ name: string; teamName: string; age: number; rating: number }>;
-    notableTransfers: Array<{ playerName: string; position?: string; rating: number; fromTeam: string; toTeam: string; fee: number }>;
+    notableTransfers: Array<{ playerId?: number; playerName: string; playerPhoto?: string; position?: string; rating: number; fromTeamId?: number; fromTeam: string; toTeamId?: number; toTeam: string; fee: number }>;
     promiseNewsBody: string;
     promisesDelta: number;
     newSeasonYear: number;
@@ -677,12 +677,38 @@ export const buildSeasonNewsItems = (params: {
     }
 
     if (notableTransfers.length > 0) {
+        const sortedHighlights = [...notableTransfers]
+            .sort((a, b) => b.fee - a.fee)
+            .slice(0, 5)
+            .map(t => ({
+                playerId: t.playerId,
+                playerName: t.playerName,
+                playerPhoto: t.playerPhoto,
+                position: t.position,
+                rating: t.rating,
+                fromTeamId: t.fromTeamId,
+                fromTeamName: t.fromTeam,
+                toTeamId: t.toTeamId,
+                toTeamName: t.toTeam,
+                fee: t.fee,
+                isUserClub: false,
+            }));
+        const topHighlight = sortedHighlights[0];
         finalNewsFeed.unshift({
             id: `ai_transfers_${newSeasonYear}`,
             headline: `Mercado Global: Bombazos y Fichajes`,
-            body: `Los clubes rivales movieron el mercado intensamente en busca del título:\n${notableTransfers.slice(0, 5).map(t => `• ${t.playerName} (${t.position || 'JUG'}, Med: ${t.rating}): ${t.fromTeam} ➔ ${t.toTeam} (${formatCurrencyFn(t.fee)})`).join('\n')}`,
+            subheadline: topHighlight
+                ? `${topHighlight.playerName} encabezó la ventana rumbo a ${topHighlight.toTeamName} por ${formatCurrencyFn(topHighlight.fee)}.`
+                : undefined,
+            body: `Los clubes rivales movieron el mercado intensamente en busca del título:\n${sortedHighlights.map(t => `• ${t.playerName} (${t.position || 'JUG'}, Med: ${t.rating || '-'}): ${t.fromTeamName} ➔ ${t.toTeamName} (${formatCurrencyFn(t.fee)})`).join('\n')}`,
             date: formatDateFn(newDate),
-            type: 'transfer'
+            type: 'transfer',
+            sourceName: 'Apex Global Wire',
+            playerId: topHighlight?.playerId,
+            playerName: topHighlight?.playerName,
+            playerPhoto: topHighlight?.playerPhoto,
+            transferMeta: topHighlight,
+            transferHighlights: sortedHighlights,
         });
     }
 

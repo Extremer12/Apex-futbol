@@ -203,7 +203,6 @@ export const TransfersSquadTab: React.FC<TransfersSquadTabProps> = React.memo(({
                                     type="button"
                                     onClick={() => {
                                         dispatch({ type: 'EXERCISE_LOAN_OPTION', payload: { playerId: selected.id } });
-                                        showToast(`Opción de compra ejecutada por ${selected.name}`, 'success');
                                         setSelectedId(null);
                                     }}
                                     className="w-full h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase cursor-pointer"
