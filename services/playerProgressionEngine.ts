@@ -186,6 +186,7 @@ export function evolvePlayerSeason(
     const headroom = Math.max(0, potential - rating);
     const inReserve = Boolean(context?.inReserve);
     const benchStagnant = hasTrackedStats && minutes < 240 && appearances < 4;
+    const alreadyEarnedInSeason = Math.max(0, player.inSeasonOvrGain ?? 0);
 
     // -------------------------------------------------------------------------
     // 1. Dynamic Potential evolution (EA FC / Football Manager style)
@@ -247,18 +248,24 @@ export function evolvePlayerSeason(
             const teenTrickle = age <= 18 && headroom >= 8 && envScore >= 0.28 && Math.random() < 0.35 ? 1 : 0;
             rating = Math.min(potential, rating + teenTrickle);
         } else {
-            // Played minutes: scale +1 to +4 strictly by merit & headroom
+            // Played minutes: scale +1 to +4 (up to +5 for U19 prodigies) strictly by merit & headroom
+            const isTeen = age <= 20;
             let baseGrowth = 0;
             if (minutesRatio >= 0.90 && meritScore >= 1.30 && headroom >= 10) {
-                baseGrowth = Math.random() < 0.45 ? 4 : 3;
+                baseGrowth = isTeen && headroom >= 14 && Math.random() < 0.35 ? 5 : (Math.random() < 0.55 ? 4 : 3);
             } else if (minutesRatio >= 0.65 && meritScore >= 0.85 && headroom >= 6) {
-                baseGrowth = Math.random() < 0.55 ? 3 : 2;
+                baseGrowth = isTeen && Math.random() < 0.35 ? 4 : (Math.random() < 0.60 ? 3 : 2);
             } else if (minutesRatio >= 0.35 || !hasTrackedStats) {
-                baseGrowth = headroom >= 3 ? (meritScore >= 0.70 ? 2 : 1) : (headroom > 0 ? 1 : 0);
-            } else if (headroom > 0 && Math.random() < 0.5) {
+                baseGrowth = headroom >= 4
+                    ? (isTeen && meritScore >= 0.80 ? 3 : meritScore >= 0.65 ? 2 : 1)
+                    : (headroom > 0 ? 1 : 0);
+            } else if (minutes >= 360 && headroom > 0) {
+                baseGrowth = isTeen && headroom >= 5 && Math.random() < 0.45 ? 2 : 1;
+            } else if (headroom > 0 && Math.random() < 0.40) {
                 baseGrowth = 1;
             }
-            rating = Math.min(effectiveCap, rating + Math.max(0, baseGrowth));
+            const remainingAnnualGrowth = Math.max(0, baseGrowth - alreadyEarnedInSeason);
+            rating = Math.min(effectiveCap, rating + remainingAnnualGrowth);
         }
     } else if (age <= 25) {
         if (benchStagnant && !inReserve) {
@@ -274,7 +281,8 @@ export function evolvePlayerSeason(
             } else if (Math.random() < 0.25) {
                 growth = 1;
             }
-            rating = Math.min(effectiveCap, rating + growth);
+            const remainingAnnualGrowth = Math.max(0, growth - alreadyEarnedInSeason);
+            rating = Math.min(effectiveCap, rating + remainingAnnualGrowth);
         } else if (rating === potential && potentialDelta > 0) {
             // Dynamic potential unlocked extra OVR room from a breakout campaign
             rating = Math.min(effectiveCap, rating + 1);
@@ -343,7 +351,7 @@ export function evolvePlayerSeason(
         }
     }
 
-    const ratingDelta = rating - oldRating;
+    const ratingDelta = (rating - oldRating) + alreadyEarnedInSeason;
     potentialDelta = potential - oldPotential;
 
     // -------------------------------------------------------------------------
@@ -375,6 +383,7 @@ export function evolvePlayerSeason(
         value,
         lastSeasonDelta: ratingDelta,
         lastPotentialDelta: potentialDelta,
+        inSeasonOvrGain: 0,
         peakRating: Math.max(careerPeakBefore, rating),
         contractYears: nextContractYears,
         condition: 100,
@@ -388,4 +397,141 @@ export function evolvePlayerSeason(
     };
 
     return { updatedPlayer, retired };
+}
+
+export interface MonthlyBreakoutNotice {
+    playerId: number;
+    playerName: string;
+    teamId: number;
+    teamName: string;
+    oldRating: number;
+    newRating: number;
+    newValue: number;
+    delta: number;
+}
+
+/**
+ * Periodic (every 4 weeks) in-season player development & market revaluation:
+ * - Youth (<=22) getting real match minutes & performing can earn +1 OVR mid-season (capped at +2/season for <=20, +1 for 21-22).
+ * - Veterans (>=32) sitting unused for months can dip -1 OVR mid-season.
+ * - Recomputes intrinsic market value (`player.value`) from current OVR, age, potential, contract & stats.
+ */
+export function processMonthlySquadDevelopment(
+    teams: Team[],
+    userTeamId: number,
+    currentWeek: number
+): {
+    updatedTeams: Team[];
+    userBreakouts: MonthlyBreakoutNotice[];
+    modifiedTeamIds: number[];
+} {
+    const userBreakouts: MonthlyBreakoutNotice[] = [];
+    const modifiedTeamIds: number[] = [];
+
+    const updatedTeams = teams.map(team => {
+        const isLowerDiv = LOWER_DIVISION_LEAGUES.has(team.leagueId);
+        const compSoftCeiling = isLowerDiv ? 80 : 99;
+        const youthCoachBonus = ((team.clubStaff?.youthCoach?.power ?? 60) - 55) / 250;
+        let teamChanged = false;
+
+        const nextSquad = team.squad.map(player => {
+            const age = player.age ?? 25;
+            const potential = Math.max(player.rating, player.potential ?? player.rating);
+            const effectiveCap = Math.min(potential, Math.max(player.rating, compSoftCeiling));
+            const stats = player.stats;
+            const mins = stats?.minutes ?? 0;
+            const apps = stats?.appearances ?? 0;
+            const inSeasonGain = player.inSeasonOvrGain ?? 0;
+
+            let nextRating = player.rating;
+            let nextInSeasonGain = inSeasonGain;
+
+            // 1. Youth in-season OVR breakthrough based on real playing time & output
+            const maxInSeasonGain = age <= 20 ? 2 : age <= 22 ? 1 : 0;
+            if (
+                age <= 22 &&
+                nextInSeasonGain < maxInSeasonGain &&
+                nextRating < effectiveCap &&
+                mins >= currentWeek * 30 &&
+                apps >= Math.max(4, Math.floor(currentWeek * 0.45))
+            ) {
+                const contrib = player.position === 'DEL' || player.position === 'CEN'
+                    ? ((stats?.goals ?? 0) + (stats?.assists ?? 0) * 0.75) / Math.max(4, apps)
+                    : ((stats?.cleanSheets ?? 0) / Math.max(4, apps));
+                const formBoost = contrib >= 0.45 ? 0.22 : contrib >= 0.22 ? 0.12 : 0;
+                const ageBoost = age <= 19 ? 0.22 : age <= 20 ? 0.16 : 0.08;
+                const chance = Math.min(0.65, 0.18 + ageBoost + formBoost + Math.max(0, youthCoachBonus));
+
+                if (Math.random() < chance) {
+                    nextRating = Math.min(effectiveCap, nextRating + 1);
+                    if (nextRating > player.rating) {
+                        nextInSeasonGain += 1;
+                    }
+                }
+            } else if (
+                age >= 32 &&
+                currentWeek >= 16 &&
+                mins < currentWeek * 10 &&
+                apps <= 3 &&
+                nextRating > 55 &&
+                inSeasonGain >= 0
+            ) {
+                // Veterans rotting unused on the bench can lose sharpness mid-season
+                const rustChance = age >= 35 ? 0.25 : 0.14;
+                if (Math.random() < rustChance) {
+                    nextRating -= 1;
+                    nextInSeasonGain -= 1;
+                }
+            }
+
+            const nextValue = calculateIntrinsicPlayerValue(
+                {
+                    rating: nextRating,
+                    potential,
+                    age,
+                    position: player.position,
+                    contractYears: player.contractYears,
+                    stats,
+                    value: player.value,
+                },
+                {
+                    leagueId: team.leagueId,
+                    teamTier: team.tier,
+                    contractYears: player.contractYears,
+                }
+            );
+
+            if (nextRating !== player.rating || nextValue !== player.value || nextInSeasonGain !== inSeasonGain) {
+                teamChanged = true;
+                if (team.id === userTeamId && nextRating > player.rating) {
+                    userBreakouts.push({
+                        playerId: player.id,
+                        playerName: player.name,
+                        teamId: team.id,
+                        teamName: team.name,
+                        oldRating: player.rating,
+                        newRating: nextRating,
+                        newValue: nextValue,
+                        delta: nextRating - player.rating,
+                    });
+                }
+                return {
+                    ...player,
+                    rating: nextRating,
+                    value: nextValue,
+                    inSeasonOvrGain: nextInSeasonGain,
+                    peakRating: Math.max(player.peakRating ?? 0, nextRating),
+                };
+            }
+            return player;
+        });
+
+        if (teamChanged) {
+            modifiedTeamIds.push(team.id);
+            return { ...team, squad: nextSquad };
+        }
+        return team;
+    });
+
+    return { updatedTeams, userBreakouts, modifiedTeamIds };
 }

@@ -102,8 +102,10 @@ export function calculateIntrinsicPlayerValue(
 
     // 1. Age & upside multiplier
     let ageMult = 1.0;
-    if (age <= 20) {
-        ageMult = Math.min(1.58, 1.12 + headroom * 0.032);
+    if (age <= 19) {
+        ageMult = Math.min(1.65, 1.15 + headroom * 0.035);
+    } else if (age <= 21) {
+        ageMult = Math.min(1.55, 1.12 + headroom * 0.030);
     } else if (age <= 24) {
         ageMult = Math.min(1.34, 1.08 + headroom * 0.022);
     } else if (age <= 27) {
@@ -111,13 +113,13 @@ export function calculateIntrinsicPlayerValue(
     } else if (age <= 29) {
         ageMult = 0.85;
     } else if (age <= 31) {
-        ageMult = 0.60;
+        ageMult = 0.58;
     } else if (age <= 33) {
-        ageMult = 0.38;
+        ageMult = 0.36;
     } else if (age <= 35) {
-        ageMult = 0.22;
+        ageMult = 0.21;
     } else {
-        ageMult = 0.13;
+        ageMult = 0.12;
     }
 
     // 2. Positional market premium
@@ -140,16 +142,20 @@ export function calculateIntrinsicPlayerValue(
                     ? 1.05
                     : 1.00;
 
-    // 4. Recent seasonal output factor (bounded, never compounds year-over-year)
+    // 4. Recent seasonal output & playing-time factor (bounded, never compounds year-over-year)
     let formMult = 1.0;
     if (player.stats && (player.stats.appearances || 0) >= 8) {
         const apps = Math.max(8, player.stats.appearances);
         const contrib = player.position === 'DEL' || player.position === 'CEN'
-            ? (player.stats.goals + player.stats.assists * 0.7) / apps
+            ? (player.stats.goals + player.stats.assists * 0.75) / apps
             : (player.stats.cleanSheets || 0) / apps;
-        if (contrib >= 0.55) formMult = 1.12;
+        if (contrib >= 0.75) formMult = 1.18;
+        else if (contrib >= 0.55) formMult = 1.12;
         else if (contrib >= 0.35) formMult = 1.06;
-        else if (contrib < 0.12 && apps >= 18 && player.position === 'DEL') formMult = 0.92;
+        else if (contrib < 0.12 && apps >= 18 && player.position === 'DEL') formMult = 0.91;
+    } else if (player.stats && (player.stats.appearances || 0) <= 2 && age >= 21 && age <= 30) {
+        // Inactive / sidelined players lose market appeal slightly
+        formMult = 0.93;
     }
 
     // 5. League market liquidity scale

@@ -10,7 +10,8 @@ import { handleCupProgression } from '../services/simulation/cupProgressionHandl
 import { detectCinematicEvents } from '../services/simulation/cinematicsDetector';
 import { generateWeeklyNewsAndOffers } from '../services/simulation/simulationNewsHandler';
 import { generateCoachReport } from '../services/gameLogic';
-import { isTransferWindowOpen, simulateWeeklyAITransfers } from '../services/squadProgressionService';
+import { isTransferWindowOpen, simulateWeeklyAITransfers, calculateSquadPower } from '../services/squadProgressionService';
+import { processMonthlySquadDevelopment } from '../services/playerProgressionEngine';
 import { startNewSeason } from '../services/seasonManager';
 import { calculateCupProgressRewards } from '../services/cupPrizes';
 import { formatDate, formatCurrency } from '../utils';
@@ -930,6 +931,40 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                         fee: transfer.fee,
                         isUserClub: false,
                     }
+                });
+            }
+        }
+
+        // 0b. Periodic In-Season Player Development & Market Revaluation (Every 4 weeks)
+        if (!isMidweek && simulatedWeek >= 8 && simulatedWeek % 4 === 0) {
+            const devResult = processMonthlySquadDevelopment(updatedAllTeams, effectivePlayerTeam.id, simulatedWeek);
+            updatedAllTeams = devResult.updatedTeams.map(t =>
+                devResult.modifiedTeamIds.includes(t.id)
+                    ? { ...t, squadPower: calculateSquadPower(t) }
+                    : t
+            );
+            for (const tid of devResult.modifiedTeamIds) {
+                modifiedTeamIds.add(tid);
+                structuralTeamIds.add(tid);
+            }
+            if (devResult.userBreakouts.length > 0) {
+                const topBreakout = devResult.userBreakouts[0];
+                const extraCount = devResult.userBreakouts.length - 1;
+                newsToAdd.push({
+                    id: `dev_breakout_${Date.now()}_${topBreakout.playerId}`,
+                    headline: extraCount > 0
+                        ? `Progreso de Plantel: ${topBreakout.playerName} y ${extraCount} más suben su nivel`
+                        : `Evolución en el Plantel: ${topBreakout.playerName} alcanza ${topBreakout.newRating} OVR`,
+                    subheadline: `Los minutos en cancha y el rendimiento impulsan la cotización a ${formatCurrency(topBreakout.newValue)}.`,
+                    body: devResult.userBreakouts
+                        .slice(0, 4)
+                        .map(b => `• ${b.playerName}: ${b.oldRating} → ${b.newRating} OVR (Valor: ${formatCurrency(b.newValue)})`)
+                        .join('\n'),
+                    date: formatDate(newsDate),
+                    type: 'club',
+                    sourceName: 'Informe del Cuerpo Técnico',
+                    playerId: topBreakout.playerId,
+                    playerName: topBreakout.playerName,
                 });
             }
         }

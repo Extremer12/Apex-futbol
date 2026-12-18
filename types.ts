@@ -58,6 +58,7 @@ export interface Player {
   age?: number; // Added for Regens system
   photo?: string; // Optional player face photo URL
   lastSeasonDelta?: number; // Último delta anual de OVR
+  inSeasonOvrGain?: number; // Progreso OVR ya ganado durante la temporada en curso
   lastPotentialDelta?: number; // Último delta dinámico de potencial
   peakRating?: number; // Highest OVR reached during current career
   rebornCount?: number; // Number of times reborn after retirement (1, 2, 3...)
