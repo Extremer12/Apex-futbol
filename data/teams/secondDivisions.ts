@@ -4,7 +4,7 @@ import { createGenericSquad } from './squadHelpers';
 // --- SEGUNDA DIVISIÓN ESPAÑOLA (LALIGA HYPERMOTION) ---
 export const segundaDivisionTeams: Team[] = [
     {
-        id: 901, name: 'Elche CF', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 14000000, transferBudget: 4500000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#006400', secondaryColor: '#FFFFFF',
+        id: 901, name: 'Elche CF', logo: '', leagueId: LeagueId.LA_LIGA, budget: 24000000, transferBudget: 7500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#006400', secondaryColor: '#FFFFFF',
         squad: [
             { id: 90101, name: 'M. Dituro', position: 'POR', rating: 76, potential: 76, age: 37, value: 1200000, wage: 20000, morale: 'Feliz', contractYears: 1 },
             { id: 90102, name: 'P. Bigas', position: 'DEF', rating: 75, potential: 75, age: 34, value: 1000000, wage: 22000, morale: 'Contento', contractYears: 1 },
@@ -36,7 +36,7 @@ export const segundaDivisionTeams: Team[] = [
         ]
     },
     {
-        id: 903, name: 'Málaga CF', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 10000000, transferBudget: 2800000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF',
+        id: 903, name: 'Málaga CF', logo: '', leagueId: LeagueId.LA_LIGA, budget: 20000000, transferBudget: 6000000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF',
         squad: [
             { id: 90301, name: 'Alfonso Herrero', position: 'POR', rating: 76, potential: 77, age: 30, value: 2500000, wage: 22000, morale: 'Feliz', contractYears: 3 },
             { id: 90302, name: 'Nelson Monte', position: 'DEF', rating: 74, potential: 74, age: 29, value: 1600000, wage: 18000, morale: 'Contento', contractYears: 2 },
@@ -68,7 +68,7 @@ export const segundaDivisionTeams: Team[] = [
         ]
     },
     {
-        id: 907, name: 'Racing Santander', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 12000000, transferBudget: 3500000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#006400', secondaryColor: '#FFFFFF',
+        id: 907, name: 'Racing Santander', logo: '', leagueId: LeagueId.LA_LIGA, budget: 22000000, transferBudget: 6500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#006400', secondaryColor: '#FFFFFF',
         squad: [
             { id: 90701, name: 'Jokin Ezkieta', position: 'POR', rating: 76, potential: 77, age: 27, value: 2500000, wage: 22000, morale: 'Feliz', contractYears: 3 },
             { id: 90702, name: 'Javi Castro', position: 'DEF', rating: 75, potential: 79, age: 23, value: 2800000, wage: 18000, morale: 'Contento', contractYears: 3 },
@@ -99,7 +99,7 @@ export const segundaDivisionTeams: Team[] = [
         ]
     },
     {
-        id: 916, name: 'Levante UD', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 14000000, transferBudget: 4000000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#003DA5',
+        id: 916, name: 'Levante UD', logo: '', leagueId: LeagueId.LA_LIGA, budget: 24000000, transferBudget: 7000000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#003DA5',
         squad: [
             { id: 91601, name: 'Andrés Fernández', position: 'POR', rating: 76, potential: 76, age: 37, value: 1000000, wage: 22000, morale: 'Contento', contractYears: 1 },
             { id: 91602, name: 'Unai Elgezabal', position: 'DEF', rating: 75, potential: 75, age: 31, value: 1800000, wage: 20000, morale: 'Normal', contractYears: 2 },
@@ -165,7 +165,7 @@ export const segundaDivisionTeams: Team[] = [
     { id: 905, name: 'CD Tenerife', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 11000000, transferBudget: 3200000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#003DA5', secondaryColor: '#FFFFFF', squad: createGenericSquad(90500, 'CD Tenerife', 74) },
     { id: 906, name: 'Cádiz CF', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 15000000, transferBudget: 4800000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#FFD700', secondaryColor: '#003DA5', squad: createGenericSquad(90600, 'Cádiz CF', 76) },
     { id: 908, name: 'FC Andorra', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 9000000, transferBudget: 2500000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#003DA5', secondaryColor: '#FFD700', squad: createGenericSquad(90800, 'FC Andorra', 73) },
-    { id: 909, name: 'Deportivo La Coruña', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 13000000, transferBudget: 4000000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF', squad: createGenericSquad(90900, 'Deportivo La Coruña', 75) },
+    { id: 909, name: 'Deportivo La Coruña', logo: '', leagueId: LeagueId.LA_LIGA, budget: 24000000, transferBudget: 7000000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF', squad: createGenericSquad(90900, 'Deportivo La Coruña', 76) },
     { id: 910, name: 'Albacete Balompié', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 9500000, transferBudget: 2600000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#FFFFFF', secondaryColor: '#000000', squad: createGenericSquad(91000, 'Albacete Balompié', 73) },
     { id: 912, name: 'CE Sabadell', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 7500000, transferBudget: 2000000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#0055A4', secondaryColor: '#FFFFFF', squad: createGenericSquad(91200, 'CE Sabadell', 71) },
     { id: 913, name: 'Burgos CF', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_ESP, budget: 9500000, transferBudget: 2600000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#FFFFFF', secondaryColor: '#000000', squad: createGenericSquad(91300, 'Burgos CF', 74) },
@@ -179,7 +179,7 @@ export const segundaDivisionTeams: Team[] = [
 // --- 2. BUNDESLIGA ALEMANA ---
 export const zweiteBundesligaTeams: Team[] = [
     {
-        id: 931, name: 'Hamburger SV', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 18000000, transferBudget: 6000000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF',
+        id: 931, name: 'Hamburger SV', logo: '', leagueId: LeagueId.BUNDESLIGA, budget: 32000000, transferBudget: 10000000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF',
         squad: [
             { id: 93101, name: 'D. Heuer Fernandes', position: 'POR', rating: 76, potential: 76, age: 31, value: 2500000, wage: 28000, morale: 'Feliz', contractYears: 2 },
             { id: 93102, name: 'S. Schonlau', position: 'DEF', rating: 76, potential: 76, age: 30, value: 2800000, wage: 30000, morale: 'Feliz', contractYears: 2 },
@@ -195,7 +195,7 @@ export const zweiteBundesligaTeams: Team[] = [
         ]
     },
     {
-        id: 933, name: 'Schalke 04', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 16000000, transferBudget: 5000000, tier: 'Top', teamMorale: 'Contento', primaryColor: '#003DA5', secondaryColor: '#FFFFFF',
+        id: 933, name: 'Schalke 04', logo: '', leagueId: LeagueId.BUNDESLIGA, budget: 30000000, transferBudget: 9000000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#003DA5', secondaryColor: '#FFFFFF',
         squad: [
             { id: 93301, name: 'J. Hoffmann', position: 'POR', rating: 75, potential: 77, age: 25, value: 2200000, wage: 22000, morale: 'Contento', contractYears: 3 },
             { id: 93302, name: 'M. Kamiński', position: 'DEF', rating: 75, potential: 75, age: 32, value: 1800000, wage: 25000, morale: 'Normal', contractYears: 2 },
@@ -242,7 +242,7 @@ export const zweiteBundesligaTeams: Team[] = [
         ]
     },
     {
-        id: 942, name: '1. FC Köln', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 18000000, transferBudget: 6000000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFFFFF',
+        id: 942, name: '1. FC Köln', logo: '', leagueId: LeagueId.BUNDESLIGA, budget: 28000000, transferBudget: 8500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFFFFF',
         squad: [
             { id: 94201, name: 'J. Urbig', position: 'POR', rating: 77, potential: 84, age: 21, value: 6500000, wage: 26000, morale: 'Feliz', contractYears: 4 },
             { id: 94202, name: 'T. Hübers', position: 'DEF', rating: 77, potential: 78, age: 28, value: 5000000, wage: 35000, morale: 'Feliz', contractYears: 3 },
@@ -258,7 +258,7 @@ export const zweiteBundesligaTeams: Team[] = [
         ]
     },
     { id: 932, name: 'Hannover 96', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 16000000, transferBudget: 4500000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#1E8238', secondaryColor: '#000000', squad: createGenericSquad(93200, 'Hannover 96', 76) },
-    { id: 935, name: 'SC Paderborn 07', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 14000000, transferBudget: 4000000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#004A99', secondaryColor: '#000000', squad: createGenericSquad(93500, 'SC Paderborn 07', 75) },
+    { id: 935, name: 'SC Paderborn 07', logo: '', leagueId: LeagueId.BUNDESLIGA, budget: 22000000, transferBudget: 6500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#004A99', secondaryColor: '#000000', squad: createGenericSquad(93500, 'SC Paderborn 07', 76) },
     { id: 936, name: '1. FC Kaiserslautern', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 15000000, transferBudget: 4200000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(93600, '1. FC Kaiserslautern', 75) },
     { id: 937, name: '1. FC Nürnberg', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 14500000, transferBudget: 4000000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#8B0000', secondaryColor: '#FFFFFF', squad: createGenericSquad(93700, '1. FC Nürnberg', 75) },
     { id: 939, name: 'SpVgg Greuther Fürth', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 12000000, transferBudget: 3200000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#006400', secondaryColor: '#FFFFFF', squad: createGenericSquad(93900, 'SpVgg Greuther Fürth', 74) },
@@ -269,7 +269,7 @@ export const zweiteBundesligaTeams: Team[] = [
     { id: 945, name: 'VfL Osnabrück', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 9500000, transferBudget: 2200000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#662D91', secondaryColor: '#FFFFFF', squad: createGenericSquad(94500, 'VfL Osnabrück', 72) },
     { id: 946, name: 'Arminia Bielefeld', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 11500000, transferBudget: 3000000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#003DA5', secondaryColor: '#000000', squad: createGenericSquad(94600, 'Arminia Bielefeld', 73) },
     { id: 947, name: '1. FC Magdeburg', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 12000000, transferBudget: 3200000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#004A99', secondaryColor: '#FFFFFF', squad: createGenericSquad(94700, '1. FC Magdeburg', 74) },
-    { id: 948, name: 'SV Elversberg', logo: '', leagueId: LeagueId.ZWEITE_BUNDESLIGA, budget: 11000000, transferBudget: 3000000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: createGenericSquad(94800, 'SV Elversberg', 74) }
+    { id: 948, name: 'SV Elversberg', logo: '', leagueId: LeagueId.BUNDESLIGA, budget: 19000000, transferBudget: 5500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: createGenericSquad(94800, 'SV Elversberg', 75) }
 ];
 
 // --- SERIE B ITALIANA ---
@@ -339,11 +339,11 @@ export const serieBItaTeams: Team[] = [
         ]
     },
     { id: 961, name: 'UC Sampdoria', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 16000000, transferBudget: 4500000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#003DA5', secondaryColor: '#C8102E', squad: createGenericSquad(96100, 'UC Sampdoria', 76) },
-    { id: 962, name: 'US Sassuolo', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 22000000, transferBudget: 7500000, tier: 'Top', teamMorale: 'Feliz', primaryColor: '#008000', secondaryColor: '#000000', squad: createGenericSquad(96200, 'US Sassuolo', 78) },
+    { id: 962, name: 'US Sassuolo', logo: '', leagueId: LeagueId.SERIE_A, budget: 30000000, transferBudget: 9500000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#008000', secondaryColor: '#000000', squad: createGenericSquad(96200, 'US Sassuolo', 78) },
     { id: 964, name: 'Modena FC', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 10000000, transferBudget: 2800000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#FFD700', secondaryColor: '#003DA5', squad: createGenericSquad(96400, 'Modena FC', 74) },
     { id: 965, name: 'US Catanzaro', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 10500000, transferBudget: 3000000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFD700', squad: createGenericSquad(96500, 'US Catanzaro', 74) },
     { id: 966, name: 'Cesena FC', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 10500000, transferBudget: 2900000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#FFFFFF', secondaryColor: '#000000', squad: createGenericSquad(96600, 'Cesena FC', 74) },
-    { id: 968, name: 'Frosinone Calcio', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 15000000, transferBudget: 4500000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#FFD700', secondaryColor: '#003DA5', squad: createGenericSquad(96800, 'Frosinone Calcio', 75) },
+    { id: 968, name: 'Frosinone Calcio', logo: '', leagueId: LeagueId.SERIE_A, budget: 22000000, transferBudget: 6500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#FFD700', secondaryColor: '#003DA5', squad: createGenericSquad(96800, 'Frosinone Calcio', 75) },
     { id: 969, name: 'FC Südtirol', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 9000000, transferBudget: 2400000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(96900, 'FC Südtirol', 73) },
     { id: 970, name: 'Mantova 1911', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 8500000, transferBudget: 2200000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(97000, 'Mantova 1911', 72) },
     { id: 973, name: 'Carrarese Calcio', logo: '', leagueId: LeagueId.SERIE_B_ITA, budget: 8000000, transferBudget: 2000000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#003DA5', secondaryColor: '#FFD700', squad: createGenericSquad(97300, 'Carrarese Calcio', 72) },

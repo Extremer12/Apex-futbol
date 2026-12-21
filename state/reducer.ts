@@ -71,6 +71,7 @@ export type GameAction =
     | { type: 'REMOVE_SPONSOR_OFFER'; payload: { sponsorId: string } }
     | { type: 'REFRESH_SPONSOR_MARKET' }
     | { type: 'EXPAND_STADIUM' }
+    | { type: 'UNLOCK_STADIUM_PROJECT'; payload: { project: 'land_acquisition' | 'coliseum_project' } }
     | { type: 'SET_FAN_APPROVAL'; payload: FanApproval }
     | { type: 'UPDATE_FINANCES'; payload: GameState['finances'] }
     | { type: 'UPDATE_TEAM'; payload: Team }
@@ -162,6 +163,7 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 case 'REMOVE_SPONSOR_OFFER':
                 case 'REFRESH_SPONSOR_MARKET':
                 case 'EXPAND_STADIUM':
+                case 'UNLOCK_STADIUM_PROJECT':
                 case 'UPDATE_FINANCES':
                 case 'UPDATE_STADIUM':
                     return handleEconomyAction(state, action);

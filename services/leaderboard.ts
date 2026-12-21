@@ -16,7 +16,8 @@ export interface LeaderboardEntry {
 }
 
 /**
- * Calculates a presidential score based on trophies, finances, and political stability
+ * Calculates a clean, readable presidential score (typically 100 – 15,000 pts)
+ * based on trophies, club net worth, seasons managed, and political stability.
  */
 export function calculatePresidentialScore(
     trophies: number,
@@ -25,14 +26,16 @@ export function calculatePresidentialScore(
     boardConfidence: number,
     seasons: number
 ): number {
-    // 10,000 points per trophy
-    const trophyPoints = trophies * 10000;
-    // 1 point per 100,000 in club value
-    const financialPoints = Math.round(clubValue / 100000);
-    // Political stability multiplier
-    const politicalMultiplier = (fanApproval + boardConfidence) / 100;
-    // Longevity bonus
-    const seasonBonus = seasons * 1500;
+    // 120 points per official trophy won
+    const trophyPoints = Math.max(0, trophies) * 120;
+    // 1 point per €1M in club net worth (capped at 2,000 so wealth alone never beats silverware)
+    const financialPoints = Math.min(2000, Math.max(0, Math.round(clubValue / 1_000_000)));
+    // Convert calendar year (e.g. 2026..2035) into actual seasons managed if passed as a year
+    const seasonsManaged = Math.max(1, seasons >= 1900 ? (seasons - 2025) : seasons);
+    const seasonBonus = seasonsManaged * 40;
+    // Political stability multiplier (0.60x to 1.20x)
+    const clampedStability = Math.max(0, Math.min(200, (fanApproval || 0) + (boardConfidence || 0)));
+    const politicalMultiplier = 0.6 + (clampedStability / 200) * 0.6;
 
     return Math.round((trophyPoints + financialPoints + seasonBonus) * politicalMultiplier);
 }

@@ -43,6 +43,10 @@ import {
     processEndOfSeasonAwardsAndReset,
 } from './season/seasonMatchFinalizer';
 import {
+    evolveDynamicClubTiers,
+    evaluateSeasonPoliticalAndContinentalImpact,
+} from './clubPrestigeEngine';
+import {
     appendSeasonDrawCinematics,
     buildSeasonHistoryAndTransfers,
     buildSeasonNewsItems,
@@ -180,7 +184,17 @@ export function startNewSeason(currentState: GameState): GameState {
     const updatedPlayerTeamWithTrophies = processedTeams.find(t => t.id === currentState.team.id)!;
 
     // 3. Process Promotion / Relegation (honoring exact Apertura/Nacional Ascenso & Reducido champions)
-    const teamsAfterProRel = handlePromotionRelegation(processedTeams, workingLeagueTables, workingCups);
+    const teamsAfterProRelRaw = handlePromotionRelegation(processedTeams, workingLeagueTables, workingCups);
+    const { updatedTeams: teamsAfterProRel, tierChanges } = evolveDynamicClubTiers(teamsAfterProRelRaw, {
+        seasonHistory: currentState.seasonHistory,
+        leagueTables: workingLeagueTables,
+        cups: workingCups,
+        userTeamId: currentState.team.id,
+    });
+    const evolvedUserTeam = teamsAfterProRel.find(t => t.id === currentState.team.id);
+    if (evolvedUserTeam && evolvedUserTeam.tier !== updatedPlayerTeamWithTrophies.tier) {
+        updatedPlayerTeamWithTrophies.tier = evolvedUserTeam.tier;
+    }
     const userLeagueId = currentState.team.leagueId;
     const {
         allMovementNews,
@@ -249,16 +263,32 @@ export function startNewSeason(currentState: GameState): GameState {
 
     const fullSchedule = [...newSeasonSchedule, ...competitionFixtures];
 
-    // 6. Fan approval, Electoral promises, Prize money & Sponsorship settlement
+    // 6. Fan approval, Board confidence, Continental stage & Electoral promises
     const playerLeagueTable = (!isGuestConfederationLeagueId(updatedPlayerTeam.leagueId) ? workingLeagueTables[updatedPlayerTeam.leagueId] : []) || [];
     const playerPosition = playerLeagueTable.findIndex(row => row.teamId === updatedPlayerTeam.id) + 1 || 10;
 
-    let approvalDelta = 0;
-    if (playerPosition <= 4) approvalDelta = 15;
-    else if (playerPosition <= 6) approvalDelta = 10;
-    else if (playerPosition >= 18) approvalDelta = -20;
-    else if (playerPosition <= 10) approvalDelta = 5;
-    else approvalDelta = -5;
+    const postProRelTeam = teamsAfterProRel.find(t => t.id === currentState.team.id);
+    const nextLeagueId = postProRelTeam?.leagueId;
+    const wasPromoted = Boolean(nextLeagueId && nextLeagueId !== userLeagueId && PROMOTION_RELEGATION_PAIRS.some(([d1, d2]) => userLeagueId === d2 && nextLeagueId === d1));
+    const wasRelegated = Boolean(nextLeagueId && nextLeagueId !== userLeagueId && PROMOTION_RELEGATION_PAIRS.some(([d1, d2]) => userLeagueId === d1 && nextLeagueId === d2));
+    const isSecondDivision = (PROMOTION_RELEGATION_PAIRS.map(p => p[1]) as string[]).includes(userLeagueId);
+
+    const baseMembership = currentState.membership || generateClubMembership(updatedPlayerTeamWithTrophies, currentState.stadium);
+    const politicalImpact = evaluateSeasonPoliticalAndContinentalImpact({
+        team: updatedPlayerTeamWithTrophies,
+        preProRelLeagueId: userLeagueId,
+        workingCups,
+        newSeasonCups,
+        leagueTable: playerLeagueTable,
+        playerPosition,
+        wasPromoted,
+        wasRelegated,
+        seasonHistory: currentState.seasonHistory,
+        membership: baseMembership,
+    });
+
+    let approvalDelta = politicalImpact.fanApprovalDelta;
+    const boardConfidenceDelta = politicalImpact.boardConfidenceDelta;
 
     const {
         updatedPromises,
@@ -276,11 +306,6 @@ export function startNewSeason(currentState: GameState): GameState {
     approvalDelta += promisesDelta;
 
     const prizeMoney = calculatePrizeMoney(currentState.team.leagueId, playerPosition);
-    const postProRelTeam = teamsAfterProRel.find(t => t.id === currentState.team.id);
-    const nextLeagueId = postProRelTeam?.leagueId;
-    const wasPromoted = Boolean(nextLeagueId && nextLeagueId !== userLeagueId && PROMOTION_RELEGATION_PAIRS.some(([d1, d2]) => userLeagueId === d2 && nextLeagueId === d1));
-    const wasRelegated = Boolean(nextLeagueId && nextLeagueId !== userLeagueId && PROMOTION_RELEGATION_PAIRS.some(([d1, d2]) => userLeagueId === d1 && nextLeagueId === d2));
-    const isSecondDivision = (PROMOTION_RELEGATION_PAIRS.map(p => p[1]) as string[]).includes(userLeagueId);
     const wonAnyCup = Object.values(workingCups || {}).some(c => getCupWinnerId(c as CupCompetition) === currentState.team.id);
     const qualifiedContinental = Boolean(
         newSeasonCups.championsLeague?.swissTable?.some(r => r.teamId === updatedPlayerTeam.id) ||
@@ -322,9 +347,9 @@ export function startNewSeason(currentState: GameState): GameState {
     const bonusMessages = [...sponsorSettlement.bonusMessages, ...sponsorSettlement.penaltyMessages];
 
     // 7. Update Club Membership (Socios)
-    let updatedMembership = currentState.membership || generateClubMembership(updatedPlayerTeamWithTrophies, currentState.stadium);
-    let seasonMembershipDelta = 0;
-    const seasonMembershipNotes: string[] = [];
+    let updatedMembership = politicalImpact.membership;
+    let seasonMembershipDelta = politicalImpact.membershipDelta;
+    const seasonMembershipNotes: string[] = [...politicalImpact.membershipNotes];
 
     const userSeasonTrophies = trophiesToAward.filter(t => t.teamId === updatedPlayerTeam.id);
     for (const tr of userSeasonTrophies) {
@@ -450,7 +475,34 @@ export function startNewSeason(currentState: GameState): GameState {
         ? awardPresidentXp(currentState.playerProfile, seasonXpGain)
         : undefined;
 
+    const userTierChange = tierChanges.find(tc => tc.isUserClub);
+    const prestigeNewsItems = [
+        ...politicalImpact.headlineNotes.map((note, idx) => ({
+            id: `continental_impact_${newSeasonYear}_${idx}`,
+            headline: politicalImpact.firstTimeContinentalName
+                ? `¡HITO HISTÓRICO! ${updatedPlayerTeamWithTrophies.name} a la ${politicalImpact.firstTimeContinentalName}`
+                : `Balance Continental: ${updatedPlayerTeamWithTrophies.name}`,
+            body: note,
+            date: formatDate(newDate),
+            type: (politicalImpact.firstTimeContinentalName ? 'achievement' : 'institutional') as 'achievement' | 'institutional',
+            sourceName: 'Análisis Institucional',
+        })),
+        ...(userTierChange ? [{
+            id: `tier_change_${newSeasonYear}_${userTierChange.teamId}`,
+            headline: userTierChange.newTier === 'Top'
+                ? `Nueva Potencia: ${userTierChange.teamName} asciende a la élite`
+                : `Cambio de Estatus Institucional: ${userTierChange.teamName}`,
+            body: `Por su palmarés acumulado, campaña reciente y respaldo económico, ${userTierChange.teamName} pasó de categoría ${userTierChange.oldTier} a ${userTierChange.newTier} (Índice de Prestigio: ${userTierChange.prestigeScore}/100).`,
+            date: formatDate(newDate),
+            type: 'institutional' as const,
+            sourceName: 'Ranking Mundial de Clubes',
+        }] : []),
+    ];
+
+    const finalNewsFeed = [...prestigeNewsItems, ...trimmedNewsFeed].slice(0, 20);
+
     const newRating = Math.max(0, Math.min(100, currentState.fanApproval.rating + approvalDelta));
+    const newBoardConfidence = Math.max(0, Math.min(100, (currentState.boardConfidence ?? 70) + boardConfidenceDelta));
     const trend: 'rising' | 'stable' | 'falling' =
         approvalDelta > 5 ? 'rising' : approvalDelta < -5 ? 'falling' : 'stable';
 
@@ -468,7 +520,7 @@ export function startNewSeason(currentState: GameState): GameState {
         currentTurn: 'weekend',
         schedule: fullSchedule,
         leagueTables: newLeagueTables,
-        newsFeed: trimmedNewsFeed,
+        newsFeed: finalNewsFeed,
         electoralPromises: updatedPromises,
         mandate: {
             ...currentState.mandate,
@@ -480,6 +532,7 @@ export function startNewSeason(currentState: GameState): GameState {
                 ? newSeasonYear
                 : currentState.mandate.nextElectionSeason
         },
+        boardConfidence: newBoardConfidence,
         fanApproval: {
             ...currentState.fanApproval,
             rating: newRating,

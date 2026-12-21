@@ -389,6 +389,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                             capacity: completedCap,
                             maintenanceCost: computeStadiumMaintenance(completedCap, playerLeagueId, updatedStadium.facilityLevel),
                             constructionWeeksRemaining: undefined,
+                            constructionTotalWeeks: undefined,
                             pendingExpansionCapacity: undefined,
                             expansionCost: undefined,
                             expansionCapacity: undefined
@@ -415,12 +416,13 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                             facilityLevel: completedLvl,
                             maintenanceCost: computeStadiumMaintenance(updatedStadium.capacity, playerLeagueId, completedLvl),
                             facilityConstructionWeeks: undefined,
+                            facilityTotalWeeks: undefined,
                             pendingFacilityLevel: undefined
                         };
                         financialNews.push({
                             id: `vip_done_${Date.now()}`,
-                            headline: `¡Palcos VIP Nivel ${completedLvl} Inaugurados!`,
-                            body: `La remodelación VIP de ${updatedStadium.name} ha concluido (+12.5% recaudación por nivel).`,
+                            headline: `¡Estadio Nivel ${completedLvl}/10 Inaugurado!`,
+                            body: `La modernización de infraestructura y hospitalidad VIP de ${updatedStadium.name} ha concluido (+8% recaudación por nivel).`,
                             date: formatDate(state.currentDate),
                             type: 'achievement',
                             sourceName: 'Infraestructura'

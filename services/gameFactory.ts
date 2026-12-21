@@ -61,7 +61,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
         const preparedSquad = ensureSquadNationalities(
             clonedSquad,
             t.leagueId,
-            { isGenericClub, clubCountry, seasonOffset: 0 }
+            { isGenericClub, clubCountry, seasonOffset: 0, forceBase2026Age: true }
         );
         // Ensure 2nd-division clubs with only 11-15 bespoke starters have realistic 65-70 OVR bench depth up to 18 players
         if (isSecondDivisionLeague(t.leagueId) && preparedSquad.length < 18) {

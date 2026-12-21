@@ -40,7 +40,7 @@ export const uruguayExpansionTeams: Team[] = [
             { name: 'Leandro Suhr', position: 'DEL', rating: 68, value: 600000, wage: 7500, morale: 'Normal', contractYears: 3, age: 29, nationality: 'URU' },
             { name: 'Nicolás Siri', position: 'DEL', rating: 68, value: 1000000, wage: 7500, morale: 'Normal', contractYears: 4, age: 22, nationality: 'URU' },
         ]) },
-    { id: 2202, name: 'Club Atlético Progreso', shortName: 'Progreso', logo: '', leagueId: LeagueId.LIGA_URUGUAYA, budget: 5500000, transferBudget: 1400000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#FFD100', secondaryColor: '#C8102E', squad: buildSquad(2202, 'Progreso', 68, '#FFD100', '#C8102E', [
+    { id: 2202, name: 'Club Atlético Progreso', shortName: 'Progreso', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2500000, transferBudget: 500000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#FFD100', secondaryColor: '#C8102E', squad: buildSquad(2202, 'Progreso', 68, '#FFD100', '#C8102E', [
             { name: 'Renzo Bacchia', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 2, age: 27, nationality: 'URU' },
             { name: 'Agustín Requena', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 3, age: 28, nationality: 'URU' },
             { name: 'Gastón Silva', position: 'DEF', rating: 70, value: 900000, wage: 10500, morale: 'Contento', contractYears: 4, age: 32, nationality: 'URU' },
@@ -146,7 +146,7 @@ export const uruguayExpansionTeams: Team[] = [
             { name: 'Emiliano Mozzone', position: 'DEL', rating: 63, value: 300000, wage: 3500, morale: 'Normal', contractYears: 3, age: 28, nationality: 'URU' },
             { name: 'Santiago Ramírez', position: 'DEL', rating: 63, value: 300000, wage: 3500, morale: 'Normal', contractYears: 4, age: 25, nationality: 'URU' },
         ]) },
-    { id: 2704, name: 'Albion FC', shortName: 'Albion', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2300000, transferBudget: 480000, tier: 'Mid', teamMorale: 'Contento', primaryColor: '#C8102E', secondaryColor: '#002B7F', squad: buildSquad(2704, 'Albion', 64, '#C8102E', '#002B7F', [
+    { id: 2704, name: 'Albion FC', shortName: 'Albion', logo: '', leagueId: LeagueId.LIGA_URUGUAYA, budget: 4800000, transferBudget: 1100000, tier: 'Lower', teamMorale: 'Contento', primaryColor: '#C8102E', secondaryColor: '#002B7F', squad: buildSquad(2704, 'Albion', 66, '#C8102E', '#002B7F', [
             { name: 'Danilo Lerda', position: 'POR', rating: 66, value: 300000, wage: 5500, morale: 'Contento', contractYears: 2, age: 39, nationality: 'ARG' },
             { name: 'Santiago Silva', position: 'POR', rating: 66, value: 600000, wage: 5500, morale: 'Contento', contractYears: 3, age: 27, nationality: 'URU' },
             { name: 'Andrés Romero', position: 'DEF', rating: 66, value: 600000, wage: 5500, morale: 'Contento', contractYears: 4, age: 28, nationality: 'URU' },
@@ -166,7 +166,7 @@ export const uruguayExpansionTeams: Team[] = [
             { name: 'Joaquín Iurko Varela Pettorossi', position: 'DEL', rating: 62, value: 250000, wage: 3500, morale: 'Normal', contractYears: 3, age: 24 },
             { name: 'Franco Abreu Firenze', position: 'DEL', rating: 62, value: 250000, wage: 3500, morale: 'Normal', contractYears: 4, age: 24 },
         ]) },
-    { id: 2705, name: 'CA Rentistas', shortName: 'Rentistas', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2200000, transferBudget: 450000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(270501, 'Rentistas', 64, '#C8102E', '#FFFFFF') },
+    { id: 2705, name: 'CA Rentistas', shortName: 'Rentistas', logo: '', leagueId: LeagueId.LIGA_URUGUAYA, budget: 4800000, transferBudget: 1100000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(270501, 'Rentistas', 67, '#C8102E', '#FFFFFF') },
     { id: 2706, name: 'Atenas de San Carlos', shortName: 'Atenas SC', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2100000, transferBudget: 420000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#0055A5', secondaryColor: '#FFFFFF', squad: createGenericSquad(270601, 'Atenas SC', 64, '#0055A5', '#FFFFFF') },
     { id: 2707, name: 'Tacuarembó FC', shortName: 'Tacuarembó', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2100000, transferBudget: 420000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: createGenericSquad(270701, 'Tacuarembó', 63, '#C8102E', '#FFFFFF') },
     { id: 2708, name: 'Oriental de La Paz', shortName: 'Oriental', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2000000, transferBudget: 400000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#87CEEB', secondaryColor: '#FFFFFF', squad: createGenericSquad(270801, 'Oriental', 63, '#87CEEB', '#FFFFFF') },
@@ -174,7 +174,7 @@ export const uruguayExpansionTeams: Team[] = [
     { id: 2710, name: 'CS Cerrito', shortName: 'Cerrito', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2000000, transferBudget: 400000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#00843D', secondaryColor: '#FFD100', squad: createGenericSquad(271001, 'Cerrito', 63, '#00843D', '#FFD100') },
     { id: 2711, name: 'La Luz FC', shortName: 'La Luz', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2000000, transferBudget: 400000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#00843D', secondaryColor: '#FFFFFF', squad: createGenericSquad(271101, 'La Luz', 63, '#00843D', '#FFFFFF') },
     { id: 2712, name: 'IA Sud América', shortName: 'Sud América', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2100000, transferBudget: 420000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#FF6600', secondaryColor: '#000000', squad: createGenericSquad(271201, 'Sud América', 63, '#FF6600', '#000000') },
-    { id: 2713, name: 'Colón FC', shortName: 'Colón FC', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 2000000, transferBudget: 400000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#00843D', secondaryColor: '#FFFFFF', squad: createGenericSquad(271301, 'Colón FC', 63, '#00843D', '#FFFFFF') },
+    { id: 2713, name: 'Colón FC', shortName: 'Colón FC', logo: '', leagueId: LeagueId.LIGA_URUGUAYA, budget: 4500000, transferBudget: 1000000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#00843D', secondaryColor: '#FFFFFF', squad: createGenericSquad(271301, 'Colón FC', 66, '#00843D', '#FFFFFF') },
     { id: 2714, name: 'Artigas SAD', shortName: 'Artigas', logo: '', leagueId: LeagueId.SEGUNDA_DIVISION_URU, budget: 1900000, transferBudget: 380000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#0038A8', secondaryColor: '#C8102E', squad: createGenericSquad(271401, 'Artigas', 62, '#0038A8', '#C8102E') },
 ];
 
@@ -282,7 +282,7 @@ export const ecuadorExpansionTeams: Team[] = [
             { name: 'Arturo Batioja', position: 'DEL', rating: 65, value: 400000, wage: 4500, morale: 'Normal', contractYears: 4, age: 28, nationality: 'ECU' },
         ]) },
     { id: 2307, name: 'Vinotinto Ecuador', shortName: 'Vinotinto EC', logo: '', leagueId: LeagueId.LIGA_ECUADOR, budget: 5500000, transferBudget: 1400000, tier: 'Lower', teamMorale: 'Contento', primaryColor: '#7A0026', secondaryColor: '#FFFFFF', squad: createGenericSquad(230701, 'Vinotinto EC', 68, '#7A0026', '#FFFFFF') },
-    { id: 2308, name: 'Manta FC', shortName: 'Manta FC', logo: '', leagueId: LeagueId.LIGA_ECUADOR, budget: 5200000, transferBudget: 1300000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#0072CE', secondaryColor: '#FFFFFF', squad: buildSquad(2308, 'Manta FC', 67, '#0072CE', '#FFFFFF', [
+    { id: 2308, name: 'Manta FC', shortName: 'Manta FC', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2800000, transferBudget: 650000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#0072CE', secondaryColor: '#FFFFFF', squad: buildSquad(2308, 'Manta FC', 65, '#0072CE', '#FFFFFF', [
             { name: 'Wálter Chávez', position: 'POR', rating: 69, value: 800000, wage: 9000, morale: 'Contento', contractYears: 2, age: 32, nationality: 'ECU' },
             { name: 'Jhon Pico', position: 'POR', rating: 69, value: 1000000, wage: 9000, morale: 'Contento', contractYears: 3, age: 25, nationality: 'ECU' },
             { name: 'Edison Caicedo', position: 'DEF', rating: 69, value: 1000000, wage: 9000, morale: 'Contento', contractYears: 4, age: 27, nationality: 'ECU' },
@@ -305,7 +305,7 @@ export const ecuadorExpansionTeams: Team[] = [
     // LigaPro Serie B Ecuador (12 clubes)
     { id: 2601, name: 'Imbabura SC', shortName: 'Imbabura', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2500000, transferBudget: 550000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#002B7F', secondaryColor: '#C8102E', squad: createGenericSquad(260101, 'Imbabura', 65, '#002B7F', '#C8102E') },
     { id: 2602, name: 'Cumbayá FC', shortName: 'Cumbayá', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2400000, transferBudget: 500000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#FFD100', secondaryColor: '#000000', squad: createGenericSquad(260201, 'Cumbayá', 65, '#FFD100', '#000000') },
-    { id: 2603, name: 'Guayaquil City FC', shortName: 'Guayaquil City', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2700000, transferBudget: 620000, tier: 'Top', teamMorale: 'Contento', primaryColor: '#6CABDD', secondaryColor: '#FFFFFF', squad: buildSquad(2603, 'Guayaquil City', 66, '#6CABDD', '#FFFFFF', [
+    { id: 2603, name: 'Guayaquil City FC', shortName: 'Guayaquil City', logo: '', leagueId: LeagueId.LIGA_ECUADOR, budget: 5500000, transferBudget: 1400000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#6CABDD', secondaryColor: '#FFFFFF', squad: buildSquad(2603, 'Guayaquil City', 68, '#6CABDD', '#FFFFFF', [
             { name: 'Jorge Pinos', position: 'POR', rating: 68, value: 400000, wage: 7500, morale: 'Contento', contractYears: 2, age: 37, nationality: 'ECU' },
             { name: 'Rodrigo Perea', position: 'POR', rating: 68, value: 400000, wage: 7500, morale: 'Contento', contractYears: 3, age: 36, nationality: 'ECU' },
             { name: 'Romario Caicedo', position: 'DEF', rating: 68, value: 400000, wage: 7500, morale: 'Contento', contractYears: 4, age: 36, nationality: 'ECU' },
@@ -325,7 +325,7 @@ export const ecuadorExpansionTeams: Team[] = [
             { name: 'Manuel Palma', position: 'DEL', rating: 64, value: 300000, wage: 3500, morale: 'Normal', contractYears: 3, age: 28, nationality: 'ECU' },
             { name: 'Gilmar Napa', position: 'POR', rating: 64, value: 400000, wage: 3500, morale: 'Normal', contractYears: 4, age: 23, nationality: 'ECU' },
         ]) },
-    { id: 2604, name: '9 de Octubre FC', shortName: '9 de Octubre', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2400000, transferBudget: 500000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#6CABDD', secondaryColor: '#FFFFFF', squad: createGenericSquad(260401, '9 de Octubre', 64, '#6CABDD', '#FFFFFF') },
+    { id: 2604, name: '9 de Octubre FC', shortName: '9 de Octubre', logo: '', leagueId: LeagueId.LIGA_ECUADOR, budget: 5000000, transferBudget: 1200000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#6CABDD', secondaryColor: '#FFFFFF', squad: createGenericSquad(260401, '9 de Octubre', 67, '#6CABDD', '#FFFFFF') },
     { id: 2605, name: 'Independiente Juniors', shortName: 'IDV Juniors', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2600000, transferBudget: 600000, tier: 'Mid', teamMorale: 'Contento', primaryColor: '#002B7F', secondaryColor: '#FF1493', squad: createGenericSquad(260501, 'IDV Juniors', 65, '#002B7F', '#FF1493') },
     { id: 2606, name: 'Gualaceo SC', shortName: 'Gualaceo', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2200000, transferBudget: 450000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#00843D', secondaryColor: '#FFD100', squad: createGenericSquad(260601, 'Gualaceo', 64, '#00843D', '#FFD100') },
     { id: 2607, name: 'Chacaritas FC', shortName: 'Chacaritas', logo: '', leagueId: LeagueId.SERIE_B_ECU, budget: 2100000, transferBudget: 420000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#000000', squad: createGenericSquad(260701, 'Chacaritas', 63, '#C8102E', '#000000') },

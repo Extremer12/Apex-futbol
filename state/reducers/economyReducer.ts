@@ -1,10 +1,12 @@
 import { GameState, NewsItem } from '../../types';
 import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
 import {
+    MAX_STADIUM_FACILITY_LEVEL,
     generateSponsorMarket,
-    getMaxStadiumCapacity,
-    getNextStadiumExpansionCapacity,
-    getStadiumExpansionCost,
+    evaluateStadiumExpansionPlan,
+    getFacilityUpgradeBuildWeeks,
+    getFacilityUpgradeCost,
+    getStadiumProjectCost,
     computeInitialWageBudget,
     evaluateFinancialHealth,
     getCreditLimit,
@@ -13,8 +15,9 @@ import {
     evaluateClubFfpSnapshot,
     appendLedgerEntry
 } from '../../services/economy';
+import { getLiveClubPrestigeScore } from '../../services/clubPrestigeEngine';
 import { calculateFanApproval } from '../../services/political';
-import { MEMBERSHIP_POLICY_META } from '../../services/membership';
+import { generateClubMembership, MEMBERSHIP_POLICY_META } from '../../services/membership';
 import type { GameAction } from '../reducer';
 
 export const SPONSOR_REFRESH_COOLDOWN_WEEKS = 4;
@@ -34,6 +37,7 @@ type EconomyAction = Extract<GameAction,
     | { type: 'REMOVE_SPONSOR_OFFER' }
     | { type: 'REFRESH_SPONSOR_MARKET' }
     | { type: 'EXPAND_STADIUM' }
+    | { type: 'UNLOCK_STADIUM_PROJECT' }
     | { type: 'UPDATE_FINANCES' }
     | { type: 'UPDATE_STADIUM' }
 >;
@@ -444,19 +448,19 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
         }
 
         case 'UPGRADE_FACILITY': {
-            const { cost } = action.payload;
-            if (state.stadium.facilityLevel >= 5) return state;
+            if (state.stadium.facilityLevel >= MAX_STADIUM_FACILITY_LEVEL) return state;
             if ((state.stadium.facilityConstructionWeeks || 0) > 0) return state;
+            const nextLevel = state.stadium.facilityLevel + 1;
+            const cost = getFacilityUpgradeCost(nextLevel, state.team.tier, state.team.leagueId);
             if (state.finances.balance < cost) return state;
 
-            const nextLevel = state.stadium.facilityLevel + 1;
             const newBalance = state.finances.balance - cost;
-            const buildWeeks = 6;
+            const buildWeeks = getFacilityUpgradeBuildWeeks(nextLevel);
 
             const newsItem: NewsItem = {
                 id: `stadium_facility_${Date.now()}`,
-                headline: 'Remodelación de Palcos VIP Iniciada',
-                body: `Comenzaron las obras para modernizar los palcos VIP de ${state.stadium.name} al Nivel ${nextLevel}. Finalización estimada en ${buildWeeks} semanas.`,
+                headline: `Modernización de Estadio a Nivel ${nextLevel}`,
+                body: `Comenzaron las obras de infraestructura, accesos y hospitalidad VIP en ${state.stadium.name} hacia el Nivel ${nextLevel}/${MAX_STADIUM_FACILITY_LEVEL}. Finalización estimada en ${buildWeeks} semanas.`,
                 date: formatDate(state.currentDate),
                 type: 'institutional',
                 sourceName: 'Comunicado Oficial'
@@ -473,7 +477,7 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
                         week: state.currentWeek,
                         date: formatDate(state.currentDate),
                         category: 'stadium',
-                        label: `Modernización Palcos VIP Nivel ${nextLevel}`,
+                        label: `Modernización Estadio Nivel ${nextLevel}/${MAX_STADIUM_FACILITY_LEVEL}`,
                         amount: -cost,
                         balanceAfter: newBalance
                     })
@@ -481,6 +485,7 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
                 stadium: {
                     ...state.stadium,
                     facilityConstructionWeeks: buildWeeks,
+                    facilityTotalWeeks: buildWeeks,
                     pendingFacilityLevel: nextLevel
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 25)
@@ -511,42 +516,96 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
             };
         }
 
-        case 'EXPAND_STADIUM': {
-            const maxCap = getMaxStadiumCapacity(state.team.leagueId);
-            if (state.stadium.capacity >= maxCap) return state;
-            if ((state.stadium.constructionWeeksRemaining || 0) > 0) return state;
-            const expansionCost = getStadiumExpansionCost(state.stadium.capacity, state.team.tier, state.team.leagueId);
-            const expansionCapacity = getNextStadiumExpansionCapacity(state.stadium.capacity, state.team.leagueId);
-            if (expansionCapacity <= state.stadium.capacity) return state;
-            if (state.finances.balance < expansionCost) return state;
+        case 'UNLOCK_STADIUM_PROJECT': {
+            const { project } = action.payload;
+            if (project === 'land_acquisition' && state.stadium.landAcquired) return state;
+            if (project === 'coliseum_project' && state.stadium.coliseumProjectApproved) return state;
 
-            const buildWeeks = 10;
+            const projectCost = getStadiumProjectCost(project, state.team.leagueId);
+            if (state.finances.balance < projectCost) return state;
+
+            const newBalance = state.finances.balance - projectCost;
+            const projectLabel = project === 'land_acquisition'
+                ? 'Adquisición de Terrenos y Permiso Urbano'
+                : 'Proyecto Nuevo Coliseo / Remodelación Integral';
 
             return {
                 ...state,
                 finances: {
                     ...state.finances,
-                    balance: state.finances.balance - expansionCost,
-                    balanceHistory: [...state.finances.balanceHistory, state.finances.balance - expansionCost],
+                    balance: newBalance,
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_proj_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'stadium',
+                        label: projectLabel,
+                        amount: -projectCost,
+                        balanceAfter: newBalance
+                    })
+                },
+                stadium: {
+                    ...state.stadium,
+                    landAcquired: project === 'land_acquisition' ? true : state.stadium.landAcquired,
+                    coliseumProjectApproved: project === 'coliseum_project' ? true : state.stadium.coliseumProjectApproved,
+                },
+                newsFeed: [{
+                    id: `stadium_project_${Date.now()}`,
+                    headline: `${projectLabel} Aprobado`,
+                    body: `La Comisión Directiva aprobó la inversión de ${formatCurrency(projectCost)} para habilitar el siguiente tramo estructural de ${state.stadium.name}.`,
+                    date: formatDate(state.currentDate),
+                    type: 'institutional' as const,
+                    sourceName: 'Comunicado Oficial'
+                }, ...state.newsFeed].slice(0, 25)
+            };
+        }
+
+        case 'EXPAND_STADIUM': {
+            if ((state.stadium.constructionWeeksRemaining || 0) > 0) return state;
+            const activeMembers = (state.membership || generateClubMembership(state.team, state.stadium)).activeMembers;
+            const prestigeScore = getLiveClubPrestigeScore({
+                team: state.team,
+                seasonHistory: state.seasonHistory,
+                leagueTables: state.leagueTables,
+            });
+            const plan = evaluateStadiumExpansionPlan({
+                stadium: state.stadium,
+                team: state.team,
+                activeMembers,
+                prestigeScore,
+            });
+            if (plan.isMaxReached || !plan.canStart || plan.nextCapacity <= state.stadium.capacity) return state;
+            if (state.finances.balance < plan.cost) return state;
+
+            const newBalance = state.finances.balance - plan.cost;
+
+            return {
+                ...state,
+                finances: {
+                    ...state.finances,
+                    balance: newBalance,
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
                     ledger: appendLedgerEntry(state.finances.ledger, {
                         id: `led_exp_${Date.now()}`,
                         week: state.currentWeek,
                         date: formatDate(state.currentDate),
                         category: 'stadium',
-                        label: `Ampliación gradas (${expansionCapacity.toLocaleString()} esp.)`,
-                        amount: -expansionCost,
-                        balanceAfter: state.finances.balance - expansionCost
+                        label: `${plan.trancheName} (${plan.nextCapacity.toLocaleString()} esp.)`,
+                        amount: -plan.cost,
+                        balanceAfter: newBalance
                     })
                 },
                 stadium: {
                     ...state.stadium,
-                    constructionWeeksRemaining: buildWeeks,
-                    pendingExpansionCapacity: expansionCapacity
+                    constructionWeeksRemaining: plan.buildWeeks,
+                    constructionTotalWeeks: plan.buildWeeks,
+                    pendingExpansionCapacity: plan.nextCapacity
                 },
                 newsFeed: [{
                     id: `stadium_expansion_${Date.now()}`,
                     headline: 'Obras de Ampliación Iniciadas',
-                    body: `Arrancó la ampliación del ${state.stadium.name} hacia ${expansionCapacity.toLocaleString()} espectadores (${buildWeeks} semanas de obra).`,
+                    body: `Arrancó ${plan.trancheName} en ${state.stadium.name} hacia ${plan.nextCapacity.toLocaleString()} espectadores (${plan.buildWeeks} semanas de obra).`,
                     date: formatDate(state.currentDate),
                     type: 'institutional' as const,
                     sourceName: 'Comunicado Oficial'

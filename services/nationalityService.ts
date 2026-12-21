@@ -288,6 +288,7 @@ export function ensureSquadNationalities(
         isGenericClub?: boolean;
         clubCountry?: PlayerNationality;
         seasonOffset?: number;
+        forceBase2026Age?: boolean;
         originalById?: Map<number, { player: Player; leagueId: LeagueId | GuestConfederationLeagueId; isGeneric: boolean; clubCountry?: PlayerNationality }>;
     }
 ): Player[] {
@@ -313,8 +314,8 @@ export function ensureSquadNationalities(
         let resolvedAge = player.age;
         if (origEntry) {
             resolvedAge = resolveBase2026Age(origEntry.player, effectiveLeague, origEntry.isGeneric) + seasonOffset;
-        } else if (realMeta?.age2026 !== undefined) {
-            resolvedAge = realMeta.age2026 + seasonOffset;
+        } else if (options?.forceBase2026Age) {
+            resolvedAge = resolveBase2026Age(player, effectiveLeague, isGeneric) + seasonOffset;
         } else if (!resolvedAge || resolvedAge <= 0) {
             resolvedAge = resolveBase2026Age(player, effectiveLeague, isGeneric);
         }

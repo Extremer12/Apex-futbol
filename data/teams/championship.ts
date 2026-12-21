@@ -3,7 +3,7 @@ import { createTeamLogo, TEAM_LOGOS } from './squadHelpers';
 
 export const championshipTeams: Team[] = [
   {
-    id: 101, name: 'Leeds United', logo: createTeamLogo(TEAM_LOGOS['Leeds United'], 'Leeds United'), leagueId: LeagueId.CHAMPIONSHIP, budget: 45000000, transferBudget: 15000000, tier: 'Top', teamMorale: 'Feliz',
+    id: 101, name: 'Leeds United', logo: createTeamLogo(TEAM_LOGOS['Leeds United'], 'Leeds United'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 95000000, transferBudget: 32000000, tier: 'Mid', teamMorale: 'Feliz',
     primaryColor: '#FFFFFF', secondaryColor: '#FFCD00',
     squad: [
       { id: 10101, name: 'I. Meslier', position: 'POR', rating: 78, potential: 82, age: 24, value: 12000000, wage: 45000, morale: 'Feliz', contractYears: 3 },
@@ -62,7 +62,7 @@ export const championshipTeams: Team[] = [
     ]
   },
   {
-    id: 113, name: 'Sunderland', logo: createTeamLogo(TEAM_LOGOS['Sunderland'], 'Sunderland'), leagueId: LeagueId.CHAMPIONSHIP, budget: 30000000, transferBudget: 9000000, tier: 'Top', teamMorale: 'Feliz',
+    id: 113, name: 'Sunderland', logo: createTeamLogo(TEAM_LOGOS['Sunderland'], 'Sunderland'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 75000000, transferBudget: 24000000, tier: 'Lower', teamMorale: 'Feliz',
     primaryColor: '#FF0000', secondaryColor: '#FFFFFF',
     squad: [
       { id: 11301, name: 'A. Patterson', position: 'POR', rating: 78, potential: 84, age: 24, value: 10000000, wage: 35000, morale: 'Feliz', contractYears: 4 },
@@ -169,7 +169,7 @@ export const championshipTeams: Team[] = [
     ]
   },
   {
-    id: 108, name: 'Coventry City', logo: createTeamLogo(TEAM_LOGOS['Coventry City'], 'Coventry City'), leagueId: LeagueId.CHAMPIONSHIP, budget: 22000000, transferBudget: 6000000, tier: 'Mid', teamMorale: 'Contento',
+    id: 108, name: 'Coventry City', logo: createTeamLogo(TEAM_LOGOS['Coventry City'], 'Coventry City'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 70000000, transferBudget: 22000000, tier: 'Lower', teamMorale: 'Feliz',
     primaryColor: '#CC0000', secondaryColor: '#FFFFFF',
     squad: [
       { id: 10801, name: 'O. Dovin', position: 'POR', rating: 76, potential: 81, age: 22, value: 5500000, wage: 22000, morale: 'Feliz', contractYears: 4 },
@@ -222,7 +222,7 @@ export const championshipTeams: Team[] = [
     ]
   },
   {
-    id: 107, name: 'Hull City', logo: createTeamLogo(TEAM_LOGOS['Hull City'], 'Hull City'), leagueId: LeagueId.CHAMPIONSHIP, budget: 18000000, transferBudget: 4500000, tier: 'Lower', teamMorale: 'Normal',
+    id: 107, name: 'Hull City', logo: createTeamLogo(TEAM_LOGOS['Hull City'], 'Hull City'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 62000000, transferBudget: 18000000, tier: 'Lower', teamMorale: 'Feliz',
     primaryColor: '#F5A12D', secondaryColor: '#000000',
     squad: [
       { id: 10701, name: 'I. Pandur', position: 'POR', rating: 75, potential: 79, age: 24, value: 4000000, wage: 20000, morale: 'Normal', contractYears: 3 },

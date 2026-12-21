@@ -1715,7 +1715,7 @@ export const ligaArgentinaTeams: Team[] = [
         id: 732,
         name: "Aldosivi (Mar del Plata)",
         logo: '',
-        leagueId: LeagueId.LIGA_ARGENTINA,
+        leagueId: LeagueId.PRIMERA_NACIONAL,
         zone: 'B',
         budget: 5000000,
         transferBudget: 1500000,
@@ -1776,7 +1776,7 @@ export const ligaArgentinaTeams: Team[] = [
         id: 751,
         name: "San Martín (San Juan)",
         logo: '',
-        leagueId: LeagueId.LIGA_ARGENTINA,
+        leagueId: LeagueId.PRIMERA_NACIONAL,
         zone: 'B',
         budget: 5000000,
         transferBudget: 1500000,
@@ -1961,7 +1961,7 @@ export const primeraNacionalTeams: Team[] = [
             { name: 'Francisco Ilarregui', position: 'DEL', rating: 62, value: 150000, wage: 2500, morale: 'Normal', contractYears: 3, age: 29, nationality: 'ARG' },
             { name: 'Braian Duarte', position: 'DEL', rating: 62, value: 150000, wage: 2500, morale: 'Normal', contractYears: 4, age: 27, nationality: 'ARG' },
         ]) },
-    { id: 767, name: 'Colón (Santa Fe)', logo: '', leagueId: LeagueId.PRIMERA_NACIONAL, zone: 'A', budget: 3500000, transferBudget: 750000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#000000', squad: buildPnSquad(767, 'Colon', 71, [
+    { id: 767, name: 'Colón (Santa Fe)', logo: '', leagueId: LeagueId.LIGA_ARGENTINA, zone: 'B', budget: 4800000, transferBudget: 1200000, tier: 'Mid', teamMorale: 'Feliz', primaryColor: '#C8102E', secondaryColor: '#000000', squad: buildPnSquad(767, 'Colon', 71, [
             { name: 'Tomás Giménez', position: 'POR', rating: 73, value: 1350000, wage: 12000, morale: 'Contento', contractYears: 2, age: 28, nationality: 'ARG' },
             { name: 'Matías Budiño', position: 'POR', rating: 73, value: 1050000, wage: 12000, morale: 'Contento', contractYears: 3, age: 31, nationality: 'ARG' },
             { name: 'Pier Barrios', position: 'DEF', rating: 73, value: 700000, wage: 12000, morale: 'Contento', contractYears: 4, age: 36, nationality: 'ARG' },
@@ -2081,7 +2081,7 @@ export const primeraNacionalTeams: Team[] = [
             { name: 'Franco Garcia', position: 'DEL', rating: 67, value: 550000, wage: 5000, morale: 'Normal', contractYears: 3, age: 28, nationality: 'URU' },
             { name: 'Lautaro Parisi', position: 'DEL', rating: 67, value: 400000, wage: 5000, morale: 'Normal', contractYears: 4, age: 32, nationality: 'ARG' },
         ]) },
-    { id: 728, name: 'Gimnasia y Esgrima (Mendoza)', logo: '', leagueId: LeagueId.PRIMERA_NACIONAL, zone: 'A', budget: 1400000, transferBudget: 250000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: buildPnSquad(728, 'Gimnasia Mza', 68, [
+    { id: 728, name: 'Gimnasia y Esgrima (Mendoza)', logo: '', leagueId: LeagueId.LIGA_ARGENTINA, zone: 'B', budget: 4200000, transferBudget: 1000000, tier: 'Lower', teamMorale: 'Contento', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: buildPnSquad(728, 'Gimnasia Mza', 68, [
             { name: 'César Rigamonti', position: 'POR', rating: 70, value: 450000, wage: 8500, morale: 'Contento', contractYears: 2, age: 39, nationality: 'ARG' },
             { name: 'Lautaro Petruchi', position: 'POR', rating: 70, value: 900000, wage: 8500, morale: 'Contento', contractYears: 3, age: 28, nationality: 'ARG' },
             { name: 'Ezequiel Muñoz', position: 'DEF', rating: 70, value: 450000, wage: 8500, morale: 'Contento', contractYears: 4, age: 36, nationality: 'ARG' },

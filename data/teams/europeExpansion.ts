@@ -222,7 +222,7 @@ export const primeiraLigaTeams: Team[] = [
             { name: 'Miguel Puche', position: 'DEL', rating: 67, value: 700000, wage: 6500, morale: 'Normal', contractYears: 3, age: 25, nationality: 'ESP' },
             { name: 'Gabrijel Rukavina', position: 'DEL', rating: 67, value: 800000, wage: 6500, morale: 'Normal', contractYears: 4, age: 22, nationality: 'CRO' },
         ]) },
-    { id: 2013, name: 'Boavista FC', shortName: 'Boavista', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 11000000, transferBudget: 3000000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: createGenericSquad(201301, 'Boavista', 69, '#000000', '#FFFFFF') },
+    { id: 2013, name: 'Boavista FC', shortName: 'Boavista', logo: '', leagueId: LeagueId.LIGA_PORTUGAL_2, budget: 5500000, transferBudget: 1500000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: createGenericSquad(201301, 'Boavista', 69, '#000000', '#FFFFFF') },
     { id: 2014, name: 'CD Santa Clara', shortName: 'Santa Clara', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 11000000, transferBudget: 3000000, tier: 'Lower', teamMorale: 'Contento', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: buildSquad(2014, 'Santa Clara', 70, '#C8102E', '#FFFFFF', [
             { name: 'Lucas França', position: 'POR', rating: 72, value: 1200000, wage: 13500, morale: 'Contento', contractYears: 2, age: 30, nationality: 'BRA' },
             { name: 'Neneca', position: 'POR', rating: 72, value: 1900000, wage: 13500, morale: 'Contento', contractYears: 3, age: 23, nationality: 'BRA' },
@@ -283,7 +283,7 @@ export const primeiraLigaTeams: Team[] = [
             { name: 'Jeremy Arévalo', position: 'DEL', rating: 67, value: 800000, wage: 6500, morale: 'Normal', contractYears: 3, age: 21, nationality: 'ECU' },
             { name: 'Rodrigo Dudok', position: 'DEL', rating: 67, value: 800000, wage: 6500, morale: 'Normal', contractYears: 4, age: 19, nationality: 'URU' },
         ]) },
-    { id: 2017, name: 'AVS Futebol SAD', shortName: 'AVS', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 9000000, transferBudget: 2500000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: buildSquad(2017, 'AVS', 68, '#C8102E', '#FFFFFF', [
+    { id: 2017, name: 'AVS Futebol SAD', shortName: 'AVS', logo: '', leagueId: LeagueId.LIGA_PORTUGAL_2, budget: 4800000, transferBudget: 1300000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#C8102E', secondaryColor: '#FFFFFF', squad: buildSquad(2017, 'AVS', 68, '#C8102E', '#FFFFFF', [
             { name: 'Raul', position: 'POR', rating: 70, value: 900000, wage: 10500, morale: 'Contento', contractYears: 2, age: 29, nationality: 'BRA' },
             { name: 'Daniel Rebollo', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 3, age: 27, nationality: 'ESP' },
             { name: 'Carlos Ponck', position: 'DEF', rating: 70, value: 600000, wage: 10500, morale: 'Contento', contractYears: 4, age: 36 },
@@ -303,7 +303,7 @@ export const primeiraLigaTeams: Team[] = [
             { name: 'Talles Wander', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 3, age: 23, nationality: 'BRA' },
             { name: 'Rafael Lobato', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 4, age: 20, nationality: 'BRA' },
         ]) },
-    { id: 2018, name: 'SC Farense', shortName: 'Farense', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 9000000, transferBudget: 2500000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#111827', secondaryColor: '#FFFFFF', squad: buildSquad(2018, 'Farense', 68, '#111827', '#FFFFFF', [
+    { id: 2018, name: 'SC Farense', shortName: 'Farense', logo: '', leagueId: LeagueId.LIGA_PORTUGAL_2, budget: 4800000, transferBudget: 1300000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#111827', secondaryColor: '#FFFFFF', squad: buildSquad(2018, 'Farense', 68, '#111827', '#FFFFFF', [
             { name: 'Fabijan Buntic', position: 'POR', rating: 70, value: 900000, wage: 10500, morale: 'Contento', contractYears: 2, age: 29, nationality: 'CRO' },
             { name: 'Jakob Tannander', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 3, age: 26, nationality: 'SWE' },
             { name: 'Gonçalo Silva', position: 'DEF', rating: 70, value: 600000, wage: 10500, morale: 'Contento', contractYears: 4, age: 35, nationality: 'POR' },
@@ -545,7 +545,7 @@ export const eredivisieTeams: Team[] = [
             { name: 'Lequincio Zeefuik', position: 'DEL', rating: 68, value: 1000000, wage: 7500, morale: 'Normal', contractYears: 3, age: 22, nationality: 'NED' },
             { name: 'David Stockbrink', position: 'DEL', rating: 68, value: 800000, wage: 7500, morale: 'Normal', contractYears: 4, age: 24 },
         ]) },
-    { id: 2113, name: 'Heracles Almelo', shortName: 'Heracles', logo: '', leagueId: LeagueId.EREDIVISIE, budget: 12000000, transferBudget: 3500000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: buildSquad(2113, 'Heracles', 69, '#000000', '#FFFFFF', [
+    { id: 2113, name: 'Heracles Almelo', shortName: 'Heracles', logo: '', leagueId: LeagueId.EERSTEDIVISIE, budget: 6000000, transferBudget: 1700000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#000000', secondaryColor: '#FFFFFF', squad: buildSquad(2113, 'Heracles', 69, '#000000', '#FFFFFF', [
             { name: 'Fabian De Keijzer', position: 'POR', rating: 71, value: 1300000, wage: 12000, morale: 'Contento', contractYears: 2, age: 26, nationality: 'NED' },
             { name: 'Timo Jansink', position: 'POR', rating: 71, value: 1600000, wage: 12000, morale: 'Contento', contractYears: 3, age: 23, nationality: 'NED' },
             { name: 'Mike te Wierik', position: 'DEF', rating: 71, value: 700000, wage: 12000, morale: 'Contento', contractYears: 4, age: 34, nationality: 'NED' },
@@ -605,7 +605,7 @@ export const eredivisieTeams: Team[] = [
             { name: 'Elias Sörensen', position: 'DEL', rating: 67, value: 700000, wage: 6500, morale: 'Normal', contractYears: 3, age: 27, nationality: 'DEN' },
             { name: 'Dylan Mbayo', position: 'DEL', rating: 67, value: 700000, wage: 6500, morale: 'Normal', contractYears: 4, age: 25, nationality: 'BEL' },
         ]) },
-    { id: 2116, name: 'NAC Breda', shortName: 'NAC Breda', logo: '', leagueId: LeagueId.EREDIVISIE, budget: 11500000, transferBudget: 3200000, tier: 'Lower', teamMorale: 'Contento', primaryColor: '#FFD100', secondaryColor: '#111827', squad: buildSquad(2116, 'NAC Breda', 69, '#FFD100', '#111827', [
+    { id: 2116, name: 'NAC Breda', shortName: 'NAC Breda', logo: '', leagueId: LeagueId.EERSTEDIVISIE, budget: 5800000, transferBudget: 1600000, tier: 'Top', teamMorale: 'Contento', primaryColor: '#FFD100', secondaryColor: '#111827', squad: buildSquad(2116, 'NAC Breda', 69, '#FFD100', '#111827', [
             { name: 'Kostas Lamprou', position: 'POR', rating: 71, value: 700000, wage: 12000, morale: 'Contento', contractYears: 2, age: 35, nationality: 'GRE' },
             { name: 'Roy Kortsmit', position: 'POR', rating: 71, value: 700000, wage: 12000, morale: 'Contento', contractYears: 3, age: 34, nationality: 'NED' },
             { name: 'Boyd Lucassen', position: 'DEF', rating: 71, value: 1300000, wage: 12000, morale: 'Contento', contractYears: 4, age: 28, nationality: 'NED' },
@@ -625,7 +625,7 @@ export const eredivisieTeams: Team[] = [
             { name: 'Moussa Soumano', position: 'DEL', rating: 67, value: 800000, wage: 6500, morale: 'Normal', contractYears: 3, age: 21, nationality: 'FRA' },
             { name: 'Pepijn Reulen', position: 'DEL', rating: 67, value: 800000, wage: 6500, morale: 'Normal', contractYears: 4, age: 18, nationality: 'NED' },
         ]) },
-    { id: 2117, name: 'FC Volendam', shortName: 'Volendam', logo: '', leagueId: LeagueId.EREDIVISIE, budget: 10000000, transferBudget: 2800000, tier: 'Lower', teamMorale: 'Normal', primaryColor: '#F97316', secondaryColor: '#111827', squad: buildSquad(2117, 'Volendam', 68, '#F97316', '#111827', [
+    { id: 2117, name: 'FC Volendam', shortName: 'Volendam', logo: '', leagueId: LeagueId.EERSTEDIVISIE, budget: 5200000, transferBudget: 1400000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#F97316', secondaryColor: '#111827', squad: buildSquad(2117, 'Volendam', 68, '#F97316', '#111827', [
             { name: 'Hidde Jurjus', position: 'POR', rating: 70, value: 900000, wage: 10500, morale: 'Contento', contractYears: 2, age: 32, nationality: 'NED' },
             { name: 'Dion Vlak', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 3, age: 25, nationality: 'NED' },
             { name: 'Mawouna Amevor', position: 'DEF', rating: 70, value: 600000, wage: 10500, morale: 'Contento', contractYears: 4, age: 35, nationality: 'TOG' },
@@ -748,7 +748,7 @@ export const ligaPortugal2Teams: Team[] = [
             { name: 'Midana Bigna Soares Cassama', position: 'DEL', rating: 65, value: 400000, wage: 4500, morale: 'Normal', contractYears: 3, age: 24 },
             { name: 'Paulo Campos', position: 'DEL', rating: 65, value: 400000, wage: 4500, morale: 'Normal', contractYears: 4, age: 27, nationality: 'POR' },
         ]) },
-    { id: 2905, name: 'CS Marítimo', shortName: 'Marítimo', logo: '', leagueId: LeagueId.LIGA_PORTUGAL_2, budget: 5000000, transferBudget: 1400000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#00843D', secondaryColor: '#C8102E', squad: buildSquad(2905, 'Marítimo', 67, '#00843D', '#C8102E', [
+    { id: 2905, name: 'CS Marítimo', shortName: 'Marítimo', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 10000000, transferBudget: 2800000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#00843D', secondaryColor: '#C8102E', squad: buildSquad(2905, 'Marítimo', 69, '#00843D', '#C8102E', [
             { name: 'Alfonso Pastor', position: 'POR', rating: 69, value: 1000000, wage: 9000, morale: 'Contento', contractYears: 2, age: 26, nationality: 'ESP' },
             { name: 'Fran Vieites', position: 'POR', rating: 69, value: 1000000, wage: 9000, morale: 'Contento', contractYears: 3, age: 27, nationality: 'ESP' },
             { name: 'Igor Julião', position: 'DEF', rating: 69, value: 800000, wage: 9000, morale: 'Contento', contractYears: 4, age: 32, nationality: 'BRA' },
@@ -788,7 +788,7 @@ export const ligaPortugal2Teams: Team[] = [
             { name: 'José Manuel Costa Sacramento', position: 'DEL', rating: 65, value: 400000, wage: 4500, morale: 'Normal', contractYears: 3, age: 24 },
             { name: 'João Sidónio', position: 'DEF', rating: 65, value: 400000, wage: 4500, morale: 'Normal', contractYears: 4, age: 27, nationality: 'POR' },
         ]) },
-    { id: 2907, name: 'Académico de Viseu', shortName: 'Ac. Viseu', logo: '', leagueId: LeagueId.LIGA_PORTUGAL_2, budget: 4200000, transferBudget: 1200000, tier: 'Mid', teamMorale: 'Normal', primaryColor: '#111827', secondaryColor: '#FFFFFF', squad: buildSquad(2907, 'Ac. Viseu', 67, '#111827', '#FFFFFF', [
+    { id: 2907, name: 'Académico de Viseu', shortName: 'Ac. Viseu', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 9000000, transferBudget: 2500000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#111827', secondaryColor: '#FFFFFF', squad: buildSquad(2907, 'Ac. Viseu', 68, '#111827', '#FFFFFF', [
             { name: 'Juan Soriano', position: 'POR', rating: 69, value: 800000, wage: 9000, morale: 'Contento', contractYears: 2, age: 29, nationality: 'ESP' },
             { name: 'Marcos Lavín', position: 'POR', rating: 69, value: 800000, wage: 9000, morale: 'Contento', contractYears: 3, age: 30, nationality: 'ESP' },
             { name: 'Niklaos Michelis', position: 'DEF', rating: 69, value: 1000000, wage: 9000, morale: 'Contento', contractYears: 4, age: 25, nationality: 'GRE' },
@@ -829,7 +829,7 @@ export const ligaPortugal2Teams: Team[] = [
             { name: 'Dany Jean', position: 'DEL', rating: 64, value: 300000, wage: 3500, morale: 'Normal', contractYears: 3, age: 24 },
             { name: 'Vando Félix', position: 'DEL', rating: 64, value: 300000, wage: 3500, morale: 'Normal', contractYears: 4, age: 24 },
         ]) },
-    { id: 2910, name: 'FC Alverca', shortName: 'Alverca', logo: '', leagueId: LeagueId.LIGA_PORTUGAL_2, budget: 4000000, transferBudget: 1100000, tier: 'Mid', teamMorale: 'Contento', primaryColor: '#0033A0', secondaryColor: '#C8102E', squad: buildSquad(2910, 'Alverca', 66, '#0033A0', '#C8102E', [
+    { id: 2910, name: 'FC Alverca', shortName: 'Alverca', logo: '', leagueId: LeagueId.PRIMEIRA_LIGA, budget: 8800000, transferBudget: 2400000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#0033A0', secondaryColor: '#C8102E', squad: buildSquad(2910, 'Alverca', 68, '#0033A0', '#C8102E', [
             { name: 'André Paulo', position: 'POR', rating: 68, value: 600000, wage: 7500, morale: 'Contento', contractYears: 2, age: 29, nationality: 'POR' },
             { name: 'Jhonatan', position: 'POR', rating: 68, value: 400000, wage: 7500, morale: 'Contento', contractYears: 3, age: 35, nationality: 'BRA' },
             { name: 'Sergi Gómez', position: 'DEF', rating: 68, value: 400000, wage: 7500, morale: 'Contento', contractYears: 4, age: 34, nationality: 'ESP' },
@@ -1032,7 +1032,7 @@ export const eersteDivisieTeams: Team[] = [
             { name: 'Jesse Van De Haar', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 3, age: 21, nationality: 'NED' },
             { name: 'Yorem Van Der Veen', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 4, age: 21, nationality: 'NED' },
         ]) },
-    { id: 2802, name: 'Almere City FC', shortName: 'Almere City', logo: '', leagueId: LeagueId.EERSTEDIVISIE, budget: 6200000, transferBudget: 1700000, tier: 'Top', teamMorale: 'Normal', primaryColor: '#D2122E', secondaryColor: '#111827', squad: buildSquad(2802, 'Almere City', 68, '#D2122E', '#111827', [
+    { id: 2802, name: 'Almere City FC', shortName: 'Almere City', logo: '', leagueId: LeagueId.EREDIVISIE, budget: 11500000, transferBudget: 3200000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#D2122E', secondaryColor: '#111827', squad: buildSquad(2802, 'Almere City', 69, '#D2122E', '#111827', [
             { name: 'Wessel Speel', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 2, age: 25, nationality: 'NED' },
             { name: 'Joël Van Der Wilt', position: 'POR', rating: 70, value: 1400000, wage: 10500, morale: 'Contento', contractYears: 3, age: 22, nationality: 'NED' },
             { name: 'Jamie Lawrence', position: 'DEF', rating: 70, value: 600000, wage: 10500, morale: 'Contento', contractYears: 4, age: 34, nationality: 'WAL' },
@@ -1052,7 +1052,7 @@ export const eersteDivisieTeams: Team[] = [
             { name: 'Emanuel Poku', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 3, age: 21, nationality: 'NED' },
             { name: 'Marley Dors', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 4, age: 21 },
         ]) },
-    { id: 2803, name: 'SC Cambuur', shortName: 'Cambuur', logo: '', leagueId: LeagueId.EERSTEDIVISIE, budget: 5800000, transferBudget: 1600000, tier: 'Top', teamMorale: 'Contento', primaryColor: '#FFD100', secondaryColor: '#0033A0', squad: buildSquad(2803, 'Cambuur', 68, '#FFD100', '#0033A0', [
+    { id: 2803, name: 'SC Cambuur', shortName: 'Cambuur', logo: '', leagueId: LeagueId.EREDIVISIE, budget: 11000000, transferBudget: 3000000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#FFD100', secondaryColor: '#0033A0', squad: buildSquad(2803, 'Cambuur', 69, '#FFD100', '#0033A0', [
             { name: 'Luca Plogmann', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 2, age: 26, nationality: 'GER' },
             { name: 'Thijs Jansen', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 3, age: 25, nationality: 'NED' },
             { name: 'Rik Mulders', position: 'DEF', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 4, age: 26, nationality: 'NED' },
@@ -1072,7 +1072,7 @@ export const eersteDivisieTeams: Team[] = [
             { name: 'Wiebe Kooistra', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 3, age: 20, nationality: 'NED' },
             { name: 'Skye Vink', position: 'DEL', rating: 66, value: 700000, wage: 5500, morale: 'Normal', contractYears: 4, age: 20, nationality: 'NED' },
         ]) },
-    { id: 2804, name: 'ADO Den Haag', shortName: 'ADO Den Haag', logo: '', leagueId: LeagueId.EERSTEDIVISIE, budget: 5800000, transferBudget: 1600000, tier: 'Top', teamMorale: 'Contento', primaryColor: '#00843D', secondaryColor: '#FFD100', squad: buildSquad(2804, 'ADO Den Haag', 68, '#00843D', '#FFD100', [
+    { id: 2804, name: 'ADO Den Haag', shortName: 'ADO Den Haag', logo: '', leagueId: LeagueId.EREDIVISIE, budget: 11500000, transferBudget: 3200000, tier: 'Lower', teamMorale: 'Feliz', primaryColor: '#00843D', secondaryColor: '#FFD100', squad: buildSquad(2804, 'ADO Den Haag', 69, '#00843D', '#FFD100', [
             { name: 'Niclas Thiede', position: 'POR', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 2, age: 27, nationality: 'GER' },
             { name: 'Kilian Nikiema', position: 'POR', rating: 70, value: 1400000, wage: 10500, morale: 'Contento', contractYears: 3, age: 23, nationality: 'BFA' },
             { name: 'Sekou Sylla', position: 'DEF', rating: 70, value: 1100000, wage: 10500, morale: 'Contento', contractYears: 4, age: 27, nationality: 'GUI' },

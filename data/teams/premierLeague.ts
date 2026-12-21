@@ -180,7 +180,7 @@ export const premierLeagueTeams: Team[] = [
     ],
   },
   {
-    id: 9, name: 'West Ham', logo: createTeamLogo(TEAM_LOGOS['West Ham'], 'West Ham'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 150, transferBudget: 40, tier: 'Mid', teamMorale: 'Normal',
+    id: 9, name: 'West Ham', logo: createTeamLogo(TEAM_LOGOS['West Ham'], 'West Ham'), leagueId: LeagueId.CHAMPIONSHIP, budget: 35000000, transferBudget: 10000000, tier: 'Top', teamMorale: 'Normal',
     primaryColor: '#7A263A', secondaryColor: '#1BB1E7',
     squad: [
       { id: 901, name: 'J. Bowen', position: 'DEL', rating: 82, value: 50, wage: 120000, morale: 'Contento', contractYears: 4 },
@@ -351,7 +351,7 @@ export const premierLeagueTeams: Team[] = [
     ]
   },
   {
-    id: 17, name: 'Wolves', logo: createTeamLogo(TEAM_LOGOS['Wolverhampton'], 'Wolverhampton'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 100, transferBudget: 30, tier: 'Lower', teamMorale: 'Normal',
+    id: 17, name: 'Wolves', logo: createTeamLogo(TEAM_LOGOS['Wolverhampton'], 'Wolverhampton'), leagueId: LeagueId.CHAMPIONSHIP, budget: 30000000, transferBudget: 8000000, tier: 'Top', teamMorale: 'Normal',
     primaryColor: '#FDB913', secondaryColor: '#231F20',
     squad: [
       { id: 1702, name: 'M. Cunha', position: 'DEL', rating: 81, value: 55, wage: 100000, morale: 'Contento', contractYears: 4 },
@@ -394,7 +394,7 @@ export const premierLeagueTeams: Team[] = [
     ]
   },
   {
-    id: 19, name: 'Leicester City', logo: createTeamLogo(TEAM_LOGOS['Leicester City'], 'Leicester City'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 70, transferBudget: 20, tier: 'Lower', teamMorale: 'Contento',
+    id: 19, name: 'Leicester City', logo: createTeamLogo(TEAM_LOGOS['Leicester City'], 'Leicester City'), leagueId: LeagueId.CHAMPIONSHIP, budget: 28000000, transferBudget: 7500000, tier: 'Top', teamMorale: 'Contento',
     primaryColor: '#0053A0', secondaryColor: '#FDB913',
     squad: [
       { id: 1901, name: 'K. Dewsbury-Hall', position: 'CEN', rating: 78, value: 30, wage: 75000, morale: 'Contento', contractYears: 3 },
@@ -416,7 +416,7 @@ export const premierLeagueTeams: Team[] = [
     ]
   },
   {
-    id: 20, name: 'Southampton', logo: createTeamLogo(TEAM_LOGOS['Southampton'], 'Southampton'), leagueId: LeagueId.PREMIER_LEAGUE, budget: 60, transferBudget: 18, tier: 'Lower', teamMorale: 'Contento',
+    id: 20, name: 'Southampton', logo: createTeamLogo(TEAM_LOGOS['Southampton'], 'Southampton'), leagueId: LeagueId.CHAMPIONSHIP, budget: 24000000, transferBudget: 6500000, tier: 'Mid', teamMorale: 'Contento',
     primaryColor: '#D71920', secondaryColor: '#130C0E',
     squad: [
       { id: 2001, name: 'K. Walker-Peters', position: 'DEF', rating: 77, value: 20, wage: 50000, morale: 'Contento', contractYears: 2 },

@@ -9,15 +9,30 @@ export interface PresidentLevelDef {
 
 export const PRESIDENT_LEVELS: PresidentLevelDef[] = [
     { level: 1, minXp: 0, title: 'Gestor Novato', desc: 'Dando los primeros pasos en la dirigencia deportiva.' },
-    { level: 2, minXp: 200, title: 'Dirigente Comunitario', desc: 'Respaldo barrial y confianza de socios cercanos.' },
-    { level: 3, minXp: 500, title: 'Gestor Consolidado', desc: 'Capaz de liderar asambleas y proyectos a mediano plazo.' },
-    { level: 4, minXp: 900, title: 'Estratega Institucional', desc: 'Experto en finanzas, estatutos y negociaciones.' },
-    { level: 5, minXp: 1400, title: 'Líder Político', desc: 'Gran peso en los comités de la liga y respeto gremial.' },
-    { level: 6, minXp: 2000, title: 'Gran Negociador', desc: 'Atracción de patrocinadores multinacionales y fichajes estelares.' },
-    { level: 7, minXp: 2700, title: 'Patriarca del Club', desc: 'Estatura histórica dentro de la institución.' },
-    { level: 8, minXp: 3500, title: 'Figura Continental', desc: 'Respetado por federaciones y confederaciones.' },
-    { level: 9, minXp: 4500, title: 'Leyenda Presidencial', desc: 'Su nombre está grabado en los anales del fútbol.' },
-    { level: 10, minXp: 6000, title: 'Mito del Deporte', desc: 'Inmortal en la historia del fútbol internacional.' }
+    { level: 2, minXp: 400, title: 'Dirigente Comunitario', desc: 'Respaldo barrial y confianza de socios cercanos.' },
+    { level: 3, minXp: 1000, title: 'Gestor Consolidado', desc: 'Capaz de liderar asambleas y proyectos a mediano plazo.' },
+    { level: 4, minXp: 1800, title: 'Estratega Institucional', desc: 'Experto en finanzas, estatutos y negociaciones.' },
+    { level: 5, minXp: 2800, title: 'Líder Político', desc: 'Gran peso en los comités de la liga y respeto gremial.' },
+    { level: 6, minXp: 4000, title: 'Gran Negociador', desc: 'Atracción de patrocinadores multinacionales y fichajes estelares.' },
+    { level: 7, minXp: 5500, title: 'Arquitecto Deportivo', desc: 'Construye proyectos competitivos sostenibles a largo plazo.' },
+    { level: 8, minXp: 7300, title: 'Referente de Liga', desc: 'Voz influyente en las decisiones de la federación.' },
+    { level: 9, minXp: 9500, title: 'Patriarca del Club', desc: 'Estatura histórica dentro de la institución.' },
+    { level: 10, minXp: 12000, title: 'Figura Nacional', desc: 'Reconocimiento unánime en todo el fútbol del país.' },
+    { level: 11, minXp: 14800, title: 'Estratega de Élite', desc: 'Domina mercados, finanzas y vestuarios de máxima presión.' },
+    { level: 12, minXp: 18000, title: 'Caudillo Institucional', desc: 'Respaldo masivo de la masa societaria tras múltiples ciclos.' },
+    { level: 13, minXp: 21500, title: 'Barón del Fútbol', desc: 'Poder real en las mesas ejecutivas del continente.' },
+    { level: 14, minXp: 25500, title: 'Figura Continental', desc: 'Respetado por federaciones y confederaciones.' },
+    { level: 15, minXp: 30000, title: 'Maestro de Dinastías', desc: 'Capaz de sostener hegemonías deportivas durante décadas.' },
+    { level: 16, minXp: 34800, title: 'Prócer del Deporte', desc: 'Su gestión se estudia como modelo institucional.' },
+    { level: 17, minXp: 40000, title: 'Embajador Mundial', desc: 'Presencia habitual en las grandes cumbres internacionales.' },
+    { level: 18, minXp: 45500, title: 'Arquitecto de Imperios', desc: 'Transforma clubes en potencias económicas y deportivas.' },
+    { level: 19, minXp: 51500, title: 'Leyenda Presidencial', desc: 'Su nombre está grabado en los anales del fútbol.' },
+    { level: 20, minXp: 58000, title: 'Icono Histórico', desc: 'Referencia obligada de toda una era del fútbol mundial.' },
+    { level: 21, minXp: 64500, title: 'Eminencia Global', desc: 'Autoridad moral y deportiva sin fronteras.' },
+    { level: 22, minXp: 71500, title: 'Titán Institucional', desc: 'Legado casi inigualable en trofeos y patrimonio.' },
+    { level: 23, minXp: 79000, title: 'Mito del Deporte', desc: 'Inmortal en la historia del fútbol internacional.' },
+    { level: 24, minXp: 87000, title: 'Inmortal del Fútbol', desc: 'Entre los dirigentes más grandes de todos los tiempos.' },
+    { level: 25, minXp: 96000, title: 'Leyenda Eterna APEX', desc: 'La cúspide absoluta de la dirigencia futbolística.' }
 ];
 
 export interface PresidentialStyleModifiers {
@@ -144,7 +159,7 @@ export const calculateBaselinePresidentXp = (state: GameState): number => {
     const fulfilledPromises = (state.electoralPromises || []).filter(p => p.fulfilled).length;
     const completedMandates = Math.max(0, (state.mandate?.totalMandates || 1) - 1);
 
-    return (wins * 12) + (draws * 4) + (trophies * 120) + (fulfilledPromises * 45) + (completedMandates * 180);
+    return (wins * 8) + (draws * 3) + (trophies * 90) + (fulfilledPromises * 35) + (completedMandates * 120);
 };
 
 export const awardPresidentXp = (profile: PlayerProfile | undefined, delta: number): PlayerProfile => {

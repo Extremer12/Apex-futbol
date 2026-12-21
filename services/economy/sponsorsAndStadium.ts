@@ -1,5 +1,6 @@
-import { Stadium, Sponsor, Team, SponsorSector, SponsorPrestige, TicketPolicy, ClubDirectives } from '../../types';
+import { Stadium, Sponsor, Team, SponsorSector, SponsorPrestige, TicketPolicy, ClubDirectives, LeagueId } from '../../types';
 import { getTeamStadium } from '../../data/stadiums';
+import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import {
     EUROPE_SECONDARY_FIRST_DIVS,
     getRegionalFinancialScale,
@@ -329,6 +330,27 @@ export const BRAND_CATALOG: BrandDefinition[] = [
     }
 ];
 
+export const MAX_STADIUM_FACILITY_LEVEL = 10;
+export const MAX_WORLD_STADIUM_CAPACITY = 120_000;
+
+const SECOND_DIV_LEAGUES = new Set<string>([
+    LeagueId.CHAMPIONSHIP,
+    LeagueId.SEGUNDA_DIVISION_ESP,
+    LeagueId.ZWEITE_BUNDESLIGA,
+    LeagueId.SERIE_B_ITA,
+    LeagueId.LIGUE_2,
+    LeagueId.PRIMERA_NACIONAL,
+    LeagueId.SERIE_B_BR,
+    LeagueId.DIVISION_INTERMEDIA_PAR,
+    LeagueId.LIGA_EXPANSION_MX,
+    LeagueId.PRIMERA_B_CHILE,
+    LeagueId.PRIMERA_B_COLOMBIA,
+    LeagueId.LIGA_PORTUGAL_2,
+    LeagueId.EERSTEDIVISIE,
+    LeagueId.SEGUNDA_DIVISION_URU,
+    LeagueId.SERIE_B_ECU,
+]);
+
 export const computeStadiumMaintenance = (
     capacity: number,
     leagueId?: string,
@@ -338,20 +360,217 @@ export const computeStadiumMaintenance = (
     const isNorthAm = isNorthAmericanClubLeague(leagueId);
     const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string);
     const maintenancePerSeat = isSouthAm ? 1.5 : isNorthAm ? 1.75 : isEuroMid ? 1.9 : 2.6;
-    const facilityUpkeepFactor = 1 + (Math.max(1, facilityLevel) - 1) * 0.08;
-    const megaScaleFactor = capacity >= 85_000 ? 1.55 : capacity >= 70_000 ? 1.25 : 1.0;
+    const facilityUpkeepFactor = 1 + (Math.max(1, facilityLevel) - 1) * 0.06;
+    const megaScaleFactor =
+        capacity >= 100_000 ? 1.95 :
+        capacity >= 85_000 ? 1.55 :
+        capacity >= 70_000 ? 1.25 :
+        1.0;
     return Math.max(10_000, Math.floor(capacity * maintenancePerSeat * facilityUpkeepFactor * megaScaleFactor));
 };
 
-export const getMaxStadiumCapacity = (leagueId?: string): number => {
-    if (isSouthAmericanClubLeague(leagueId)) return 88_000;
-    if (isNorthAmericanClubLeague(leagueId) || EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string)) return 92_000;
-    return 105_000;
+export const getMaxStadiumCapacity = (_leagueId?: string): number => {
+    return MAX_WORLD_STADIUM_CAPACITY;
 };
 
-export const getNextStadiumExpansionCapacity = (currentCapacity: number, leagueId?: string): number => {
-    const cap = getMaxStadiumCapacity(leagueId);
-    return Math.min(cap, Math.floor(currentCapacity * 1.20));
+/**
+ * Computes authentic starting stadium infrastructure level (1..10) from real club
+ * stature, league tier, stadium capacity, and historical honours.
+ */
+export const computeInitialStadiumFacilityLevel = (team: Team, capacity: number): number => {
+    const leagueId = String(team.leagueId || '');
+    const isSecondDiv = SECOND_DIV_LEAGUES.has(leagueId);
+    const hist = getClubHistoricalHonours(team.name);
+    const totalTitles = (hist?.totalOfficialTitles || 0) + (team.trophyCabinet?.length || 0);
+    const intlTitles = (hist?.continentalCups || 0) + (hist?.intercontinental || 0);
+
+    if (isSecondDiv) {
+        return (capacity >= 22_000 || totalTitles >= 6) ? 2 : 1;
+    }
+
+    const isSouthAm = isSouthAmericanClubLeague(leagueId);
+    const isNorthAm = isNorthAmericanClubLeague(leagueId);
+    const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId);
+
+    if (isSouthAm) {
+        if (team.tier === 'Top') {
+            return (capacity >= 50_000 || totalTitles >= 35 || intlTitles >= 2) ? 6 : 5;
+        }
+        if (team.tier === 'Mid') {
+            return capacity >= 32_000 ? 4 : 3;
+        }
+        return capacity >= 22_000 ? 3 : 2;
+    }
+
+    if (isNorthAm || isEuroMid) {
+        if (team.tier === 'Top') {
+            return (capacity >= 48_000 || totalTitles >= 30 || intlTitles >= 2) ? 7 : 6;
+        }
+        if (team.tier === 'Mid') return 4;
+        return 2;
+    }
+
+    // Top 5 European leagues
+    if (team.tier === 'Top') {
+        if (capacity >= 65_000 || totalTitles >= 45 || intlTitles >= 3) return 9;
+        if (capacity >= 45_000 || totalTitles >= 20 || intlTitles >= 1) return 8;
+        return 7;
+    }
+    if (team.tier === 'Mid') {
+        return capacity >= 38_000 ? 6 : 5;
+    }
+    return capacity >= 26_000 ? 4 : 3;
+};
+
+export interface StadiumExpansionRequirement {
+    label: string;
+    met: boolean;
+}
+
+export interface StadiumExpansionPlan {
+    tranche: 1 | 2 | 3 | 4 | 5;
+    trancheName: string;
+    currentCapacity: number;
+    nextCapacity: number;
+    seatsAdded: number;
+    cost: number;
+    buildWeeks: number;
+    projectedMaintenance: number;
+    isMaxReached: boolean;
+    canStart: boolean;
+    requirements: StadiumExpansionRequirement[];
+    requiredProject?: 'land_acquisition' | 'coliseum_project';
+    projectCost?: number;
+    projectLabel?: string;
+    projectPurchased?: boolean;
+}
+
+export const getStadiumProjectCost = (
+    project: 'land_acquisition' | 'coliseum_project',
+    leagueId?: string
+): number => {
+    const scale = Math.max(0.35, getRegionalFinancialScale(leagueId));
+    if (project === 'land_acquisition') {
+        return Math.floor(18_000_000 * scale);
+    }
+    return Math.floor(45_000_000 * scale);
+};
+
+export const evaluateStadiumExpansionPlan = (params: {
+    stadium: Stadium;
+    team: Team;
+    activeMembers: number;
+    prestigeScore: number;
+}): StadiumExpansionPlan => {
+    const { stadium, team, activeMembers, prestigeScore } = params;
+    const cap = stadium.capacity;
+    const leagueId = team.leagueId;
+    const tier = team.tier;
+
+    if (cap >= MAX_WORLD_STADIUM_CAPACITY) {
+        return {
+            tranche: 5,
+            trancheName: 'Coliseo Mundial Monumental',
+            currentCapacity: cap,
+            nextCapacity: cap,
+            seatsAdded: 0,
+            cost: 0,
+            buildWeeks: 0,
+            projectedMaintenance: stadium.maintenanceCost,
+            isMaxReached: true,
+            canStart: false,
+            requirements: [],
+        };
+    }
+
+    let tranche: 1 | 2 | 3 | 4 | 5 = 1;
+    let trancheName = 'Ampliación Modular de Tribunas';
+    let nextCapacity = cap;
+    let buildWeeks = 10;
+    const requirements: StadiumExpansionRequirement[] = [];
+    let requiredProject: 'land_acquisition' | 'coliseum_project' | undefined;
+    let projectLabel: string | undefined;
+    let projectPurchased = true;
+
+    if (cap < 25_000) {
+        tranche = 1;
+        trancheName = 'Tramo 1 · Ampliación Modular de Tribunas';
+        nextCapacity = Math.min(25_000, Math.max(cap + 3_500, Math.floor(cap * 1.25)));
+        buildWeeks = 10;
+    } else if (cap < 50_000) {
+        tranche = 2;
+        trancheName = 'Tramo 2 · Expansión de Cabeceras y Plateas';
+        nextCapacity = Math.min(50_000, Math.max(cap + 5_000, Math.floor(cap * 1.20)));
+        buildWeeks = 14;
+    } else if (cap < 75_000) {
+        tranche = 3;
+        trancheName = 'Tramo 3 · Anillo Superior y Accesos';
+        nextCapacity = Math.min(75_000, Math.max(cap + 6_500, Math.floor(cap * 1.16)));
+        buildWeeks = 18;
+        requirements.push(
+            { label: 'Estadio Nv. 5+', met: stadium.facilityLevel >= 5 },
+            { label: '35.000+ socios activos', met: activeMembers >= 35_000 }
+        );
+    } else if (cap < 95_000) {
+        tranche = 4;
+        trancheName = 'Tramo 4 · Reforma Estructural Mayor';
+        nextCapacity = Math.min(95_000, Math.max(cap + 7_500, Math.floor(cap * 1.12)));
+        buildWeeks = 24;
+        requiredProject = 'land_acquisition';
+        projectLabel = 'Adquisición de Terrenos y Permiso Urbano';
+        projectPurchased = Boolean(stadium.landAcquired);
+        requirements.push(
+            { label: 'Adquisición de Terrenos / Permiso Urbano', met: projectPurchased },
+            { label: 'Estadio Nv. 7+', met: stadium.facilityLevel >= 7 },
+            { label: 'Prestigio ≥ 68', met: prestigeScore >= 68 },
+            { label: '75.000+ socios activos', met: activeMembers >= 75_000 }
+        );
+    } else {
+        tranche = 5;
+        trancheName = 'Tramo 5 · Coliseo Mundial Monumental';
+        nextCapacity = Math.min(MAX_WORLD_STADIUM_CAPACITY, Math.max(cap + 9_000, Math.floor(cap * 1.10)));
+        buildWeeks = 32;
+        requiredProject = 'coliseum_project';
+        projectLabel = 'Proyecto Nuevo Coliseo / Remodelación Integral';
+        projectPurchased = Boolean(stadium.coliseumProjectApproved);
+        requirements.push(
+            { label: 'Proyecto Nuevo Coliseo / Remodelación Integral', met: projectPurchased },
+            { label: 'Estadio Nv. 9+', met: stadium.facilityLevel >= 9 },
+            { label: 'Prestigio Mundial ≥ 82', met: prestigeScore >= 82 },
+            { label: '150.000+ socios activos', met: activeMembers >= 150_000 }
+        );
+    }
+
+    const cost = getStadiumExpansionCost(cap, tier, leagueId);
+    const projectedMaintenance = computeStadiumMaintenance(nextCapacity, leagueId, stadium.facilityLevel);
+    const canStart = requirements.every(r => r.met);
+
+    return {
+        tranche,
+        trancheName,
+        currentCapacity: cap,
+        nextCapacity,
+        seatsAdded: Math.max(0, nextCapacity - cap),
+        cost,
+        buildWeeks,
+        projectedMaintenance,
+        isMaxReached: false,
+        canStart,
+        requirements,
+        requiredProject,
+        projectCost: requiredProject ? getStadiumProjectCost(requiredProject, leagueId) : undefined,
+        projectLabel,
+        projectPurchased,
+    };
+};
+
+export const getNextStadiumExpansionCapacity = (currentCapacity: number, _leagueId?: string): number => {
+    if (currentCapacity >= MAX_WORLD_STADIUM_CAPACITY) return MAX_WORLD_STADIUM_CAPACITY;
+    if (currentCapacity < 25_000) return Math.min(25_000, Math.max(currentCapacity + 3_500, Math.floor(currentCapacity * 1.25)));
+    if (currentCapacity < 50_000) return Math.min(50_000, Math.max(currentCapacity + 5_000, Math.floor(currentCapacity * 1.20)));
+    if (currentCapacity < 75_000) return Math.min(75_000, Math.max(currentCapacity + 6_500, Math.floor(currentCapacity * 1.16)));
+    if (currentCapacity < 95_000) return Math.min(95_000, Math.max(currentCapacity + 7_500, Math.floor(currentCapacity * 1.12)));
+    return Math.min(MAX_WORLD_STADIUM_CAPACITY, Math.max(currentCapacity + 9_000, Math.floor(currentCapacity * 1.10)));
 };
 
 export const generateStadium = (team: Team): Stadium => {
@@ -377,8 +596,8 @@ export const generateStadium = (team: Team): Stadium => {
         }
     }
 
-    const expansionPerSeat = isSouthAm ? 400 : isNorthAm ? 600 : isEuroMid ? 700 : 1000;
-    const maintenanceCost = computeStadiumMaintenance(capacity, team.leagueId, 1);
+    const facilityLevel = computeInitialStadiumFacilityLevel(team, capacity);
+    const maintenanceCost = computeStadiumMaintenance(capacity, team.leagueId, facilityLevel);
 
     return {
         name: info.name,
@@ -386,9 +605,9 @@ export const generateStadium = (team: Team): Stadium => {
         city: info.city,
         ticketPrice,
         maintenanceCost,
-        expansionCost: capacity * expansionPerSeat,
-        expansionCapacity: Math.floor(capacity * 1.2),
-        facilityLevel: 1
+        expansionCost: getStadiumExpansionCost(capacity, team.tier, team.leagueId),
+        expansionCapacity: getNextStadiumExpansionCapacity(capacity, team.leagueId),
+        facilityLevel
     };
 };
 
@@ -645,9 +864,15 @@ export const calculateMatchdayRevenue = (
             attendance = baseAtt;
         }
     }
-    const facilityMultiplier = 1 + (stadium.facilityLevel - 1) * 0.125;
+    const facilityMultiplier = 1 + (Math.max(1, stadium.facilityLevel) - 1) * 0.08;
 
     return Math.floor(attendance * (stadium.ticketPrice * priceMultiplier) * facilityMultiplier);
+};
+
+export const getFacilityUpgradeBuildWeeks = (nextLevel: number): number => {
+    if (nextLevel <= 4) return 6;
+    if (nextLevel <= 7) return 8;
+    return 10;
 };
 
 export const getFacilityUpgradeCost = (
@@ -656,8 +881,9 @@ export const getFacilityUpgradeCost = (
     leagueId?: string
 ): number => {
     const scale = getRegionalFinancialScale(leagueId);
-    const baseCost = nextLevel * (tier === 'Top' ? 3_500_000 : tier === 'Mid' ? 1_600_000 : 700_000);
-    return Math.floor(baseCost * scale);
+    const basePerTier = tier === 'Top' ? 1_900_000 : tier === 'Mid' ? 1_100_000 : 550_000;
+    const progressionFactor = 1 + Math.max(0, nextLevel - 2) * 0.16;
+    return Math.floor(nextLevel * basePerTier * progressionFactor * scale);
 };
 
 export const getStadiumExpansionCost = (
@@ -669,7 +895,12 @@ export const getStadiumExpansionCost = (
     const isNorthAm = isNorthAmericanClubLeague(leagueId);
     const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string);
     const perSeat = isSouthAm ? 450 : isNorthAm ? 650 : isEuroMid ? 750 : 1100;
-    const trancheMultiplier = capacity >= 80_000 ? 2.8 : capacity >= 65_000 ? 1.9 : capacity >= 52_000 ? 1.35 : 1.0;
+    const trancheMultiplier =
+        capacity >= 95_000 ? 4.2 :
+        capacity >= 75_000 ? 2.8 :
+        capacity >= 50_000 ? 1.85 :
+        capacity >= 25_000 ? 1.30 :
+        1.0;
     return Math.floor(capacity * perSeat * trancheMultiplier);
 };
 

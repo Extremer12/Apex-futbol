@@ -774,10 +774,14 @@ export interface Stadium {
   expansionCost?: number;       // Coste de expansión (si disponible)
   expansionCapacity?: number;   // Nueva capacidad tras expansión
   constructionWeeksRemaining?: number; // Semanas para terminar obra de gradas
+  constructionTotalWeeks?: number;     // Duración total de la obra de gradas en curso
   pendingExpansionCapacity?: number;   // Capacidad objetivo al finalizar la obra
-  facilityLevel: number;        // 1-5 (afecta a ingresos VIP y servicios)
-  facilityConstructionWeeks?: number;  // Semanas restantes para modernización VIP
-  pendingFacilityLevel?: number;       // Nivel VIP objetivo al finalizar obra
+  facilityLevel: number;        // 1-10 (Hospitalidad, accesos y categoría de estadio)
+  facilityConstructionWeeks?: number;  // Semanas restantes para modernización de estadio
+  facilityTotalWeeks?: number;         // Duración total de la obra de modernización
+  pendingFacilityLevel?: number;       // Nivel objetivo al finalizar obra
+  landAcquired?: boolean;              // Proyecto Adquisición de Terrenos / Permiso Urbano (req. Tramo 4)
+  coliseumProjectApproved?: boolean;   // Proyecto Nuevo Coliseo / Remodelación Integral (req. Tramo 5)
 }
 
 export type SponsorSector = 'apparel' | 'airline' | 'tech' | 'betting' | 'automotive' | 'beverage' | 'banking';

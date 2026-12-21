@@ -9,8 +9,9 @@ import {
 import { getClubHistoricalHonours, ClubHonours } from '../data/historicalHonours';
 import { formatCurrency, formatCurrencyShort, formatDate, formatWeeklyWage } from '../utils';
 import { calculateBaselinePresidentXp, getPresidentLevelInfo } from './presidentialProgression';
-import { computeClubNetWorth, evaluateClubFfpSnapshot } from './economy';
+import { computeClubNetWorth, evaluateClubFfpSnapshot, isSouthAmericanClubLeague } from './economy';
 import { computeCanonicalCareerSummary } from './careerAnalytics';
+import { computeClubPrestigeScore } from './clubPrestigeEngine';
 
 export type DossierScope = 'LATEST_SEASON' | 'CURRENT_STINT' | 'FULL_CAREER';
 export type DossierAiPersona = 'ANALYST' | 'JOURNALIST' | 'HISTORIAN';
@@ -35,6 +36,7 @@ export interface CareerDossierData {
     season: number;
     currentWeek: number;
     scope: DossierScope;
+    totalArchivedSeasonsCount: number;
     president: {
         name: string;
         photo?: string;
@@ -49,12 +51,15 @@ export interface CareerDossierData {
         draws: number;
         losses: number;
         winRate: number;
+        pointsEfficiency: number;
         careerTrophiesCount: number;
     };
     currentClub: {
         id: number;
         name: string;
         leagueId: string;
+        tier: string;
+        prestigeScore: number;
         mandateStartSeason: number;
         mandateYear: number;
         totalMandates: number;
@@ -62,6 +67,18 @@ export interface CareerDossierData {
         fanApproval: number;
         ffpStatus: string;
         ffpRatioPct: number;
+        transferBudget: number;
+        wageBudget: number;
+        weeklyWages: number;
+        squadSize: number;
+        reserveSize: number;
+        squadAvgAge: number;
+        coachName?: string;
+        coachPrestige?: number;
+        stadiumMaxCapacity: number;
+        membersMaxCap: number;
+        keyPlayers: Array<{ name: string; position: string; age: number; rating: number; potential?: number; contractYears: number; goals: number; assists: number }>;
+        topProspects: Array<{ name: string; position: string; age: number; rating: number; potential?: number; inReserve: boolean }>;
         trophiesWonInCycle: Array<{ name: string; season: number; type: string }>;
         inheritedHonours?: ClubHonours | null;
         baseline?: ClubBaselineSnapshot;
@@ -121,7 +138,8 @@ export function buildCareerDossierData(
     const draws = canonical.draws;
     const losses = canonical.losses;
     const trophiesTotal = canonical.totalCareerTrophiesCount;
-    const winRate = canonical.winRate;
+    const winRate = totalMatches > 0 ? Math.round((wins / totalMatches) * 1000) / 10 : canonical.winRate;
+    const pointsEfficiency = totalMatches > 0 ? Math.round((((wins * 3) + draws) / (totalMatches * 3)) * 1000) / 10 : 0;
 
     // Inherited historical honours & before/after comparison
     const inheritedHonours = getClubHistoricalHonours(state.team.name);
@@ -180,10 +198,10 @@ export function buildCareerDossierData(
                 delta: formatSignedDelta(currentMembers - baseline.initialActiveMembers, v => v.toLocaleString('es-ES')),
             },
             {
-                label: 'Estadio (Aforo / VIP)',
+                label: 'Estadio (Aforo / Infraestructura)',
                 before: `${baseline.initialStadiumCapacity.toLocaleString('es-ES')} · Nv.${baseline.initialFacilityLevel}`,
                 after: `${state.stadium.capacity.toLocaleString('es-ES')} · Nv.${state.stadium.facilityLevel}`,
-                delta: `${formatSignedDelta(state.stadium.capacity - baseline.initialStadiumCapacity, v => v.toLocaleString('es-ES'))} esp.`,
+                delta: `${formatSignedDelta(state.stadium.capacity - baseline.initialStadiumCapacity, v => v.toLocaleString('es-ES'))} esp. (Nv.${state.stadium.facilityLevel}: palcos VIP, servicios e ingresos matchday)`,
             },
             {
                 label: 'Valoración Plantel (OVR)',
@@ -225,6 +243,70 @@ export function buildCareerDossierData(
     const liveTopScorer = (liveScorers[0]?.stats?.goals || 0) > 0
         ? { name: liveScorers[0].name, goals: liveScorers[0].stats!.goals }
         : undefined;
+
+    const squadList = state.team.squad || [];
+    const reserveList = state.youthAcademy || [];
+    const squadAvgAge = squadList.length > 0
+        ? Math.round((squadList.reduce((sum, p) => sum + (p.age || 25), 0) / squadList.length) * 10) / 10
+        : 25;
+    const keyPlayers = [...squadList]
+        .sort((a, b) => b.rating - a.rating)
+        .slice(0, 4)
+        .map(p => ({
+            name: p.name,
+            position: p.position,
+            age: p.age || 25,
+            rating: p.rating,
+            potential: p.potential,
+            contractYears: p.contractYears,
+            goals: p.stats?.goals || 0,
+            assists: p.stats?.assists || 0,
+        }));
+    const topProspects = [
+        ...squadList.map(p => ({ p, inReserve: false })),
+        ...reserveList.map(p => ({ p, inReserve: true })),
+    ]
+        .filter(({ p }) => (p.age || 25) <= 21)
+        .sort((a, b) => (b.p.potential || b.p.rating) - (a.p.potential || a.p.rating) || b.p.rating - a.p.rating)
+        .slice(0, 4)
+        .map(({ p, inReserve }) => ({
+            name: p.name,
+            position: p.position,
+            age: p.age || 18,
+            rating: p.rating,
+            potential: p.potential,
+            inReserve,
+        }));
+
+    const isSouthAmClub = isSouthAmericanClubLeague(state.team.leagueId);
+    const stadiumMaxCapacity = isSouthAmClub ? 88_000 : 105_000;
+    const membersMaxCap = isSouthAmClub ? 413_440 : 430_000;
+    const recentSeasonsForPrestige = allSeasons.slice(-4);
+    const normClub = (n?: string) => (n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    const clubNorm = normClub(state.team.name);
+    let recentLeagueTitles = 0;
+    let recentCupTitles = 0;
+    let recentContinentalTitles = 0;
+    recentSeasonsForPrestige.forEach(rec => {
+        if (rec.leagueChampions?.some(lc => normClub(lc.champion) === clubNorm) || normClub(rec.leagueChampion) === clubNorm) {
+            recentLeagueTitles += 1;
+        }
+        (rec.cupWinners || []).forEach(cw => {
+            if (normClub(cw.winnerName) === clubNorm) {
+                recentCupTitles += 1;
+                if (/libertadores|champions|sudamericana|europa league|mundial|intercontinental/i.test(cw.cupName)) {
+                    recentContinentalTitles += 1;
+                }
+            }
+        });
+    });
+    const prestigeScore = computeClubPrestigeScore(state.team, {
+        recentLeagueTitles,
+        recentCupTitles,
+        recentContinentalTitles,
+        leaguePosition: liveRow?.position,
+        leagueSize: liveTable.length,
+    });
 
     // Consolidate world transfer records (from state.worldTransferRecords + archived seasons)
     const transferPool: WorldTransferRecord[] = [...(state.worldTransferRecords || [])];
@@ -288,6 +370,7 @@ export function buildCareerDossierData(
         season: state.season,
         currentWeek: state.currentWeek,
         scope,
+        totalArchivedSeasonsCount: allSeasons.length,
         president: {
             name: profile?.name || 'Presidente',
             photo: profile?.photo,
@@ -302,12 +385,15 @@ export function buildCareerDossierData(
             draws,
             losses,
             winRate,
+            pointsEfficiency,
             careerTrophiesCount: trophiesTotal,
         },
         currentClub: {
             id: state.team.id,
             name: state.team.name,
             leagueId: state.team.leagueId,
+            tier: state.team.tier,
+            prestigeScore,
             mandateStartSeason: currentCycleStart,
             mandateYear: state.mandate?.currentYear || 1,
             totalMandates: state.mandate?.totalMandates || 1,
@@ -315,6 +401,18 @@ export function buildCareerDossierData(
             fanApproval: Math.round(state.fanApproval?.rating || 0),
             ffpStatus: ffpLabelMap[ffpSnap.status] || ffpSnap.status,
             ffpRatioPct: Math.round((ffpSnap.wageToRevenueRatio || 0) * 100),
+            transferBudget: state.finances.transferBudget || 0,
+            wageBudget: state.finances.wageBudget || currentWages,
+            weeklyWages: currentWages,
+            squadSize: squadList.length,
+            reserveSize: reserveList.length,
+            squadAvgAge,
+            coachName: state.team.coach?.name,
+            coachPrestige: state.team.coach?.prestige,
+            stadiumMaxCapacity,
+            membersMaxCap,
+            keyPlayers,
+            topProspects,
             trophiesWonInCycle: state.team.trophyCabinet || [],
             inheritedHonours,
             baseline,
@@ -361,23 +459,40 @@ export function formatDossierForAiMarkdown(
     lines.push(`# INSTRUCCIÓN PARA LA IA`);
     lines.push(getAiPersonaInstruction(persona));
     lines.push('');
+    const scopeLabel = dossier.scope === 'LATEST_SEASON'
+        ? 'Última Temporada'
+        : dossier.scope === 'CURRENT_STINT'
+            ? 'Ciclo Actual'
+            : 'Carrera Completa';
     lines.push(`# MEMORIA Y BALANCE PRESIDENCIAL · ANUARIO MUNDIAL (APEX FÚTBOL)`);
+    lines.push(`- **Corte del Informe**: Temporada ${dossier.season}, Semana ${dossier.currentWeek} · Fecha juego: ${dossier.gameDate} · Alcance exportado: ${scopeLabel} (${dossier.seasons.length} de ${dossier.totalArchivedSeasonsCount} temporadas archivadas)`);
     lines.push(`- **Presidente**: ${dossier.president.name} (${dossier.president.nationality}${dossier.president.age ? `, ${dossier.president.age} años` : ''})`);
     lines.push(`- **Estilo y Rango**: ${dossier.president.style} · Nivel ${dossier.president.level} (${dossier.president.levelTitle}, ${dossier.president.xp} XP)`);
-    lines.push(`- **Club Actual**: ${dossier.currentClub.name} (Temporada ${dossier.season}, Semana ${dossier.currentWeek} · Fecha juego: ${dossier.gameDate})`);
-    lines.push(`- **Balance Global de Carrera**: ${dossier.president.totalMatches} PJ (${dossier.president.wins}G / ${dossier.president.draws}E / ${dossier.president.losses}P · ${dossier.president.winRate}% ef.) · ${dossier.president.careerTrophiesCount} títulos`);
+    lines.push(`- **Club Actual**: ${dossier.currentClub.name} · Categoría: **${dossier.currentClub.tier}** (Prestigio Mundial: ${dossier.currentClub.prestigeScore}/100) · Mandato #${dossier.currentClub.totalMandates} (Año ${dossier.currentClub.mandateYear}/4, desde Temp. ${dossier.currentClub.mandateStartSeason})`);
+    lines.push(`- **Cuerpo Técnico**: DT ${dossier.currentClub.coachName || 'N/D'} (Prestigio ${dossier.currentClub.coachPrestige ?? '-'})`);
+    lines.push(`- **Balance Global de Carrera**: ${dossier.president.totalMatches} PJ (${dossier.president.wins}G / ${dossier.president.draws}E / ${dossier.president.losses}P · ${dossier.president.winRate}% victorias · ${dossier.president.pointsEfficiency}% efectividad de puntos) · ${dossier.president.careerTrophiesCount} títulos oficiales en carrera`);
     lines.push('');
 
     lines.push(`## 1. HERENCIA RECIBIDA VS. LEGADO ACTUAL (${dossier.currentClub.name})`);
     lines.push(`- **Confianza Junta**: ${dossier.currentClub.boardConfidence}% | **Aprobación Socios**: ${dossier.currentClub.fanApproval}% | **FFP**: ${dossier.currentClub.ffpStatus} (${dossier.currentClub.ffpRatioPct}% masa salarial/ingresos)`);
+    lines.push(`- **Presupuestos Separados**: Presupuesto de Fichajes: ${formatCurrencyShort(dossier.currentClub.transferBudget)} | Masa Salarial: ${formatWeeklyWage(dossier.currentClub.weeklyWages)} / Tope ${formatWeeklyWage(dossier.currentClub.wageBudget)} | Topes Regionales (Aforo máx. ${dossier.currentClub.stadiumMaxCapacity.toLocaleString('es-ES')} · Padrón máx. ${dossier.currentClub.membersMaxCap.toLocaleString('es-ES')})`);
     if (dossier.currentClub.inheritedHonours) {
         const h = dossier.currentClub.inheritedHonours;
         lines.push(`- **Palmarés Histórico Previo al Asumir**: ${h.totalOfficialTitles} títulos oficiales (${h.highlights.slice(0, 6).join(', ')})`);
     }
     if (dossier.currentClub.trophiesWonInCycle.length > 0) {
-        lines.push(`- **Trofeos Ganados en este Ciclo**: ${dossier.currentClub.trophiesWonInCycle.map(t => `${t.name} (${t.season})`).join(' · ')}`);
+        const cycleLeagueCount = dossier.currentClub.trophiesWonInCycle.filter(t => t.type === 'league').length;
+        const cycleCupCount = dossier.currentClub.trophiesWonInCycle.length - cycleLeagueCount;
+        lines.push(`- **Trofeos Oficiales Ganados en este Ciclo (${dossier.currentClub.trophiesWonInCycle.length} total: ${cycleLeagueCount} ligas/torneos · ${cycleCupCount} copas/supercopas)**: ${dossier.currentClub.trophiesWonInCycle.map(t => `${t.name} (${t.season})`).join(' · ')}`);
     } else {
         lines.push(`- **Trofeos Ganados en este Ciclo**: Ninguno aún.`);
+    }
+    lines.push(`- **Radiografía del Plantel**: ${dossier.currentClub.squadSize} jugadores en Primera (${dossier.currentClub.squadAvgAge} años prom.) · ${dossier.currentClub.reserveSize} en Reserva/Cantera`);
+    if (dossier.currentClub.keyPlayers.length > 0) {
+        lines.push(`  - **Figuras Actuales**: ${dossier.currentClub.keyPlayers.map(p => `${p.name} (${p.position}, ${p.age} años, ${p.rating} OVR${p.potential ? `/Pot ${p.potential}` : ''}, ${p.contractYears}a contr., ${p.goals}G/${p.assists}A)`).join(' · ')}`);
+    }
+    if (dossier.currentClub.topProspects.length > 0) {
+        lines.push(`  - **Promesas U21**: ${dossier.currentClub.topProspects.map(p => `${p.name} (${p.position}, ${p.age} años, ${p.rating}→${p.potential || p.rating}${p.inReserve ? ' [Reserva]' : ''})`).join(' · ')}`);
     }
     lines.push('');
     lines.push(`| Indicador | Al Asumir | Estado Actual | Variación |`);
@@ -395,18 +510,18 @@ export function formatDossierForAiMarkdown(
         lines.push('');
     }
 
-    lines.push(`## 3. HISTORIAL Y EVOLUCIÓN DEL MUNDO POR TEMPORADA (${dossier.seasons.length} temporadas archivadas)`);
+    lines.push(`## 3. HISTORIAL Y EVOLUCIÓN DEL MUNDO POR TEMPORADA (Mostrando ${dossier.seasons.length} de ${dossier.totalArchivedSeasonsCount} temporadas archivadas)`);
     if (dossier.seasons.length === 0) {
         lines.push(`- Temporada inaugural en curso (${dossier.season}). Posición actual: ${dossier.currentClub.liveStandingsPosition || '-'}º (${dossier.currentClub.liveStandingsPoints ?? 0} pts).`);
     } else {
         dossier.seasons.forEach(rec => {
             lines.push(`### Temporada ${rec.season} — ${rec.userTeamName} (${rec.leagueName})`);
-            lines.push(`- **Campaña del Club**: ${rec.userPosition}º puesto · ${rec.userPoints} pts (${rec.userWon}G/${rec.userDrawn}E/${rec.userLost}P) · Saldo cierre: ${formatCurrencyShort(rec.endBalance)}`);
+            lines.push(`- **Campaña del Club (Liga)**: ${rec.userPosition}º puesto · ${rec.userPoints} pts (${rec.userWon}G/${rec.userDrawn}E/${rec.userLost}P) · Saldo cierre de campaña: ${formatCurrencyShort(rec.endBalance)}`);
             if (rec.userClubAwards?.topScorer || rec.userClubAwards?.bestPlayer) {
-                lines.push(`- **Destacados del Plantel**: Goleador: ${rec.userClubAwards.topScorer ? `${rec.userClubAwards.topScorer.name} (${rec.userClubAwards.topScorer.goals} goles)` : 'N/D'} | Figura: ${rec.userClubAwards.bestPlayer ? `${rec.userClubAwards.bestPlayer.name} (${rec.userClubAwards.bestPlayer.rating} OVR)` : 'N/D'}`);
+                lines.push(`- **Destacados del Plantel (Todas las Competencias)**: Goleador: ${rec.userClubAwards.topScorer ? `${rec.userClubAwards.topScorer.name} (${rec.userClubAwards.topScorer.goals} goles oficiales)` : 'N/D'} | Figura: ${rec.userClubAwards.bestPlayer ? `${rec.userClubAwards.bestPlayer.name} (${rec.userClubAwards.bestPlayer.rating} OVR)` : 'N/D'}`);
             }
             if (rec.ballonDorWinner || rec.goldenBootWinner) {
-                lines.push(`- **Premios Mundiales**: Balón de Oro: ${rec.ballonDorWinner ? `${rec.ballonDorWinner.name} (${rec.ballonDorWinner.teamName}, ${rec.ballonDorWinner.rating} OVR)` : 'N/D'} | Bota de Oro: ${rec.goldenBootWinner ? `${rec.goldenBootWinner.name} (${rec.goldenBootWinner.teamName}, ${rec.goldenBootWinner.goals} goles)` : 'N/D'}`);
+                lines.push(`- **Premios Mundiales (Todas las Competencias Oficiales: Liga + Copas Nacionales + Internacionales)**: Balón de Oro: ${rec.ballonDorWinner ? `${rec.ballonDorWinner.name} (${rec.ballonDorWinner.teamName}, ${rec.ballonDorWinner.rating} OVR)` : 'N/D'} | Bota de Oro Mundial: ${rec.goldenBootWinner ? `${rec.goldenBootWinner.name} (${rec.goldenBootWinner.teamName}, ${rec.goldenBootWinner.goals} goles totales)` : 'N/D'}`);
             }
             if (rec.cupWinners?.length) {
                 lines.push(`- **Campeones de Copas**: ${rec.cupWinners.map(c => `${c.cupName}: ${c.winnerName}`).join(' · ')}`);
@@ -443,7 +558,7 @@ export function formatDossierForAiMarkdown(
         lines.push('');
     }
     if (dossier.worldRecords.dynastyLeaders.length > 0) {
-        lines.push(`### Dinastías Mundiales (Acumulado de Títulos en la Partida)`);
+        lines.push(`### Dinastías Mundiales (Acumulado de ${dossier.totalArchivedSeasonsCount} Temporadas Archivadas · Ligas + Copas Nacionales/Internacionales)`);
         dossier.worldRecords.dynastyLeaders.slice(0, 10).forEach((d, idx) => {
             lines.push(`${idx + 1}. **${d.clubName}**: ${d.totalTitles} títulos (${d.leagueTitles} ligas · ${d.cupTitles} copas)`);
         });

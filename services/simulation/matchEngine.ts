@@ -535,23 +535,23 @@ export const simulateMatch = (
     const attVsDefHome = homeStats.attack - awayStats.defense;
     const attVsDefAway = awayStats.attack - homeStats.defense;
 
-    const homeChanceBase = isNeutralVenue ? 3.65 : 3.8;
-    const awayChanceBase = isNeutralVenue ? 3.65 : 3.5;
-    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 5.65 : 5.8)) + (attVsDefHome * (isCupMatch ? 0.36 : 0.28)) + (homeMomentum * 0.3);
-    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 5.65 : 5.5)) + (attVsDefAway * (isCupMatch ? 0.36 : 0.28)) + (awayMomentum * 0.3);
+    const homeChanceBase = isNeutralVenue ? 3.35 : 3.55;
+    const awayChanceBase = isNeutralVenue ? 3.35 : 3.25;
+    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 4.6 : 4.8)) + (attVsDefHome * (isCupMatch ? 0.24 : 0.20)) + (homeMomentum * 0.24);
+    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 4.6 : 4.5)) + (attVsDefAway * (isCupMatch ? 0.24 : 0.20)) + (awayMomentum * 0.24);
 
-    if (homeStyle === 'Attacking') { homeChances += 1.6; awayChances += 0.8; }
-    if (homeStyle === 'Defensive') { homeChances -= 1.6; awayChances -= 1.6; }
-    if (homeStyle === 'Possession') { homeChances += 0.9; awayChances -= 0.9; }
-    if (homeStyle === 'Counter') { homeChances += 0.8; awayChances += 0.7; }
+    if (homeStyle === 'Attacking') { homeChances += 1.2; awayChances += 0.6; }
+    if (homeStyle === 'Defensive') { homeChances -= 1.3; awayChances -= 1.3; }
+    if (homeStyle === 'Possession') { homeChances += 0.7; awayChances -= 0.7; }
+    if (homeStyle === 'Counter') { homeChances += 0.6; awayChances += 0.5; }
 
-    if (awayStyle === 'Attacking') { awayChances += 1.6; homeChances += 0.8; }
-    if (awayStyle === 'Defensive') { awayChances -= 1.6; homeChances -= 1.6; }
-    if (awayStyle === 'Possession') { awayChances += 0.9; homeChances -= 0.9; }
-    if (awayStyle === 'Counter') { awayChances += 0.8; homeChances += 0.7; }
+    if (awayStyle === 'Attacking') { awayChances += 1.2; homeChances += 0.6; }
+    if (awayStyle === 'Defensive') { awayChances -= 1.3; homeChances -= 1.3; }
+    if (awayStyle === 'Possession') { awayChances += 0.7; homeChances -= 0.7; }
+    if (awayStyle === 'Counter') { awayChances += 0.6; homeChances += 0.5; }
 
-    homeChances = Math.max(1, Math.min(14, homeChances + (Math.random() * 2.6) - 1.3));
-    awayChances = Math.max(1, Math.min(14, awayChances + (Math.random() * 2.6) - 1.3));
+    homeChances = Math.max(1, Math.min(12, homeChances + (Math.random() * 2.2) - 1.1));
+    awayChances = Math.max(1, Math.min(12, awayChances + (Math.random() * 2.2) - 1.1));
 
     let homeScore = 0;
     let awayScore = 0;
@@ -575,9 +575,9 @@ export const simulateMatch = (
     const homeAttackerRating = homeStats.attack;
     const awayAttackerRating = awayStats.attack;
 
-    const convDivisor = isCupMatch ? 165 : 200;
-    const homeConversionRate = Math.max(0.05, Math.min(0.40, 0.125 + ((homeAttackerRating - 72) / 180) + (attVsDefHome / convDivisor)));
-    const awayConversionRate = Math.max(0.04, Math.min(0.38, 0.115 + ((awayAttackerRating - 72) / 180) + (attVsDefAway / convDivisor)));
+    const convDivisor = isCupMatch ? 225 : 260;
+    const homeConversionRate = Math.max(0.05, Math.min(0.26, 0.112 + ((homeAttackerRating - 72) / 230) + (attVsDefHome / convDivisor)));
+    const awayConversionRate = Math.max(0.04, Math.min(0.24, 0.104 + ((awayAttackerRating - 72) / 230) + (attVsDefAway / convDivisor)));
 
     const getScorer = (squad: { starters: Player[], subs: Player[] }): Player => {
         const pool = squad.starters.length > 0 ? squad.starters : squad.subs;
@@ -662,7 +662,14 @@ export const simulateMatch = (
     for (let i = 0; i < Math.round(homeChances); i++) {
         const minute = Math.floor(Math.random() * 90) + 1;
         const rand = Math.random();
-        if (rand < homeConversionRate) {
+        // Realistic game-management taper when already comfortably ahead
+        const lead = homeScore - awayScore;
+        const effectiveConv = lead >= 3
+            ? homeConversionRate * 0.48
+            : lead >= 2
+                ? homeConversionRate * 0.72
+                : homeConversionRate;
+        if (rand < effectiveConv) {
             homeScore++;
             homeShotsOnTarget++;
             const scorer = getScorer(homeSquad);
@@ -700,7 +707,13 @@ export const simulateMatch = (
     for (let i = 0; i < Math.round(awayChances); i++) {
         const minute = Math.floor(Math.random() * 90) + 1;
         const rand = Math.random();
-        if (rand < awayConversionRate) {
+        const lead = awayScore - homeScore;
+        const effectiveConv = lead >= 3
+            ? awayConversionRate * 0.48
+            : lead >= 2
+                ? awayConversionRate * 0.72
+                : awayConversionRate;
+        if (rand < effectiveConv) {
             awayScore++;
             awayShotsOnTarget++;
             const scorer = getScorer(awaySquad);

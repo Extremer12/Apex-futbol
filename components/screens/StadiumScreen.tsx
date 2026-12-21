@@ -1,9 +1,11 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { GameState, Screen } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { ArrowLeft } from 'lucide-react';
 import { formatCurrency, formatCurrencyShort } from '../../utils';
-import { getStadiumExpansionCost } from '../../services/economy';
+import { evaluateStadiumExpansionPlan, getFacilityUpgradeBuildWeeks } from '../../services/economy';
+import { getLiveClubPrestigeScore } from '../../services/clubPrestigeEngine';
+import { generateClubMembership } from '../../services/membership';
 import { useToast } from '../common/ToastProvider';
 import { useGameStore } from '../../state/gameStore';
 import { FinancesStadiumTab } from './finances/FinancesStadiumTab';
@@ -22,33 +24,64 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
     const nav = onNavigate || setActiveScreen;
     const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
 
+    const activeMembers = useMemo(
+        () => (gameState.membership || generateClubMembership(team, stadium)).activeMembers,
+        [gameState.membership, team, stadium]
+    );
+    const prestigeScore = useMemo(
+        () => getLiveClubPrestigeScore({
+            team,
+            seasonHistory: gameState.seasonHistory,
+            leagueTables: gameState.leagueTables,
+        }),
+        [team, gameState.seasonHistory, gameState.leagueTables]
+    );
+
     const handleExpandStadium = useCallback(() => {
-        const cost = stadium.expansionCost || getStadiumExpansionCost(stadium.capacity, team.tier, team.leagueId);
-        const capacity = stadium.expansionCapacity || Math.min(120_000, Math.floor(stadium.capacity * 1.25));
+        const plan = evaluateStadiumExpansionPlan({
+            stadium,
+            team,
+            activeMembers,
+            prestigeScore,
+        });
+        if (plan.isMaxReached || !plan.canStart) return;
 
         setConfirmModal({
-            title: 'Ampliación de Gradas',
-            message: `¿Iniciar ampliación de ${stadium.name} a ${capacity.toLocaleString()} espectadores por ${formatCurrency(cost)}? Tomará 10 semanas de obra.`,
+            title: plan.trancheName,
+            message: `¿Iniciar ampliación de ${stadium.name} a ${plan.nextCapacity.toLocaleString()} espectadores por ${formatCurrency(plan.cost)}? Tomará ${plan.buildWeeks} semanas de obra.`,
             confirmText: 'Iniciar Obras',
             onConfirm: () => {
                 dispatch({ type: 'EXPAND_STADIUM' });
-                showToast(`Obras de ampliación iniciadas (10 semanas).`, 'success');
+                showToast(`Obras de ampliación iniciadas (${plan.buildWeeks} semanas).`, 'success');
             }
         });
-    }, [dispatch, stadium, team.tier, team.leagueId, showToast]);
+    }, [dispatch, stadium, team, activeMembers, prestigeScore, showToast]);
 
     const handleUpgradeFacility = useCallback((cost: number) => {
         const nextLevel = stadium.facilityLevel + 1;
+        const weeks = getFacilityUpgradeBuildWeeks(nextLevel);
         setConfirmModal({
-            title: 'Modernizar Palcos VIP',
-            message: `¿Iniciar remodelación VIP al Nivel ${nextLevel} por ${formatCurrency(cost)}? Tomará 6 semanas (+12.5% taquilla).`,
+            title: `Modernizar Estadio a Nivel ${nextLevel}`,
+            message: `¿Iniciar obras de infraestructura y palcos VIP al Nivel ${nextLevel}/10 por ${formatCurrency(cost)}? Tomará ${weeks} semanas (+8% taquilla).`,
             confirmText: 'Aprobar Inversión',
             onConfirm: () => {
                 dispatch({ type: 'UPGRADE_FACILITY', payload: { cost } });
-                showToast(`Remodelación VIP al Nivel ${nextLevel} iniciada (6 semanas).`, 'success');
+                showToast(`Modernización al Nivel ${nextLevel} iniciada (${weeks} semanas).`, 'success');
             }
         });
     }, [dispatch, stadium.facilityLevel, showToast]);
+
+    const handleUnlockStadiumProject = useCallback((project: 'land_acquisition' | 'coliseum_project', cost: number, label: string) => {
+        setConfirmModal({
+            title: label,
+            message: `¿Aprobar la inversión institucional de ${formatCurrency(cost)} para "${label}"? Habilitará el siguiente tramo de ampliación del estadio.`,
+            confirmText: 'Aprobar Proyecto',
+            onConfirm: () => {
+                dispatch({ type: 'UNLOCK_STADIUM_PROJECT', payload: { project } });
+                showToast(`${label} aprobado.`, 'success');
+            }
+        });
+    }, [dispatch, showToast]);
 
     return (
         <div className="p-3 sm:p-5 md:p-6 space-y-4 pb-24 animate-fade-in max-w-5xl mx-auto">
@@ -64,7 +97,7 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
                     <div className="min-w-0">
                         <h1 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">Estadio e Infraestructura</h1>
                         <span className="text-[11px] font-bold text-slate-400 truncate block">
-                            {stadium.name} · {stadium.capacity.toLocaleString()} asientos
+                            {stadium.name} · {stadium.capacity.toLocaleString()} asientos · Nivel {stadium.facilityLevel}/10
                         </span>
                     </div>
                 </div>
@@ -80,8 +113,11 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
                 stadium={stadium}
                 team={team}
                 balance={finances.balance}
+                activeMembers={activeMembers}
+                prestigeScore={prestigeScore}
                 onRequestExpand={handleExpandStadium}
                 onRequestUpgradeFacility={handleUpgradeFacility}
+                onRequestUnlockProject={handleUnlockStadiumProject}
             />
 
             <FinanceConfirmModal

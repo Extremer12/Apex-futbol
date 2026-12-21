@@ -8,10 +8,12 @@ import {
     getAvailableLoans,
     evaluateFinancialHealth,
     evaluateClubFfpSnapshot,
-    getStadiumExpansionCost,
+    evaluateStadiumExpansionPlan,
+    getFacilityUpgradeBuildWeeks,
     computeInitialWageBudget,
     getCreditLimit
 } from '../../services/economy';
+import { getLiveClubPrestigeScore } from '../../services/clubPrestigeEngine';
 import { ContractRenewalModal } from '../ui/ContractRenewalModal';
 import { SPONSOR_REFRESH_COOLDOWN_WEEKS } from '../../state/reducers/economyReducer';
 import { generateClubMembership, MEMBERSHIP_POLICY_META } from '../../services/membership';
@@ -229,33 +231,57 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         });
     }, [dispatch, showToast]);
 
+    const prestigeScore = useMemo(() => getLiveClubPrestigeScore({
+        team,
+        seasonHistory: gameState.seasonHistory,
+        leagueTables,
+    }), [team, gameState.seasonHistory, leagueTables]);
+
     const handleExpandStadium = useCallback(() => {
-        const cost = stadium.expansionCost || getStadiumExpansionCost(stadium.capacity, team.tier, team.leagueId);
-        const capacity = stadium.expansionCapacity || Math.min(120_000, Math.floor(stadium.capacity * 1.25));
+        const plan = evaluateStadiumExpansionPlan({
+            stadium,
+            team,
+            activeMembers: activeMembership.activeMembers,
+            prestigeScore,
+        });
+        if (plan.isMaxReached || !plan.canStart) return;
 
         setConfirmModal({
-            title: 'Ampliación de Gradas',
-            message: `¿Iniciar ampliación de ${stadium.name} a ${capacity.toLocaleString()} espectadores por ${formatCurrency(cost)}? Las obras tomarán 10 semanas.`,
+            title: plan.trancheName,
+            message: `¿Iniciar ampliación de ${stadium.name} a ${plan.nextCapacity.toLocaleString()} espectadores por ${formatCurrency(plan.cost)}? Las obras tomarán ${plan.buildWeeks} semanas.`,
             confirmText: 'Iniciar Obras',
             onConfirm: () => {
                 dispatch({ type: 'EXPAND_STADIUM' });
-                showToast(`Obras de ampliación iniciadas (10 semanas).`, 'success');
+                showToast(`Obras de ampliación iniciadas (${plan.buildWeeks} semanas).`, 'success');
             }
         });
-    }, [dispatch, stadium, team.tier, team.leagueId, showToast]);
+    }, [dispatch, stadium, team, activeMembership.activeMembers, prestigeScore, showToast]);
 
     const handleUpgradeFacility = useCallback((cost: number) => {
         const nextLevel = stadium.facilityLevel + 1;
+        const weeks = getFacilityUpgradeBuildWeeks(nextLevel);
         setConfirmModal({
-            title: 'Modernizar Palcos VIP',
-            message: `¿Iniciar remodelación VIP al Nivel ${nextLevel} por ${formatCurrency(cost)}? Tomará 6 semanas (+12.5% recaudación).`,
+            title: `Modernizar Estadio a Nivel ${nextLevel}`,
+            message: `¿Iniciar obras de infraestructura y palcos VIP al Nivel ${nextLevel}/10 por ${formatCurrency(cost)}? Tomará ${weeks} semanas (+8% recaudación).`,
             confirmText: 'Aprobar Inversión',
             onConfirm: () => {
                 dispatch({ type: 'UPGRADE_FACILITY', payload: { cost } });
-                showToast(`Remodelación VIP al Nivel ${nextLevel} iniciada (6 semanas).`, 'success');
+                showToast(`Modernización al Nivel ${nextLevel} iniciada (${weeks} semanas).`, 'success');
             }
         });
     }, [dispatch, stadium.facilityLevel, showToast]);
+
+    const handleUnlockStadiumProject = useCallback((project: 'land_acquisition' | 'coliseum_project', cost: number, label: string) => {
+        setConfirmModal({
+            title: label,
+            message: `¿Aprobar la inversión institucional de ${formatCurrency(cost)} para "${label}"? Habilitará el siguiente tramo de ampliación del estadio.`,
+            confirmText: 'Aprobar Proyecto',
+            onConfirm: () => {
+                dispatch({ type: 'UNLOCK_STADIUM_PROJECT', payload: { project } });
+                showToast(`${label} aprobado.`, 'success');
+            }
+        });
+    }, [dispatch, showToast]);
 
     const freeSponsorSlots = Math.max(0, 4 - sponsors.length);
     const activeLoansCount = (finances.activeLoans || []).length;
@@ -420,8 +446,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     stadium={stadium}
                     team={team}
                     balance={finances.balance}
+                    activeMembers={activeMembership.activeMembers}
+                    prestigeScore={prestigeScore}
                     onRequestExpand={handleExpandStadium}
                     onRequestUpgradeFacility={handleUpgradeFacility}
+                    onRequestUnlockProject={handleUnlockStadiumProject}
                 />
             )}
 
