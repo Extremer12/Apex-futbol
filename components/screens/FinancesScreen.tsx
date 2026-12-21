@@ -359,12 +359,12 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
             <header className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Finanzas</h1>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 truncate">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 truncate">
                         {team.name} · Solvencia {health.grade} · {ffpState.status === 'compliant' ? 'Fair Play OK' : ffpState.status === 'warning' ? 'Advertencia FFP' : ffpState.status === 'embargo' ? 'Embargo FFP' : 'Ultimátum FFP'}
                     </span>
                 </div>
                 <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
-                    <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Tesorería</span>
+                    <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block leading-none mb-1">Tesorería</span>
                     <span className={`text-sm font-black leading-none tabular-nums ${finances.balance >= 0 ? 'text-[var(--apex-gold)]' : 'text-rose-400'}`}>
                         {formatCurrencyShort(finances.balance)}
                     </span>

@@ -58,14 +58,14 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
                         Reparto Ejecutivo: Fichajes ↔ Masa Salarial
                     </h3>
                 </div>
-                <span className="text-[10px] font-bold text-slate-400 shrink-0 tabular-nums">
+                <span className="text-xs font-bold text-slate-300 shrink-0 tabular-nums">
                     Comprometido: <strong className="text-white">{formatWeeklyWage(committedWages)}</strong>
                 </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300 block">
                         Presupuesto Fichajes
                     </span>
                     <span className="text-base font-black text-[var(--apex-gold)] tabular-nums">
@@ -73,7 +73,7 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
                     </span>
                 </div>
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300 block">
                         Tope Salarial/sem
                     </span>
                     <span className="text-base font-black text-emerald-400 tabular-nums">
@@ -99,12 +99,12 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
                     style={{ '--slider-progress': `${progressPct.toFixed(1)}%` } as React.CSSProperties}
                     className="apex-budget-slider"
                 />
-                <div className="flex justify-between text-[10px] font-bold text-slate-400 gap-2">
-                    <span>← Priorizar Fichajes</span>
+                <div className="flex justify-between text-xs font-bold text-slate-300 gap-2">
+                    <span>← Fichajes</span>
                     <span className="tabular-nums text-emerald-300">
-                        Margen libre: {formatWeeklyWage(Math.max(0, clampedDraftWage - committedWages))}
+                        Margen: {formatWeeklyWage(Math.max(0, clampedDraftWage - committedWages))}
                     </span>
-                    <span>Priorizar Salarios →</span>
+                    <span>Salarios →</span>
                 </div>
             </div>
 
@@ -119,7 +119,7 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
                         type="button"
                         onClick={() => setDraftWageBudget(opt.val)}
                         disabled={maxWageCap <= minWageCap}
-                        className="py-1.5 rounded-xl text-[11px] font-bold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="min-h-[40px] rounded-xl text-xs font-bold bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         {opt.label}
                     </button>
@@ -149,44 +149,44 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
                 return (
                     <div className="p-3.5 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
-                                <Wallet className="w-3.5 h-3.5" /> Liberar Reservas de Tesorería al Presupuesto
+                            <span className="text-xs font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                                <Wallet className="w-3.5 h-3.5" /> Liberar Reservas de Tesorería
                             </span>
-                            <span className="text-[11px] font-black text-white tabular-nums">
-                                Disponible: {formatCurrencyShort(headroom)}
+                            <span className="text-xs font-black text-white tabular-nums">
+                                {formatCurrencyShort(headroom)}
                             </span>
                         </div>
-                        <p className="text-[10px] text-slate-400">
-                            Reserva mínima protegida por la Junta: <strong className="text-slate-200">{formatCurrencyShort(safetyReserve)}</strong>.
+                        <p className="text-xs text-slate-300">
+                            Reserva mínima protegida: <strong className="text-white">{formatCurrencyShort(safetyReserve)}</strong>.
                         </p>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             <button
                                 type="button"
                                 onClick={() => onInjectCashToBudget(stepQuarter, 'transfers')}
-                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-white/5 hover:bg-white/10 text-[var(--apex-gold)] border border-white/10 cursor-pointer"
+                                className="min-h-[44px] px-2.5 rounded-xl text-xs font-black bg-white/5 hover:bg-white/10 text-[var(--apex-gold)] border border-white/10 cursor-pointer"
                             >
                                 +{formatCurrencyShort(stepQuarter)} Fichajes
                             </button>
                             <button
                                 type="button"
                                 onClick={() => onInjectCashToBudget(stepHalf, 'transfers')}
-                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-white/5 hover:bg-white/10 text-[var(--apex-gold)] border border-white/10 cursor-pointer"
+                                className="min-h-[44px] px-2.5 rounded-xl text-xs font-black bg-white/5 hover:bg-white/10 text-[var(--apex-gold)] border border-white/10 cursor-pointer"
                             >
                                 +{formatCurrencyShort(stepHalf)} Fichajes
                             </button>
                             <button
                                 type="button"
                                 onClick={() => onInjectCashToBudget(stepQuarter, 'wages')}
-                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer"
+                                className="min-h-[44px] px-2.5 rounded-xl text-xs font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer"
                             >
-                                +{formatCurrencyShort(Math.floor(stepQuarter / 52))}/sem Salarios
+                                +{formatCurrencyShort(Math.floor(stepQuarter / 52))}/s Sal.
                             </button>
                             <button
                                 type="button"
                                 onClick={() => onInjectCashToBudget(stepHalf, 'wages')}
-                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer"
+                                className="min-h-[44px] px-2.5 rounded-xl text-xs font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer"
                             >
-                                +{formatCurrencyShort(Math.floor(stepHalf / 52))}/sem Salarios
+                                +{formatCurrencyShort(Math.floor(stepHalf / 52))}/s Sal.
                             </button>
                         </div>
                     </div>
@@ -194,7 +194,7 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
             })()}
 
             {!compact && (
-                <div className="flex items-start gap-2 text-[11px] text-slate-400 bg-white/[0.03] p-3 rounded-xl border border-white/5">
+                <div className="flex items-start gap-2 text-xs text-slate-300 bg-white/[0.03] p-3 rounded-xl border border-white/10">
                     <Info className="w-4 h-4 text-[var(--apex-gold)] shrink-0 mt-0.5" />
                     <span>
                         Tesorería real: <strong className="text-white">{formatCurrencyShort(balance)}</strong>. Mover techos entre fichajes y salarios nunca crea dinero ficticio en caja.

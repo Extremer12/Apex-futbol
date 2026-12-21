@@ -1,7 +1,7 @@
 import React from 'react';
 import { BankLoan } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
-import { Landmark, Coins, CheckCircle2 } from 'lucide-react';
+import { ApexVaultIcon } from './FinancesIcons';
 import { EmptyState, StatCell } from '../transfers/TransferUI';
 
 interface FinancesBankingTabProps {
@@ -48,7 +48,7 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
                         style={{ width: `${usagePct}%` }}
                     />
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-300">
                     Cupo disponible: <strong className="text-emerald-400">{formatCurrencyShort(remainingRoom)}</strong> · Máximo 1 préstamo simultáneo por línea.
                 </p>
             </div>
@@ -56,8 +56,8 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
             {/* Active Loans */}
             <section className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                    <Landmark className="w-4 h-4 text-[var(--apex-gold)]" />
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
+                    <ApexVaultIcon className="w-4 h-4 text-[var(--apex-gold)]" />
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">
                         Préstamos Vigentes ({activeLoans.length})
                     </h3>
                 </div>
@@ -68,10 +68,10 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
                             <div key={loan.id} className="apex-card p-4 rounded-2xl space-y-3 border-l-2 border-l-amber-500 flex flex-col justify-between">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                        <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">Activo</span>
+                                        <span className="text-xs font-black uppercase tracking-wider text-amber-400">Activo</span>
                                         <div className="text-sm font-black text-white truncate">{loan.name}</div>
                                     </div>
-                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
+                                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/20 shrink-0">
                                         {loan.remainingWeeks} sem
                                     </span>
                                 </div>
@@ -85,10 +85,10 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
                                 <button
                                     onClick={() => onRequestRepayLoan(loan)}
                                     disabled={balance < loan.remainingAmount}
-                                    className={`w-full h-10 rounded-xl font-black text-xs uppercase tracking-wider transition-colors ${
+                                    className={`w-full min-h-[44px] rounded-xl font-black text-xs uppercase tracking-wider transition-colors ${
                                         balance >= loan.remainingAmount
                                             ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
-                                            : 'bg-white/5 text-slate-500 border border-white/5 cursor-not-allowed'
+                                            : 'bg-white/5 text-slate-400 border border-white/10 cursor-not-allowed'
                                     }`}
                                 >
                                     Liquidar ({formatCurrencyShort(loan.remainingAmount)})
@@ -99,7 +99,7 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
                 ) : (
                     <div className="apex-card rounded-2xl">
                         <EmptyState
-                            icon={<CheckCircle2 className="w-6 h-6 text-emerald-400" />}
+                            icon={<ApexVaultIcon className="w-6 h-6 text-emerald-400" />}
                             title="Sin deuda bancaria activa"
                             text="El club no tiene créditos vigentes ni cuotas semanales de amortización."
                         />
@@ -110,8 +110,8 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
             {/* Available Loan Offers */}
             <section className="space-y-2.5">
                 <div className="flex items-center gap-2">
-                    <Coins className="w-4 h-4 text-[var(--apex-gold)]" />
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
+                    <ApexVaultIcon className="w-4 h-4 text-[var(--apex-gold)]" />
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-300">
                         Líneas de Financiación Disponibles
                     </h3>
                 </div>
@@ -127,7 +127,7 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
                                 <div className="space-y-2.5">
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="font-black text-sm text-white">{loan.name}</div>
-                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-white/5 text-slate-400 shrink-0">
+                                        <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-white/5 text-slate-300 shrink-0">
                                             {loan.remainingWeeks} sem
                                         </span>
                                     </div>
@@ -145,9 +145,9 @@ export const FinancesBankingTab: React.FC<FinancesBankingTabProps> = React.memo(
                                 <button
                                     onClick={() => onRequestTakeLoan(loan)}
                                     disabled={blocked}
-                                    className={`w-full h-10 rounded-xl font-black text-xs uppercase tracking-wider transition-colors border ${
+                                    className={`w-full min-h-[44px] rounded-xl font-black text-xs uppercase tracking-wider transition-colors border ${
                                         blocked
-                                            ? 'bg-white/5 text-slate-500 border-white/5 cursor-not-allowed'
+                                            ? 'bg-white/5 text-slate-400 border-white/10 cursor-not-allowed'
                                             : 'bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)] text-[var(--apex-gold)] hover:text-slate-950 border-[var(--apex-gold)]/30 cursor-pointer'
                                     }`}
                                 >
