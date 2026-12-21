@@ -82,6 +82,8 @@ export {
     evaluateFinancialFairPlay,
     appendLedgerEntry,
     evaluateClubFfpSnapshot,
+    resolveInternationalCompetitionFlags,
+    estimateClubPrestigeForFinance,
 } from './economy/bankingAndFfp';
 export type {
     FinancialMatchContext,

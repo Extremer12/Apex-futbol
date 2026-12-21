@@ -11,12 +11,15 @@ import {
     getBaseWeeklyIncome,
     computeInitialWageBudget,
     computeStadiumMaintenance,
+    computeInitialStadiumFacilityLevel,
     evaluateClubFfpSnapshot,
+    resolveInternationalCompetitionFlags,
     appendLedgerEntry,
     CLUB_COMPLEX_META,
     CLUB_COMPLEX_PROP,
     resolveClubFacilities,
 } from '../../services/economy';
+import { getLiveClubPrestigeScore } from '../../services/clubPrestigeEngine';
 import { generateInitialFreeAgents } from '../../services/freeAgentsService';
 import { generateClubMembership, calculateMembershipRevenue, processWeeklyMembershipUpdate } from '../../services/membership';
 import { checkDerbyMatch } from '../../services/simulation/derbyRegistry';
@@ -99,10 +102,11 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 }
             }
 
-            // Ensure all teams have a coach, trophyCabinet, and all players have stats/condition/real 2026 nationality & age
+            // Ensure all teams have a coach, facilities, trophyCabinet, and all players have stats/condition/real 2026 nationality & age
             const allTeamsWithCoaches = loadedState.allTeams.map(t => ({
                 ...t,
                 coach: t.coach || generateRandomCoach(t.tier),
+                facilities: t.facilities || resolveClubFacilities(t),
                 trophyCabinet: t.trophyCabinet || [],
                 squad: ensureSquadNationalities(
                     t.squad.map(p => ({
@@ -130,8 +134,16 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const availableScouts = loadedState.availableScouts || generateScoutMarket(playerTeamWithCoach.tier, playerTeamWithCoach.leagueId);
             playerTeamWithCoach.clubStaff = clubStaff;
 
-            // 3. Economy System Migration
-            const stadium = loadedState.stadium || generateStadium(playerTeamWithCoach);
+            // 3. Economy System Migration (including Phase 1 1-10 stadium scale & Phase 2 facilities)
+            const rawStadium = loadedState.stadium || generateStadium(playerTeamWithCoach);
+            const authenticMinLevel = computeInitialStadiumFacilityLevel(playerTeamWithCoach, rawStadium.capacity);
+            const migratedFacilityLevel = Math.max(rawStadium.facilityLevel || 1, authenticMinLevel);
+            const stadium = {
+                ...rawStadium,
+                facilityLevel: migratedFacilityLevel,
+                maintenanceCost: computeStadiumMaintenance(rawStadium.capacity, playerTeamWithCoach.leagueId, migratedFacilityLevel),
+            };
+            playerTeamWithCoach.facilities = resolveClubFacilities(playerTeamWithCoach, stadium);
             const membership = loadedState.membership || generateClubMembership(playerTeamWithCoach, stadium);
             const sponsors = loadedState.sponsors || [];
             const availableSponsors = loadedState.availableSponsors || generateSponsorMarket(playerTeamWithCoach.tier);
@@ -207,6 +219,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     allTeamsWithCoaches.push({
                         ...guest,
                         coach: generateRandomCoach(guest.tier),
+                        facilities: resolveClubFacilities(guest),
                         trophyCabinet: [],
                     });
                 }
@@ -339,6 +352,15 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
 
             const activeMembership = state.membership || generateClubMembership(updatedPlayerTeam, state.stadium);
             const membershipPolicy = state.finances.membershipPolicy || 'standard';
+            const livePrestigeScore = getLiveClubPrestigeScore({
+                team: updatedPlayerTeam,
+                seasonHistory: state.seasonHistory,
+                leagueTables: newLeagueTables,
+            });
+            const { isPlayingContinental, isPlayingCwc } = resolveInternationalCompetitionFlags(
+                newCups || state.cups,
+                updatedPlayerTeam.id
+            );
             const breakdown = calculateFinancialBreakdown(
                 updatedPlayerTeam,
                 state.stadium,
@@ -360,6 +382,9 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     attendanceOverride: action.payload.playerMatchAttendance,
                     cupPrizeMoney: action.payload.cupPrizeMoney || 0,
                     activeMembers: activeMembership.activeMembers,
+                    prestigeScore: livePrestigeScore,
+                    isPlayingContinental,
+                    isPlayingCwc,
                     activeEventEffects: state.finances.activeEventEffects
                 }
             );
@@ -535,7 +560,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const daysToAdd = state.currentTurn === 'weekend' ? 3 : 4; // Sat -> Wed (3), Wed -> Sat (4)
 
             const totalWeeklyInc = breakdown.matchdayRevenue + breakdown.sponsorshipRevenue + breakdown.tvRevenue + (breakdown.membershipRevenue || 0) + breakdown.prizeMoneyRevenue + breakdown.transferRevenue + (breakdown.merchandisingRevenue || 0);
-            const totalWeeklyExp = breakdown.wageExpenses + breakdown.coachExpenses + breakdown.stadiumExpenses + breakdown.operationalExpenses + breakdown.transferExpenses + (breakdown.loanExpenses || 0) + (breakdown.youthAcademyExpenses || 0) + (breakdown.merchandisingExpenses || 0) + (breakdown.winBonusExpenses || 0);
+            const totalWeeklyExp = breakdown.wageExpenses + breakdown.coachExpenses + breakdown.stadiumExpenses + (breakdown.facilitiesExpenses || 0) + breakdown.operationalExpenses + breakdown.transferExpenses + (breakdown.loanExpenses || 0) + (breakdown.youthAcademyExpenses || 0) + (breakdown.merchandisingExpenses || 0) + (breakdown.winBonusExpenses || 0);
 
             // Evaluate Active Financial Fair Play rules (progresses once per full week on weekend turns)
             const baseFinancesAfterTurn = {
@@ -558,6 +583,8 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 stadium: updatedStadium,
                 sponsors: updatedSponsors,
                 leagueTables: newLeagueTables,
+                cups: newCups || state.cups,
+                prestigeScore: livePrestigeScore,
                 scouts: state.scouts,
                 playerProfile: state.playerProfile,
                 membership: activeMembership,

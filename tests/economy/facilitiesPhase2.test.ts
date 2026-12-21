@@ -77,8 +77,9 @@ test('Fase 2: Complejo Comercial genera ingresos fijos semanales y mantenimiento
         boca.leagueId
     );
     assert.ok((breakdownAway.merchandisingRevenue || 0) > 0, 'Complejo Comercial debe pagar todas las semanas');
-    assert.ok(
-        breakdownAway.operationalExpenses > computeAllFacilitiesWeeklyMaintenance(boca, stadium),
-        'Gastos operativos incluyen mantenimiento de complejos'
+    assert.equal(
+        breakdownAway.facilitiesExpenses,
+        computeAllFacilitiesWeeklyMaintenance(boca, stadium),
+        'Desglose expone mantenimiento de complejos en su propia línea'
     );
 });

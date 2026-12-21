@@ -2,6 +2,7 @@ import {
     BankLoan,
     ClubDirectives,
     ClubMembership,
+    CupCompetition,
     FfpStage,
     FinancialBreakdown,
     FinancialFairPlayState,
@@ -17,7 +18,7 @@ import {
 } from '../../types';
 import { calculateMembershipRevenue } from '../membership';
 import { getPresidentialStyleModifiers } from '../presidentialProgression';
-import { getCommercialDirectorEffect } from '../staffService';
+import { getCommercialDirectorEffect } from '../staffEffects';
 import {
     computeDynamicWeeklyTvRevenue,
     getBaseWeeklyIncome,
@@ -289,11 +290,11 @@ export const calculateFinancialBreakdown = (
     const scoutsSalaries = scouts.reduce((sum, sc) => sum + sc.salary, 0);
     const coachExpenses = (team.coach?.salary || 0) + staffSalaries + scoutsSalaries;
     const stadiumExpenses = stadium.maintenanceCost;
-    const facilitiesUpkeep = computeAllFacilitiesWeeklyMaintenance(team, stadium);
+    const facilitiesExpenses = computeAllFacilitiesWeeklyMaintenance(team, stadium);
     const baseOps = team.tier === 'Top' ? 250000 : team.tier === 'Mid' ? 100000 : 40000;
     const opsScale = isSouthAm ? 0.28 : regionScale;
     const memberServiceCost = Math.round((membership?.activeMembers || 0) * (isSouthAm ? 0.09 : 0.15));
-    const operationalExpenses = Math.floor((baseOps * opsScale + memberServiceCost + facilitiesUpkeep) * styleMods.operationalCostMultiplier);
+    const operationalExpenses = Math.floor((baseOps * opsScale + memberServiceCost) * styleMods.operationalCostMultiplier);
     const transferExpenses = transfersThisWeek.bought;
 
     return {
@@ -307,6 +308,7 @@ export const calculateFinancialBreakdown = (
         wageExpenses,
         coachExpenses,
         stadiumExpenses,
+        facilitiesExpenses,
         operationalExpenses,
         transferExpenses,
         loanExpenses,
@@ -322,7 +324,7 @@ export const getNetWeeklyIncome = (breakdown: FinancialBreakdown): number => {
         breakdown.transferRevenue + (breakdown.merchandisingRevenue || 0);
 
     const expenses = breakdown.wageExpenses + breakdown.coachExpenses +
-        breakdown.stadiumExpenses + breakdown.operationalExpenses +
+        breakdown.stadiumExpenses + (breakdown.facilitiesExpenses || 0) + breakdown.operationalExpenses +
         breakdown.transferExpenses +
         (breakdown.loanExpenses || 0) +
         (breakdown.youthAcademyExpenses || 0) +
@@ -644,6 +646,8 @@ export interface ClubFfpSnapshotInput {
     stadium: Stadium;
     sponsors: Sponsor[];
     leagueTables: Partial<Record<LeagueId, { teamId: number; position: number }[]>>;
+    cups?: Record<string, CupCompetition | undefined>;
+    prestigeScore?: number;
     scouts?: Scout[];
     playerProfile?: { style?: string };
     membership?: ClubMembership;
@@ -664,6 +668,43 @@ export interface ClubFfpSnapshotInput {
 }
 
 /**
+ * Checks whether a team is actively participating in a continental cup or Club World Cup.
+ */
+export function resolveInternationalCompetitionFlags(
+    cups: Record<string, CupCompetition | undefined> | undefined,
+    teamId: number
+): { isPlayingContinental: boolean; isPlayingCwc: boolean } {
+    if (!cups) return { isPlayingContinental: false, isPlayingCwc: false };
+    const isTeamInCup = (cup?: CupCompetition): boolean => {
+        if (!cup || cup.phase === 'finished') return false;
+        if (cup.groups?.some(g => g.teams.includes(teamId))) return true;
+        if (cup.swissTable?.some(r => r.teamId === teamId)) return true;
+        if (cup.rounds?.some(r => r.fixtures?.some(f => f.homeTeamId === teamId || f.awayTeamId === teamId))) return true;
+        return false;
+    };
+    const isPlayingCwc = isTeamInCup(cups.clubWorldCup);
+    const isPlayingContinental =
+        isTeamInCup(cups.championsLeague) ||
+        isTeamInCup(cups.europaLeague) ||
+        isTeamInCup(cups.conferenceLeague) ||
+        isTeamInCup(cups.copaLibertadores) ||
+        isTeamInCup(cups.copaSudamericana);
+    return { isPlayingContinental, isPlayingCwc };
+}
+
+/**
+ * Lightweight prestige estimate for financial settlement when seasonHistory is unavailable.
+ */
+export function estimateClubPrestigeForFinance(team: Team, leaguePosition: number, leagueSize: number): number {
+    const ovr = team.squadPower?.overall || 70;
+    const ovrScore = Math.max(0, Math.min(28, (ovr - 62) * 1.15));
+    const tierBase = team.tier === 'Top' ? 40 : team.tier === 'Mid' ? 24 : 12;
+    const titlesBonus = Math.min(22, (team.trophyCabinet?.length || 0) * 2.2);
+    const standingBonus = leaguePosition <= 3 ? 6 : leaguePosition <= Math.ceil(Math.max(10, leagueSize) * 0.4) ? 3 : 0;
+    return Math.max(15, Math.min(100, Math.round(tierBase + ovrScore + titlesBonus + standingBonus)));
+}
+
+/**
  * Single shared FFP snapshot evaluator used across gameFactory and reducers
  * so steady-state wage-to-revenue ratios and sanctions never drift.
  */
@@ -672,8 +713,13 @@ export const evaluateClubFfpSnapshot = (
     advanceWeekStreak: boolean = false,
     transferWindowOpen: boolean = true
 ): FfpEvaluationResult => {
-    const { team, stadium, sponsors, leagueTables, scouts = [], playerProfile, membership, gameMode, finances } = input;
-    const playerPos = (leagueTables[team.leagueId] || []).find(r => r.teamId === team.id)?.position || 10;
+    const { team, stadium, sponsors, leagueTables, cups, prestigeScore, scouts = [], playerProfile, membership, gameMode, finances } = input;
+    const table = leagueTables[team.leagueId] || [];
+    const playerPos = table.find(r => r.teamId === team.id)?.position || 10;
+    const { isPlayingContinental, isPlayingCwc } = resolveInternationalCompetitionFlags(cups, team.id);
+    const resolvedPrestige = typeof prestigeScore === 'number'
+        ? prestigeScore
+        : estimateClubPrestigeForFinance(team, playerPos, table.length || 20);
     const breakdown = calculateFinancialBreakdown(
         team,
         stadium,
@@ -689,7 +735,12 @@ export const evaluateClubFfpSnapshot = (
         playerProfile?.style,
         membership,
         finances.membershipPolicy || 'standard',
-        { activeEventEffects: finances.activeEventEffects }
+        {
+            prestigeScore: resolvedPrestige,
+            isPlayingContinental,
+            isPlayingCwc,
+            activeEventEffects: finances.activeEventEffects,
+        }
     );
     const estHomeMatchday = calculateMatchdayRevenue(
         stadium,

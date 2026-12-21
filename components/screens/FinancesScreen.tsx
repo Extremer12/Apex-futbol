@@ -10,6 +10,7 @@ import {
     getAvailableLoans,
     evaluateFinancialHealth,
     evaluateClubFfpSnapshot,
+    resolveInternationalCompetitionFlags,
     evaluateStadiumExpansionPlan,
     getFacilityUpgradeBuildWeeks,
     computeBudgetSafetyReserve,
@@ -77,6 +78,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
     }), [team, gameState.seasonHistory, leagueTables]);
     const safetyReserve = useMemo(() => computeBudgetSafetyReserve(team), [team]);
 
+    const { isPlayingContinental, isPlayingCwc } = useMemo(
+        () => resolveInternationalCompetitionFlags(gameState.cups, team.id),
+        [gameState.cups, team.id]
+    );
+
     const breakdown = useMemo(() => {
         return calculateFinancialBreakdown(
             team,
@@ -97,10 +103,12 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                 didWinMatch: Boolean(finances.breakdown?.winBonusExpenses && finances.breakdown.winBonusExpenses > 0),
                 isCupMatch: Boolean(currentMatch?.isCupMatch),
                 prestigeScore,
+                isPlayingContinental,
+                isPlayingCwc,
                 activeEventEffects: finances.activeEventEffects
             }
         );
-    }, [team, stadium, sponsors, playerPosition, wasHomeMatch, currentMatch?.isCupMatch, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.breakdown?.winBonusExpenses, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy, prestigeScore]);
+    }, [team, stadium, sponsors, playerPosition, wasHomeMatch, currentMatch?.isCupMatch, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.breakdown?.winBonusExpenses, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy, prestigeScore, isPlayingContinental, isPlayingCwc]);
 
     const breakdownWithoutMatchday = useMemo(() => {
         return calculateFinancialBreakdown(
@@ -120,10 +128,12 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
             membershipPolicy,
             {
                 prestigeScore,
+                isPlayingContinental,
+                isPlayingCwc,
                 activeEventEffects: finances.activeEventEffects
             }
         );
-    }, [team, stadium, sponsors, playerPosition, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy, prestigeScore]);
+    }, [team, stadium, sponsors, playerPosition, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy, prestigeScore, isPlayingContinental, isPlayingCwc]);
 
     const netIncome = useMemo(() => getNetWeeklyIncome(breakdown), [breakdown]);
     const netIncomeWithoutMatchday = useMemo(() => getNetWeeklyIncome(breakdownWithoutMatchday), [breakdownWithoutMatchday]);
@@ -139,8 +149,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
 
     const ffpState = useMemo(() => {
         if (finances.ffp) return finances.ffp;
-        return evaluateClubFfpSnapshot(gameState, false).ffp;
-    }, [finances.ffp, gameState]);
+        return evaluateClubFfpSnapshot({
+            ...gameState,
+            prestigeScore,
+        }, false).ffp;
+    }, [finances.ffp, gameState, prestigeScore]);
 
     const expiringPlayers = useMemo(() => {
         return [...(team.squad || []), ...(gameState.youthAcademy || [])]
@@ -433,6 +446,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     transferBudget={finances.transferBudget}
                     wageBudget={wageBudget}
                     committedWages={committedWages}
+                    safetyReserve={safetyReserve}
                     netIncome={netIncome}
                     netIncomeWithoutMatchday={netIncomeWithoutMatchday}
                     totalDebt={totalDebt}
@@ -447,6 +461,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     membershipPolicy={membershipPolicy}
                     fanApprovalRating={gameState.fanApproval?.rating ?? 60}
                     onSetBudgetAllocation={handleSetBudgetAllocation}
+                    onInjectCashToBudget={handleInjectCashToBudget}
                     onRenewPlayerContract={(player) => setRenewingPlayer(player)}
                     onNavigateToStrategy={() => setActiveTab('strategy')}
                     onNavigateToBanking={() => setActiveTab('banking')}

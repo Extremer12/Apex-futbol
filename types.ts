@@ -914,6 +914,7 @@ export interface FinancialBreakdown {
   wageExpenses: number;         // Salarios jugadores
   coachExpenses: number;        // Salario DT
   stadiumExpenses: number;      // Mantenimiento estadio
+  facilitiesExpenses?: number;  // Mantenimiento complejos del club
   operationalExpenses: number;  // Gastos operativos generales
   transferExpenses: number;     // Compras de jugadores
   loanExpenses?: number;        // Amortización e intereses de préstamos
