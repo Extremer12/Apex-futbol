@@ -67,7 +67,7 @@ export const CircularProgress: React.FC<CircularProgressProps> = React.memo(({
                     <span className="text-xs font-black tracking-wide text-white uppercase leading-tight">{label}</span>
                 </div>
                 <span
-                    className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full border shrink-0"
+                    className="text-xs font-black uppercase px-2.5 py-1 rounded-full border shrink-0"
                     style={{ color, borderColor: `${color}66`, backgroundColor: `${color}1F` }}
                 >
                     {status}
@@ -83,7 +83,7 @@ export const CircularProgress: React.FC<CircularProgressProps> = React.memo(({
                     <span className="text-2xl align-top ml-0.5" style={{ color }}>%</span>
                 </span>
                 <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-lg ${
+                    className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg ${
                         meetsGoal ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'
                     }`}
                 >

@@ -31,9 +31,9 @@ export const LeagueTableMini: React.FC<LeagueTableMiniProps> = React.memo(({ gam
             <div className="px-4 py-3 border-b border-white/5 flex justify-between items-center bg-black/20">
                 <div className="flex items-center gap-2">
                     <Trophy className="w-3.5 h-3.5 text-[var(--apex-gold)]" />
-                    <span className="text-[10px] font-bold tracking-wider text-slate-300 uppercase">Clasificación</span>
+                    <span className="text-xs font-bold tracking-wider text-slate-300 uppercase">Clasificación</span>
                 </div>
-                <span className="text-[10px] font-semibold text-slate-400 truncate max-w-[140px]">
+                <span className="text-xs font-semibold text-slate-400 truncate max-w-[140px]">
                     {gameState.team.competition || 'Liga'}
                 </span>
             </div>
@@ -41,7 +41,7 @@ export const LeagueTableMini: React.FC<LeagueTableMiniProps> = React.memo(({ gam
             <div className="flex-1 flex flex-col justify-between">
                 <table className="w-full text-xs">
                     <thead>
-                        <tr className="text-slate-500 text-[10px] font-bold uppercase border-b border-white/5">
+                        <tr className="text-slate-300 text-xs font-bold uppercase border-b border-white/5">
                             <th className="px-3.5 py-2 text-left w-10">#</th>
                             <th className="px-2 py-2 text-left">Club</th>
                             <th className="px-2 py-2 text-center w-8">PJ</th>
@@ -77,7 +77,7 @@ export const LeagueTableMini: React.FC<LeagueTableMiniProps> = React.memo(({ gam
                                     </td>
                                     <td className="px-2 py-2.5 text-center text-slate-400">{row.played}</td>
                                     <td className={`px-2 py-2.5 text-center font-semibold ${
-                                        diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-rose-400' : 'text-slate-500'
+                                        diff > 0 ? 'text-emerald-400' : diff < 0 ? 'text-rose-400' : 'text-slate-300'
                                     }`}>
                                         {diff > 0 ? `+${diff}` : diff}
                                     </td>

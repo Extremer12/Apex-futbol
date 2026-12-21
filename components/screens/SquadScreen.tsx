@@ -210,7 +210,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
             <header className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Plantilla</h1>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-400 mt-0.5 truncate">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 mt-0.5 truncate">
                         <span>{gameState.team.coach?.name || 'Director Técnico'}</span>
                         <span>·</span>
                         <span>{activeFormation}</span>
@@ -219,7 +219,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
 
                 <div className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right shrink-0">
                     <div>
-                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Media</span>
+                        <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block leading-none mb-1">Media</span>
                         <span className="text-sm font-black text-[var(--apex-gold)] leading-none">{squadPower.overall}</span>
                     </div>
                 </div>
@@ -251,7 +251,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                         >
                             <span className="truncate">{t.label}</span>
                             {t.countLabel && (
-                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                                <span className={`px-1.5 py-0.5 rounded-full text-xs font-black leading-none ${
                                     activeTab === t.id
                                         ? 'bg-slate-950 text-[var(--apex-gold)]'
                                         : t.warn
@@ -284,7 +284,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                     {/* Search + Filter Button */}
                     <div className="flex items-center gap-2">
                         <div className="relative flex-1">
-                            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none" />
                             <input
                                 type="search"
                                 inputMode="search"
@@ -314,7 +314,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                             <SlidersHorizontal className="w-4 h-4" />
                             <span className="hidden sm:inline">Filtros</span>
                             {activeFilterCount > 0 && (
-                                <span className="w-5 h-5 rounded-full bg-[var(--apex-gold)] text-black text-[10px] font-black flex items-center justify-center">
+                                <span className="w-5 h-5 rounded-full bg-[var(--apex-gold)] text-black text-xs font-black flex items-center justify-center">
                                     {activeFilterCount}
                                 </span>
                             )}
@@ -337,7 +337,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                     </div>
 
                     {/* Summary Strip */}
-                    <div className="flex items-center justify-between px-1 text-[11px] text-slate-500 font-semibold">
+                    <div className="flex items-center justify-between px-1 text-xs text-slate-300 font-semibold">
                         <span>{sortedSquad.length} jugadores · {SORTS.find(s => s.id === sortOption)?.label}</span>
                         <span>ATA {squadPower.attack} · MED {squadPower.midfield} · DEF {squadPower.defense}</span>
                     </div>
@@ -374,39 +374,39 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                                     <p className="text-sm font-bold text-white truncate">{player.name}</p>
                                                     {renderNationalityPill(player)}
                                                     {(player.rebornCount ?? 0) > 0 && (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
                                                             Renacido ×{player.rebornCount}
                                                         </span>
                                                     )}
                                                     {player.isInjured ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
                                                             Lesión {player.injuryWeeksRemaining}s
                                                         </span>
                                                     ) : player.isSuspended ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-rose-500/15 text-rose-400 shrink-0">
                                                             Sanción {player.suspensionWeeksRemaining}p
                                                         </span>
                                                     ) : (player.contractYears || 0) <= 1 ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 shrink-0">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-amber-500/20 text-amber-300 shrink-0">
                                                             Último año
                                                         </span>
                                                     ) : player.isTransferListed ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-amber-500/15 text-amber-400 shrink-0">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-amber-500/15 text-amber-400 shrink-0">
                                                             En venta
                                                         </span>
                                                     ) : player.isUntouchable ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-indigo-500/15 text-indigo-300 shrink-0 inline-flex items-center gap-0.5">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-indigo-500/15 text-indigo-300 shrink-0 inline-flex items-center gap-0.5">
                                                             <Lock className="w-2.5 h-2.5" /> Blindado
                                                         </span>
                                                     ) : null}
                                                 </div>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                                <p className="text-xs text-slate-400 mt-0.5">
                                                     <span className="font-bold text-slate-300">{positionLabel[player.position]}</span> · {age} años · {player.contractYears}a contrato
                                                 </p>
                                             </div>
                                             <div className="text-right shrink-0">
                                                 <p className={`text-sm font-black ${conditionTone(condition)}`}>{condition}%</p>
-                                                <p className="text-[10px] text-slate-500">{formatTransferFee(player.value)}</p>
+                                                <p className="text-xs text-slate-300">{formatTransferFee(player.value)}</p>
                                             </div>
                                             <OvrBadge value={player.rating} muted={player.rating < 75} />
                                         </button>
@@ -434,7 +434,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                     >
                         <div className="space-y-5">
                             <section>
-                                <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Ordenar por</h4>
+                                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">Ordenar por</h4>
                                 <div className="grid grid-cols-2 gap-2">
                                     {SORTS.map(s => (
                                         <button
@@ -453,7 +453,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                             </section>
 
                             <section>
-                                <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Estado</h4>
+                                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">Estado</h4>
                                 <div className="grid grid-cols-2 gap-2">
                                     {STATUSES.map(st => (
                                         <button
@@ -472,7 +472,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                             </section>
 
                             <section>
-                                <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Posición</h4>
+                                <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">Posición</h4>
                                 <div className="grid grid-cols-5 gap-2">
                                     {POSITIONS.map(p => (
                                         <button
@@ -528,7 +528,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                             <h3 className="text-lg font-black text-white truncate">{selectedPlayer.name}</h3>
                                             {renderNationalityPill(selectedPlayer)}
                                             {(selectedPlayer.rebornCount ?? 0) > 0 && (
-                                                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
+                                                <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
                                                     Renacido ×{selectedPlayer.rebornCount}
                                                 </span>
                                             )}
@@ -568,7 +568,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                 <div className="space-y-3">
                     {/* Search */}
                     <div className="relative">
-                        <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                        <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none" />
                         <input
                             type="search"
                             inputMode="search"
@@ -604,7 +604,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                     </div>
 
                     {/* Summary Strip */}
-                    <div className="flex items-center justify-between px-1 text-[11px] text-slate-500 font-semibold">
+                    <div className="flex items-center justify-between px-1 text-xs text-slate-300 font-semibold">
                         <span>{filteredReserve.length} en Reserva/Cantera ({reserve.length}/{MAX_RESERVE_SIZE})</span>
                         <span className={squadFull ? 'text-amber-400 font-bold' : ''}>
                             Primer Equipo {squad.length}/{MAX_FIRST_TEAM_SIZE}
@@ -654,25 +654,25 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                                     <p className="text-sm font-bold text-white truncate">{player.name}</p>
                                                     {renderNationalityPill(player)}
                                                     {(player.rebornCount ?? 0) > 0 ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 shrink-0 tabular-nums">
                                                             Renacido ×{player.rebornCount}
                                                         </span>
                                                     ) : (
-                                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
+                                                        <span className={`px-1.5 py-0.5 rounded text-xs font-black uppercase shrink-0 ${
                                                             isYouth ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-500/20 text-slate-300'
                                                         }`}>
                                                             {isYouth ? 'Cantera' : 'Reserva'}
                                                         </span>
                                                     )}
                                                 </div>
-                                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                                <p className="text-xs text-slate-400 mt-0.5">
                                                     <span className="font-bold text-slate-300">{positionLabel[player.position]}</span> · {age} años
                                                     {player.previousPeakRating ? ` · Máx. ant. ${player.previousPeakRating}` : ''}
                                                 </p>
                                             </div>
                                             <div className="text-right shrink-0">
                                                 <p className="text-sm font-black text-[var(--apex-gold)]">Pot. {potential}</p>
-                                                <p className="text-[10px] text-slate-500">{formatTransferFee(player.value)}</p>
+                                                <p className="text-xs text-slate-300">{formatTransferFee(player.value)}</p>
                                             </div>
                                             <OvrBadge value={player.rating} muted />
                                         </button>
@@ -692,7 +692,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                 return (
                                     <div className="space-y-2">
                                         {!promoteCheck.allowed && (
-                                            <p className="text-[11px] text-amber-300 font-semibold text-center">{promoteCheck.reason}</p>
+                                            <p className="text-xs text-amber-300 font-semibold text-center">{promoteCheck.reason}</p>
                                         )}
                                         <div className="grid grid-cols-2 gap-2">
                                             <button

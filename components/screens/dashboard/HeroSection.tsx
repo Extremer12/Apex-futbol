@@ -8,6 +8,7 @@ import { isSeasonCompleted, getSeasonSummaryData, getMatchKickoffTime } from '..
 import { getTeamStadium } from '../../../data/stadiums';
 import { HERO_BANNERS } from '../../ui/ScreenBackdrop';
 import { findNextUserMatch, resolveMatchStageDetails } from '../../../services/matchdayHelpers';
+import { getOpponentContextSnapshot } from '../../../services/rivalryHistory';
 
 export interface PendingSimulationResults {
     playerMatchResult: { homeScore: number; awayScore: number; events?: string[] } | null;
@@ -325,6 +326,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     const awayTeamObj = !isHome ? gameState.team : opponent;
 
     const stageInfo = resolveMatchStageDetails(nextMatch, gameState);
+    const opponentCtx = getOpponentContextSnapshot(gameState, opponent);
 
     let playButtonText = 'Jugar Jornada';
     if (stageInfo.isFinal) playButtonText = 'Jugar Gran Final';
@@ -359,7 +361,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <span className="font-display text-lg sm:text-xl font-extrabold uppercase text-white truncate w-full leading-tight" title={homeTeamObj?.name}>
                         {homeTeamObj?.shortName || homeTeamObj?.name || 'Local'}
                     </span>
-                    <span className={`text-[9px] font-bold uppercase tracking-wider mt-0.5 ${homeTeamObj?.id === gameState.team.id ? 'text-[var(--apex-brand)]' : 'text-slate-400'}`}>
+                    <span className={`text-xs font-bold uppercase tracking-wider mt-0.5 ${homeTeamObj?.id === gameState.team.id ? 'text-[var(--apex-brand)]' : 'text-slate-300'}`}>
                         {homeTeamObj?.id === gameState.team.id ? 'Local · Tu Club' : 'Local'}
                     </span>
                 </div>
@@ -379,16 +381,56 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     <span className="font-display text-lg sm:text-xl font-extrabold uppercase text-white truncate w-full leading-tight" title={awayTeamObj?.name}>
                         {awayTeamObj?.shortName || awayTeamObj?.name || 'Visitante'}
                     </span>
-                    <span className={`text-[9px] font-bold uppercase tracking-wider mt-0.5 ${awayTeamObj?.id === gameState.team.id ? 'text-[var(--apex-brand)]' : 'text-slate-400'}`}>
+                    <span className={`text-xs font-bold uppercase tracking-wider mt-0.5 ${awayTeamObj?.id === gameState.team.id ? 'text-[var(--apex-brand)]' : 'text-slate-300'}`}>
                         {awayTeamObj?.id === gameState.team.id ? 'Visitante · Tu Club' : 'Visitante'}
                     </span>
                 </div>
             </div>
 
             {/* Venue & Time */}
-            <div className="text-center text-[10px] font-semibold uppercase tracking-wider text-slate-300/80 my-4">
+            <div className="text-center text-xs font-semibold uppercase tracking-wider text-slate-200 my-3">
                 {isHome ? (gameState.stadium?.name || gameState.team.stadiumName || getTeamStadium(gameState.team).name) : (opponent?.stadiumName || getTeamStadium(opponent).name)} • {getMatchKickoffTime(nextMatch)}
             </div>
+
+            {/* Opponent Context & H2H Strip */}
+            {opponent && (
+                <div className="mb-3.5 rounded-xl bg-black/35 border border-white/10 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-slate-200">
+                        {opponentCtx.position !== null && (
+                            <span className="font-bold text-white bg-white/10 px-2 py-0.5 rounded-md">
+                                Rival #{opponentCtx.position} · {opponentCtx.points} pts
+                            </span>
+                        )}
+                        {opponentCtx.form.length > 0 && (
+                            <span className="inline-flex items-center gap-1" aria-label="Racha del rival">
+                                {opponentCtx.form.map((f, i) => (
+                                    <span
+                                        key={i}
+                                        className={`w-5 h-5 rounded text-xs font-black flex items-center justify-center ${
+                                            f === 'W' ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40'
+                                            : f === 'D' ? 'bg-amber-500/25 text-amber-300 border border-amber-500/40'
+                                            : 'bg-rose-500/25 text-rose-300 border border-rose-500/40'
+                                        }`}
+                                    >
+                                        {f === 'W' ? 'G' : f === 'D' ? 'E' : 'P'}
+                                    </span>
+                                ))}
+                            </span>
+                        )}
+                        <span className="text-slate-300">
+                            {opponentCtx.unavailableCount > 0
+                                ? `Bajas: ${opponentCtx.unavailableCount} (${opponentCtx.unavailableNames.join(', ')})`
+                                : 'Plantel rival completo'}
+                        </span>
+                    </div>
+                    {(opponentCtx.isDerby || opponentCtx.h2h) && (
+                        <span className="text-xs font-bold text-amber-300">
+                            {opponentCtx.derbyName || 'Rivalidad'}
+                            {opponentCtx.h2h ? ` · H2H ${opponentCtx.h2h.wins}G-${opponentCtx.h2h.draws}E-${opponentCtx.h2h.losses}P` : ''}
+                        </span>
+                    )}
+                </div>
+            )}
 
             <button
                 type="button"

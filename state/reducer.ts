@@ -16,6 +16,7 @@ export type GameAction =
     | { type: 'LOAD_GAME'; payload: GameState }
     | { type: 'RESET_GAME' }
     | { type: 'ADVANCE_WEEK_SUCCESS'; payload: { newsItems: NewsItem[]; newSchedule: Match[]; newLeagueTables: Record<LeagueId, LeagueTableRow[]>; newAllTeams: Team[]; newConfidence: number; newOffers: Offer[]; newCups?: GameState['cups']; coachReport?: CoachReport; newScoutedPlayerIds?: Record<number, number>; cinematicEvents?: CinematicEvent[]; playerMatchAttendance?: number; cupPrizeMoney?: number; cupPrizeNotes?: string[]; aiTransfers?: WorldTransferRecord[] } }
+    | { type: 'RESOLVE_PRESIDENTIAL_DILEMMA'; payload: { choiceId: string } }
     | { type: 'PROMOTE_YOUTH'; payload: number }
     | { type: 'ADD_YOUTH_PLAYER'; payload: Player }
     | { type: 'START_NEW_SEASON' }
@@ -101,6 +102,7 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
         case 'APPLY_NEW_SEASON_STATE':
         case 'UPDATE_PLAYER_PROFILE':
         case 'SWITCH_CLUB':
+        case 'RESOLVE_PRESIDENTIAL_DILEMMA':
             return handleGameLifecycleAction(state, action);
 
         default: {

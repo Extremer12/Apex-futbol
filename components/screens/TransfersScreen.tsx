@@ -324,18 +324,18 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Fichajes</h1>
                     {marketOpen ? (
                         <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> Mercado abierto
                             </span>
                             {extraCwcWindowOpen && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-xs font-black uppercase tracking-wider text-amber-300">
                                     <Trophy className="w-3 h-3 text-amber-400" />
                                     Ventana Extraordinaria FIFA (1–10 Jun · Mundial de Clubes)
                                 </span>
                             )}
                         </div>
                     ) : (
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-400 mt-0.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-400 mt-0.5">
                             <Clock className="w-3 h-3" /> Cerrado · abre {nextWindow}
                         </span>
                     )}
@@ -346,10 +346,10 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     title="Ajustar reparto Fichajes ↔ Masa Salarial"
                 >
                     <div>
-                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Presupuesto</span>
+                        <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block leading-none mb-1">Presupuesto</span>
                         <span className="text-sm font-black text-[var(--apex-gold)] leading-none">{formatTransferFee(normBudget)}</span>
                     </div>
-                    <Sliders className="w-4 h-4 text-slate-500" />
+                    <Sliders className="w-4 h-4 text-slate-300" />
                 </button>
             </header>
 
@@ -394,7 +394,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                                 }`}>
                             {t.label}
                             {t.badge > 0 && (
-                                <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center ${activeTab === t.id ? 'bg-slate-950 text-[var(--apex-gold)]' : t.id === 'OFFERS' ? 'bg-rose-500 text-white' : 'bg-white/15 text-white'
+                                <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-xs font-black flex items-center justify-center ${activeTab === t.id ? 'bg-slate-950 text-[var(--apex-gold)]' : t.id === 'OFFERS' ? 'bg-rose-500 text-white' : 'bg-white/15 text-white'
                                     }`}>{t.badge}</span>
                             )}
                         </button>
@@ -504,15 +504,15 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     {/* Allocation Preview */}
                     <div className="grid grid-cols-3 gap-2.5 text-center">
                         <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Tesorería Real</span>
+                            <span className="text-xs font-bold text-slate-400 uppercase block">Tesorería Real</span>
                             <span className="text-sm font-black text-white">{formatCurrency(normBalance)}</span>
                         </div>
                         <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Fichajes</span>
+                            <span className="text-xs font-bold text-slate-400 uppercase block">Fichajes</span>
                             <span className="text-sm font-black text-[var(--apex-gold)]">{formatCurrency(draftTransfer)}</span>
                         </div>
                         <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/10">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Tope Salarial</span>
+                            <span className="text-xs font-bold text-slate-400 uppercase block">Tope Salarial</span>
                             <span className="text-sm font-black text-emerald-400">{formatWeeklyWage(clampedWage)}</span>
                         </div>
                     </div>
@@ -545,7 +545,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                                     key={p.label}
                                     type="button"
                                     onClick={() => setWageCapDraft(p.val)}
-                                    className="py-1.5 px-2 bg-white/5 hover:bg-white/10 rounded-lg text-[11px] font-bold text-slate-300 border border-white/5 cursor-pointer active:scale-95 transition-all"
+                                    className="py-1.5 px-2 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer active:scale-95 transition-all"
                                 >
                                     {p.label}
                                 </button>

@@ -9,6 +9,7 @@ import { LeagueTableMini } from './dashboard/LeagueTableMini';
 import { StadiumRevenueCard } from './dashboard/StadiumRevenueCard';
 import { HeroSection, PendingSimulationResults } from './dashboard/HeroSection';
 import { DashboardNewsCard } from './dashboard/DashboardNewsCard';
+import { PresidentialDilemmaCard } from './dashboard/PresidentialDilemmaCard';
 import { NewsReaderModal } from './news/NewsReaderModal';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { Compass, Users, ShieldCheck } from 'lucide-react';
@@ -119,7 +120,15 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(({
                 </div>
             </div>
 
-            {/* Row 2: Executive Metrics */}
+            {/* Row 2: Active Presidential Dilemma (if triggered) */}
+            {gameState.activeDilemma && (
+                <PresidentialDilemmaCard
+                    dilemma={gameState.activeDilemma}
+                    onChoose={(choiceId) => dispatch({ type: 'RESOLVE_PRESIDENTIAL_DILEMMA', payload: { choiceId } })}
+                />
+            )}
+
+            {/* Row 3: Executive Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <FinanceCard balance={gameState.finances.balance} budget={gameState.finances.transferBudget} />
                 <CircularProgress 
@@ -156,10 +165,10 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(({
                 <div className="lg:col-span-5 apex-card overflow-hidden flex flex-col">
                     <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex justify-between items-center">
                         <div className="flex items-center gap-2">
-                            <Compass className="w-3.5 h-3.5 text-emerald-400" />
-                            <span className="text-[10px] font-bold tracking-wider text-slate-300 uppercase">Oportunidades de Mercado</span>
+                            <Compass className="w-4 h-4 text-emerald-400" />
+                            <span className="text-xs font-bold tracking-wider text-slate-200 uppercase">Oportunidades de Mercado</span>
                         </div>
-                        <span className="text-[10px] text-slate-500 font-semibold">Ojeo</span>
+                        <span className="text-xs text-slate-300 font-semibold">Ojeo</span>
                     </div>
                     <div className="divide-y divide-white/5 flex-1">
                         {marketTargets.map((target) => (
@@ -177,14 +186,14 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(({
                                         <div className="text-xs font-bold text-white group-hover:text-[var(--apex-gold)] truncate transition-colors">
                                             {target.player.name}
                                         </div>
-                                        <div className="text-[10px] text-slate-400 font-medium truncate">
-                                            {target.player.position} • {target.clubName} • <span className="text-emerald-400 font-semibold">{formatCurrencyShort(target.player.value)}</span>
+                                        <div className="text-xs text-slate-300 font-medium truncate">
+                                            {target.player.position} • {target.clubName} • <span className="text-emerald-300 font-semibold">{formatCurrencyShort(target.player.value)}</span>
                                         </div>
                                     </div>
                                 </div>
 
                                 <div className="flex items-center gap-2 shrink-0">
-                                    <span className="text-[9px] font-semibold text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/5">
+                                    <span className="text-xs font-semibold text-slate-200 bg-white/5 px-2 py-0.5 rounded border border-white/10">
                                         {target.tag}
                                     </span>
                                     <span className="w-7 h-7 rounded-lg bg-[var(--apex-gold)]/15 text-[var(--apex-gold)] border border-[var(--apex-gold)]/30 flex items-center justify-center text-xs font-black">

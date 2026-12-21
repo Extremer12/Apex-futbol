@@ -237,7 +237,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
             <header className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">Personal</h1>
-                    <span className="text-[11px] font-bold text-slate-400 truncate block">
+                    <span className="text-xs font-bold text-slate-400 truncate block">
                         {team.name} · Cuerpo técnico, ojeo y sanidad
                     </span>
                 </div>
@@ -252,7 +252,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                         <Info className="w-4 h-4" />
                     </button>
                     <div className="px-3 py-2 rounded-2xl bg-[#0D1220] border border-white/10 text-right">
-                        <span className="text-[9px] text-slate-500 font-bold uppercase tracking-wider block leading-none mb-1">Nivel Staff</span>
+                        <span className="text-xs text-slate-300 font-bold uppercase tracking-wider block leading-none mb-1">Nivel Staff</span>
                         <span className="text-sm font-black text-[var(--apex-gold)] leading-none tabular-nums">
                             {staffAveragePower}/100
                         </span>
@@ -268,7 +268,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                         role="tab"
                         aria-selected={activeTab === 'ORGANIGRAM'}
                         onClick={() => setActiveTab('ORGANIGRAM')}
-                        className={`h-10 px-2 rounded-xl text-[11px] sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                        className={`h-10 px-2 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                             activeTab === 'ORGANIGRAM'
                                 ? 'bg-[var(--apex-gold)] text-slate-950 font-black'
                                 : 'text-slate-400 hover:text-white'
@@ -282,7 +282,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                         role="tab"
                         aria-selected={activeTab === 'SCOUTING'}
                         onClick={() => setActiveTab('SCOUTING')}
-                        className={`h-10 px-2 rounded-xl text-[11px] sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                        className={`h-10 px-2 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                             activeTab === 'SCOUTING'
                                 ? 'bg-[var(--apex-gold)] text-slate-950 font-black'
                                 : 'text-slate-400 hover:text-white'
@@ -296,7 +296,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                         role="tab"
                         aria-selected={activeTab === 'MEDICAL'}
                         onClick={() => setActiveTab('MEDICAL')}
-                        className={`relative h-10 px-2 rounded-xl text-[11px] sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                        className={`relative h-10 px-2 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                             activeTab === 'MEDICAL'
                                 ? 'bg-[var(--apex-gold)] text-slate-950 font-black'
                                 : 'text-slate-400 hover:text-white'
@@ -305,7 +305,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                         <HeartPulse className="w-3.5 h-3.5 hidden sm:inline" />
                         <span>Enfermería</span>
                         {injuredPlayers.length > 0 && (
-                            <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center ${
+                            <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-xs font-black flex items-center justify-center ${
                                 activeTab === 'MEDICAL'
                                     ? 'bg-slate-950 text-rose-400'
                                     : 'bg-rose-500/20 text-rose-400'
@@ -536,7 +536,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
                                                 <div className="text-sm font-black text-white truncate">{sc.name}</div>
-                                                <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold">
+                                                <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-xs font-bold">
                                                     Especialidad: {sc.specialty || 'General'}
                                                 </span>
                                             </div>
@@ -557,18 +557,18 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                             </button>
                                         </div>
 
-                                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5 text-[11px]">
+                                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/5 text-xs">
                                             <div>
-                                                <span className="text-slate-500 block">Eficiencia</span>
+                                                <span className="text-slate-300 block">Eficiencia</span>
                                                 <span className="font-black text-[var(--apex-gold)] tabular-nums">{sc.efficiency}%</span>
                                             </div>
                                             <div>
-                                                <span className="text-slate-500 block">Precisión</span>
+                                                <span className="text-slate-300 block">Precisión</span>
                                                 <span className="font-black text-emerald-400 tabular-nums">{sc.accuracy}%</span>
                                             </div>
                                         </div>
 
-                                        <div className="text-[11px] text-slate-400">
+                                        <div className="text-xs text-slate-400">
                                             Salario: <strong className="text-white tabular-nums">{formatCurrencyShort(sc.salary)}</strong>/sem
                                         </div>
                                     </div>
@@ -581,7 +581,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                     <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3">
                         <div className="flex items-center justify-between">
                             <h2 className="text-sm font-black text-white uppercase tracking-wider">Informes de Seguimiento</h2>
-                            <span className="text-[11px] text-slate-400 font-bold">{Object.keys(scoutedPlayerIds).length} jugadores</span>
+                            <span className="text-xs text-slate-400 font-bold">{Object.keys(scoutedPlayerIds).length} jugadores</span>
                         </div>
 
                         {scoutedEntries.length === 0 ? (
@@ -600,7 +600,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="min-w-0">
                                                 <div className="text-xs font-black text-white truncate">{player.name}</div>
-                                                <div className="text-[10px] text-slate-400 truncate">
+                                                <div className="text-xs text-slate-400 truncate">
                                                     {player.position} · {teamName}
                                                 </div>
                                             </div>
@@ -648,7 +648,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                     {doctor?.power ?? VACANT_STAFF_POWER} PTS
                                 </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 leading-relaxed">{doctorEffect.description}</p>
+                            <p className="text-xs text-slate-400 leading-relaxed">{doctorEffect.description}</p>
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 <StatCell
                                     label="Riesgo lesiones"
@@ -677,7 +677,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                     {fitnessCoach?.power ?? VACANT_STAFF_POWER} PTS
                                 </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 leading-relaxed">{fitnessEffect.description}</p>
+                            <p className="text-xs text-slate-400 leading-relaxed">{fitnessEffect.description}</p>
                             <div className="grid grid-cols-2 gap-2 pt-1">
                                 <StatCell label="Resistencia 90'" value={`-${fitnessEffect.fatigueResistancePct}% fatiga`} accent="text-emerald-400" />
                                 <StatCell label="Recuperación" value={`+${12 + fitnessEffect.weeklyRecoveryBonus}/sem`} accent="text-amber-400" />
@@ -713,7 +713,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                     >
                                         <div className="min-w-0">
                                             <span className="text-xs font-black text-white truncate block">{p.name}</span>
-                                            <span className="text-[10px] text-slate-400">{p.position} · {p.rating} OVR</span>
+                                            <span className="text-xs text-slate-400">{p.position} · {p.rating} OVR</span>
                                         </div>
                                         <span className="text-xs font-black text-rose-400 shrink-0 tabular-nums">
                                             {p.injuryWeeksRemaining || 1} sem
@@ -731,7 +731,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                 <Activity className="w-4 h-4 text-amber-400" />
                                 <h2 className="text-sm font-black text-white uppercase tracking-wider">Estado Físico del Plantel</h2>
                             </div>
-                            <span className="text-[11px] text-slate-400 font-bold">Mayor desgaste</span>
+                            <span className="text-xs text-slate-400 font-bold">Mayor desgaste</span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             {fatiguedPlayers.map(p => {
@@ -739,7 +739,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                                 return (
                                     <div key={p.id} className="p-2.5 rounded-xl bg-white/[0.02] border border-white/10 space-y-1.5">
                                         <div className="flex items-center justify-between text-xs">
-                                            <span className="font-bold text-white truncate">{p.name} <span className="text-slate-500">({p.position})</span></span>
+                                            <span className="font-bold text-white truncate">{p.name} <span className="text-slate-300">({p.position})</span></span>
                                             <span className={`font-black tabular-nums ${
                                                 cond >= 80 ? 'text-emerald-400' : cond >= 60 ? 'text-amber-400' : 'text-rose-400'
                                             }`}>

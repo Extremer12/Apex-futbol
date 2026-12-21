@@ -44,7 +44,7 @@ export const FinanceCard: React.FC<FinanceCardProps> = React.memo(({ balance, bu
                     <span className="text-xs font-black tracking-wide text-white uppercase leading-tight">Finanzas</span>
                 </div>
                 <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-1 rounded-full border shrink-0 ${
+                    className={`inline-flex items-center gap-1 text-xs font-black uppercase px-2.5 py-1 rounded-full border shrink-0 ${
                         isPositive
                             ? 'text-emerald-300 bg-emerald-500/15 border-emerald-400/40'
                             : 'text-rose-300 bg-rose-500/15 border-rose-400/40'
@@ -56,7 +56,7 @@ export const FinanceCard: React.FC<FinanceCardProps> = React.memo(({ balance, bu
             </div>
 
             <div className="relative mt-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Balance en caja</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">Balance en caja</span>
                 <div
                     className="text-4xl sm:text-[2.6rem] font-black tracking-tighter leading-none tabular-nums text-white"
                     style={{ textShadow: `0 0 24px ${accent}77` }}
@@ -67,7 +67,7 @@ export const FinanceCard: React.FC<FinanceCardProps> = React.memo(({ balance, bu
 
             <div className="relative mt-4 rounded-xl bg-black/35 border border-white/10 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-300">
                         <ArrowLeftRight className="w-3 h-3 text-[var(--apex-gold)]" />
                         Para fichajes
                     </span>

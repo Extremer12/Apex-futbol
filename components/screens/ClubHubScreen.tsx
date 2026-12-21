@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { GameState, Screen, ElectoralPromise } from '../../types';
+import { GameState, Screen, ElectoralPromise, RivalryHeadToHeadRecord } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { formatCurrencyShort } from '../../utils';
 import { Trophy, Users, TrendingUp, Building2, Coins, ChevronRight, CheckCircle2, ClipboardList } from 'lucide-react';
@@ -256,6 +256,57 @@ export const ClubHubScreen: React.FC<ClubHubScreenProps> = ({ gameState, onNavig
                     )}
                 </div>
             </div>
+
+            {/* 5. HISTORIAL DE CLÁSICOS Y RIVALIDADES H2H */}
+            <section className="apex-card p-4 sm:p-5 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between pb-2.5 border-b border-white/10">
+                    <h2 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <TrendingUp className="w-4 h-4 text-[var(--apex-gold)]" />
+                        Historial de Clásicos y Rivalidades (H2H)
+                    </h2>
+                    <span className="text-xs font-bold text-slate-300">
+                        {Object.keys(gameState.rivalryHistory || {}).length} rivales registrados
+                    </span>
+                </div>
+
+                {Object.keys(gameState.rivalryHistory || {}).length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {(Object.values(gameState.rivalryHistory || {}) as RivalryHeadToHeadRecord[])
+                            .sort((a, b) => Number(b.isDerby) - Number(a.isDerby) || b.played - a.played)
+                            .slice(0, 6)
+                            .map((rec) => (
+                                <div key={rec.opponentId} className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <span className="text-xs font-black text-white truncate block">{rec.opponentName}</span>
+                                            {rec.derbyName && (
+                                                <span className="text-xs font-semibold text-amber-300 block">{rec.derbyName}</span>
+                                            )}
+                                        </div>
+                                        <span className="text-xs font-black text-slate-200 bg-white/10 px-2.5 py-1 rounded-lg tabular-nums shrink-0">
+                                            {rec.wins}G · {rec.draws}E · {rec.losses}P
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 pt-1.5 border-t border-white/5">
+                                        <span>Goles: <strong className="text-white">{rec.goalsFor}–{rec.goalsAgainst}</strong></span>
+                                        {rec.finalsPlayed > 0 && (
+                                            <span>Finales: <strong className="text-amber-300">{rec.finalsWon}/{rec.finalsPlayed}</strong></span>
+                                        )}
+                                        {rec.biggestWin && (
+                                            <span>Mejor triunfo: <strong className="text-emerald-300">{rec.biggestWin.score}</strong> (T.{rec.biggestWin.season})</span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                    </div>
+                ) : (
+                    <EmptyState
+                        icon={<TrendingUp className="w-6 h-6" />}
+                        title="Sin historial H2H aún"
+                        text="Los enfrentamientos oficiales, clásicos y finales disputadas durante tu mandato quedarán registrados aquí."
+                    />
+                )}
+            </section>
         </div>
     );
 };

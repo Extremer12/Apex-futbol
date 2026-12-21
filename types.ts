@@ -1088,6 +1088,59 @@ export interface GameState {
   worldTransferRecords?: WorldTransferRecord[];
   triggeredEventIds?: string[];
   cwcCycle?: CwcCycleState;
+  rivalryHistory?: Record<number, RivalryHeadToHeadRecord>;
+  activeDilemma?: PresidentialDilemma | null;
+}
+
+export interface RivalryHeadToHeadRecord {
+  opponentId: number;
+  opponentName: string;
+  isDerby: boolean;
+  derbyName?: string;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  finalsPlayed: number;
+  finalsWon: number;
+  biggestWin?: { score: string; season: number };
+  biggestLoss?: { score: string; season: number };
+  currentStreak: { type: 'W' | 'D' | 'L'; count: number };
+  lastResults: Array<{
+    season: number;
+    week: number;
+    competition: string;
+    homeScore: number;
+    awayScore: number;
+    wasHome: boolean;
+    outcome: 'W' | 'D' | 'L';
+  }>;
+}
+
+export interface PresidentialDilemmaChoice {
+  id: string;
+  label: string;
+  impactHint: string;
+  boardConfidenceDelta?: number;
+  fanApprovalDelta?: number;
+  balanceDelta?: number;
+  moraleDelta?: number;
+  promoteYouthId?: number;
+  newsHeadline: string;
+  newsBody: string;
+}
+
+export interface PresidentialDilemma {
+  id: string;
+  category: 'sporting' | 'academy' | 'market' | 'institutional';
+  title: string;
+  subtitle: string;
+  description: string;
+  createdWeek: number;
+  createdSeason: number;
+  choices: PresidentialDilemmaChoice[];
 }
 
 export type AchievementCategory = 'trophies' | 'management' | 'transfers' | 'special';
