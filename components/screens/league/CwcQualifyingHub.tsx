@@ -328,7 +328,12 @@ export const CwcQualifyingHub: React.FC<CwcQualifyingHubProps> = ({ gameState })
                                                 {renderStatusBadge(routeToStatus(slot.route), breakdown.countryCounts[slot.country] || 0)}
                                             </td>
                                             <td className="px-3 py-2.5 text-center font-bold text-slate-300">
-                                                {slot.continentalTitlesCount > 0 ? `🏆 ${slot.continentalTitlesCount}` : '—'}
+                                                {slot.continentalTitlesCount > 0 ? (
+                                                    <span className="inline-flex items-center justify-center gap-1">
+                                                        <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                                                        {slot.continentalTitlesCount}
+                                                    </span>
+                                                ) : '—'}
                                             </td>
                                             <td className="px-3 py-2.5 text-right font-black text-white tabular-nums">{slot.cyclePoints}</td>
                                         </tr>

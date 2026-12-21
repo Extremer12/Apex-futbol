@@ -4,6 +4,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import { Check, X, AlertTriangle, Info } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -59,14 +60,14 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const getToastIcon = (type: ToastType) => {
         switch (type) {
             case 'success':
-                return '✓';
+                return <Check className="w-4 h-4" />;
             case 'error':
-                return '✕';
+                return <X className="w-4 h-4" />;
             case 'warning':
-                return '⚠';
+                return <AlertTriangle className="w-4 h-4" />;
             case 'info':
             default:
-                return 'ℹ';
+                return <Info className="w-4 h-4" />;
         }
     };
 

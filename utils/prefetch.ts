@@ -19,6 +19,8 @@ export const prefetchScreen = (screen: Screen): void => {
             import('../components/screens/StaffScreen');
             break;
         case Screen.Finances:
+        case Screen.Stadium:
+        case Screen.Sponsorships:
             import('../components/screens/FinancesScreen');
             break;
         case Screen.Calendar:
@@ -29,12 +31,6 @@ export const prefetchScreen = (screen: Screen): void => {
             break;
         case Screen.Settings:
             import('../components/screens/SettingsScreen');
-            break;
-        case Screen.Stadium:
-            import('../components/screens/StadiumScreen');
-            break;
-        case Screen.Sponsorships:
-            import('../components/screens/SponsorshipScreen');
             break;
         case Screen.Club:
             import('../components/screens/ClubHubScreen');

@@ -20,56 +20,56 @@ export const MatchCommentary: React.FC<MatchCommentaryProps> = ({
 
         // Pre-match
         if (minute === 0) {
-            comments.push(`🎙️ Bienvenidos al encuentro entre ${homeTeam} y ${awayTeam}`);
-            comments.push(`⚽ Los equipos están listos para el saque inicial`);
+            comments.push(`Bienvenidos al encuentro entre ${homeTeam} y ${awayTeam}`);
+            comments.push(`Los equipos están listos para el saque inicial`);
         }
 
         // First half
         if (minute >= 1 && minute <= 45) {
-            if (minute === 1) comments.push(`⏱️ ¡Arranca el partido!`);
-            if (minute === 15) comments.push(`📊 Primer cuarto de hora completado`);
-            if (minute === 30) comments.push(`⏱️ Llegamos a la media hora de juego`);
-            if (minute === 45) comments.push(`⏱️ Final del primer tiempo`);
+            if (minute === 1) comments.push(`¡Arranca el partido!`);
+            if (minute === 15) comments.push(`Primer cuarto de hora completado`);
+            if (minute === 30) comments.push(`Llegamos a la media hora de juego`);
+            if (minute === 45) comments.push(`Final del primer tiempo`);
 
             // Goals
             if (homeScore > 0 && minute % 15 === 0) {
-                comments.push(`⚽ ¡GOOOL de ${homeTeam}! El marcador se mueve`);
+                comments.push(`¡GOOOL de ${homeTeam}! El marcador se mueve`);
             }
             if (awayScore > 0 && minute % 17 === 0) {
-                comments.push(`⚽ ¡GOOOL de ${awayTeam}! Respuesta inmediata`);
+                comments.push(`¡GOOOL de ${awayTeam}! Respuesta inmediata`);
             }
         }
 
         // Half time
         if (minute === 46) {
-            comments.push(`🔄 Comienza la segunda parte`);
-            comments.push(`📊 Marcador al descanso: ${homeTeam} ${homeScore} - ${awayScore} ${awayTeam}`);
+            comments.push(`Comienza la segunda parte`);
+            comments.push(`Marcador al descanso: ${homeTeam} ${homeScore} - ${awayScore} ${awayTeam}`);
         }
 
         // Second half
         if (minute > 45 && minute <= 90) {
-            if (minute === 60) comments.push(`⏱️ Llegamos a la hora de juego`);
-            if (minute === 75) comments.push(`⏱️ Último cuarto de hora del partido`);
-            if (minute === 85) comments.push(`⏱️ Entramos en los minutos finales`);
+            if (minute === 60) comments.push(`Llegamos a la hora de juego`);
+            if (minute === 75) comments.push(`Último cuarto de hora del partido`);
+            if (minute === 85) comments.push(`Entramos en los minutos finales`);
             if (minute === 90) {
                 const winner = homeScore > awayScore ? homeTeam : awayScore > homeScore ? awayTeam : null;
                 if (winner) {
-                    comments.push(`🏆 ¡Final del partido! Victoria para ${winner}`);
+                    comments.push(`¡Final del partido! Victoria para ${winner}`);
                 } else {
-                    comments.push(`⚖️ ¡Final del partido! Empate a ${homeScore}`);
+                    comments.push(`¡Final del partido! Empate a ${homeScore}`);
                 }
-                comments.push(`📊 Resultado final: ${homeTeam} ${homeScore} - ${awayScore} ${awayTeam}`);
+                comments.push(`Resultado final: ${homeTeam} ${homeScore} - ${awayScore} ${awayTeam}`);
             }
         }
 
         // Random events
         if (minute % 10 === 0 && minute > 0 && minute < 90) {
             const events = [
-                `🎯 Buena jugada en ataque`,
-                `🧤 Gran parada del portero`,
-                `⚠️ Tarjeta amarilla mostrada`,
-                `🔄 Cambio táctico en el banquillo`,
-                `📢 La afición se hace notar`,
+                `Buena jugada en ataque`,
+                `Gran parada del portero`,
+                `Tarjeta amarilla mostrada`,
+                `Cambio táctico en el banquillo`,
+                `La afición se hace notar`,
             ];
             comments.push(events[Math.floor(Math.random() * events.length)]);
         }

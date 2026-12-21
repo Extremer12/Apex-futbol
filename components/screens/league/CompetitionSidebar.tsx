@@ -1,4 +1,5 @@
 import React from 'react';
+import { Globe, Search } from 'lucide-react';
 import { TrophyIcon } from '../../icons';
 import { CompetitionItem } from './constants';
 import { customPacksService } from '../../../services/customPacks/packService';
@@ -86,7 +87,7 @@ export const CompetitionSidebar: React.FC<CompetitionSidebarProps> = ({
                             onClick={() => onToggleSection('INTERNATIONAL')}
                             className="w-full flex items-center justify-between px-2 py-2 text-slate-400 hover:text-white transition-colors"
                         >
-                            <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2">🌍 Internacionales</span>
+                            <span className="text-[10px] font-black uppercase tracking-widest flex items-center gap-2"><Globe className="w-3.5 h-3.5 text-amber-400" /> Internacionales</span>
                             <svg className={`w-4 h-4 transition-transform ${expandedSections['INTERNATIONAL'] ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                         </button>
                         {expandedSections['INTERNATIONAL'] && (
@@ -134,7 +135,7 @@ export const CompetitionSidebar: React.FC<CompetitionSidebarProps> = ({
 
                 {filteredCompetitions.length === 0 && (
                     <div className="p-6 text-center text-slate-500 text-sm">
-                        <span className="block text-2xl mb-2">🔍</span>
+                        <Search className="w-6 h-6 mx-auto mb-2 text-slate-500" />
                         No se encontraron competiciones.
                     </div>
                 )}

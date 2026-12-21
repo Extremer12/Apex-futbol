@@ -80,7 +80,7 @@ function AppLogic() {
     const setElectionResult = useGameStore(s => s.setElectionResult);
     const hasGameState = useGameStore(s => s.gameState !== null);
     const dispatch = useGameStore(s => s.dispatch);
-    const storeViewingPlayer = useGameStore(s => s.viewingPlayer);
+    const viewingPlayer = useGameStore(s => s.viewingPlayer);
     const isSeasonEndModalOpen = useGameStore(s => s.isSeasonEndModalOpen);
     const setIsSeasonEndModalOpen = useGameStore(s => s.setIsSeasonEndModalOpen);
     const isStartingSeason = useGameStore(s => s.isStartingSeason);
@@ -113,8 +113,7 @@ function AppLogic() {
 
     // Contexts
     const { notification, showNotification, hideNotification } = useNotification();
-    const { viewingPlayer: modalViewingPlayer, isSaveModalOpen, saveMode, openSaveModal, closeSaveModal } = useModal();
-    const viewingPlayer = storeViewingPlayer || modalViewingPlayer;
+    const { isSaveModalOpen, saveMode, openSaveModal, closeSaveModal } = useModal();
 
     // Unified Zustand Simulation & Save hooks
     const {

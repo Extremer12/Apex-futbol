@@ -372,7 +372,7 @@ export const TournamentBracket: React.FC<TournamentBracketProps> = React.memo(({
                         viewMode === 'FINAL' ? 'bg-amber-400 text-slate-950 font-black shadow-sm' : 'text-slate-400 hover:text-white'
                     }`}
                 >
-                    🏆 Final
+                    <Trophy className="w-3.5 h-3.5" /> Final
                 </button>
                 <button
                     onClick={() => setViewMode('RIGHT')}
@@ -427,8 +427,8 @@ export const TournamentBracket: React.FC<TournamentBracketProps> = React.memo(({
                         <div className="w-[95px] sm:w-[115px] shrink-0 flex flex-col items-center justify-between px-1 z-10">
                             {/* Cup Trophy Header */}
                             <div className="text-center pb-2.5 w-full">
-                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-amber-400 truncate block bg-amber-500/10 py-1 px-1 rounded-md border border-amber-500/30">
-                                    🏆 Gran Final
+                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-amber-400 truncate flex items-center justify-center gap-1 bg-amber-500/10 py-1 px-1 rounded-md border border-amber-500/30">
+                                    <Trophy className="w-3 h-3 shrink-0" /> Gran Final
                                 </span>
                             </div>
 
@@ -525,7 +525,7 @@ export const TournamentBracket: React.FC<TournamentBracketProps> = React.memo(({
                     {/* Final Match Card */}
                     {finalMatch && (
                         <div className="pt-2 border-t border-white/10">
-                            <span className="text-[10px] font-black uppercase text-amber-400 text-center block mb-2">★ Gran Final ★</span>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 text-center block mb-2">Gran Final</span>
                             <div className="max-w-[140px] mx-auto">
                                 <MatchCard match={finalMatch} playerTeamId={playerTeamId} theme={theme} isFinal />
                             </div>

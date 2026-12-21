@@ -1,4 +1,5 @@
 import React from 'react';
+import { Smile, Meh, Frown, AlertTriangle } from 'lucide-react';
 
 export const ConfidenceMeter: React.FC<{ value: number }> = ({ value }) => {
     const getBarColor = (v: number) => {
@@ -9,10 +10,10 @@ export const ConfidenceMeter: React.FC<{ value: number }> = ({ value }) => {
     };
 
     const getIcon = (v: number) => {
-        if (v > 75) return '😊';
-        if (v > 50) return '😐';
-        if (v > 25) return '😟';
-        return '😠';
+        if (v > 75) return <Smile className="w-6 h-6 text-green-400" />;
+        if (v > 50) return <Meh className="w-6 h-6 text-yellow-400" />;
+        if (v > 25) return <Frown className="w-6 h-6 text-orange-400" />;
+        return <AlertTriangle className="w-6 h-6 text-red-400" />;
     };
 
     const getMessage = (v: number) => {
@@ -33,7 +34,7 @@ export const ConfidenceMeter: React.FC<{ value: number }> = ({ value }) => {
         <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700">
             <div className="flex justify-between items-center mb-3">
                 <div className="flex items-center gap-2">
-                    <span className="text-2xl">{getIcon(value)}</span>
+                    {getIcon(value)}
                     <div>
                         <p className="text-xs text-slate-400 uppercase tracking-wider">Confianza</p>
                         <p className={`text-sm font-bold ${getTextColor(value)}`}>{getMessage(value)}</p>

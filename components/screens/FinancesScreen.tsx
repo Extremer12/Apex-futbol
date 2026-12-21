@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { GameState, Sponsor, BankLoan, TicketPolicy, MembershipPolicy, ClubDirectives, Player, PreseasonTourKey } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { formatCurrency, formatCurrencyShort } from '../../utils';
@@ -39,13 +39,17 @@ import {
 interface FinancesScreenProps {
     gameState: GameState;
     dispatch: React.Dispatch<GameAction>;
+    initialTab?: TabKey;
 }
 
-export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameState, dispatch }) => {
+export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameState, dispatch, initialTab }) => {
     const { finances, stadium, sponsors, availableSponsors, team, leagueTables, scouts = [] } = gameState;
     const { showToast } = useToast();
 
-    const [activeTab, setActiveTab] = useState<TabKey>('overview');
+    const [activeTab, setActiveTab] = useState<TabKey>(initialTab || 'overview');
+    useEffect(() => {
+        if (initialTab) setActiveTab(initialTab);
+    }, [initialTab]);
     const [negotiatingSponsor, setNegotiatingSponsor] = useState<Sponsor | null>(null);
     const [terminatingSponsor, setTerminatingSponsor] = useState<Sponsor | null>(null);
     const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
