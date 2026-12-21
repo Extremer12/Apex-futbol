@@ -72,6 +72,10 @@ export type GameAction =
     | { type: 'REFRESH_SPONSOR_MARKET' }
     | { type: 'EXPAND_STADIUM' }
     | { type: 'UNLOCK_STADIUM_PROJECT'; payload: { project: 'land_acquisition' | 'coliseum_project' } }
+    | { type: 'UPGRADE_CLUB_COMPLEX'; payload: { complex: import('../services/economy').ClubFacilityKey } }
+    | { type: 'RUN_PRESEASON_TOUR'; payload: { tour: import('../types').PreseasonTourKey } }
+    | { type: 'HOST_STADIUM_EVENT' }
+    | { type: 'INJECT_CASH_TO_BUDGET'; payload: { amount: number; target: 'transfers' | 'wages' } }
     | { type: 'SET_FAN_APPROVAL'; payload: FanApproval }
     | { type: 'UPDATE_FINANCES'; payload: GameState['finances'] }
     | { type: 'UPDATE_TEAM'; payload: Team }
@@ -164,6 +168,10 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 case 'REFRESH_SPONSOR_MARKET':
                 case 'EXPAND_STADIUM':
                 case 'UNLOCK_STADIUM_PROJECT':
+                case 'UPGRADE_CLUB_COMPLEX':
+                case 'RUN_PRESEASON_TOUR':
+                case 'HOST_STADIUM_EVENT':
+                case 'INJECT_CASH_TO_BUDGET':
                 case 'UPDATE_FINANCES':
                 case 'UPDATE_STADIUM':
                     return handleEconomyAction(state, action);

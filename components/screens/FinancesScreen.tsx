@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { GameState, Sponsor, BankLoan, TicketPolicy, MembershipPolicy, ClubDirectives, Player } from '../../types';
+import { GameState, Sponsor, BankLoan, TicketPolicy, MembershipPolicy, ClubDirectives, Player, PreseasonTourKey } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { formatCurrency, formatCurrencyShort } from '../../utils';
 import {
+    CLUB_COMPLEX_META,
+    ClubFacilityKey,
     calculateFinancialBreakdown,
     getNetWeeklyIncome,
     getAvailableLoans,
@@ -10,6 +12,7 @@ import {
     evaluateClubFfpSnapshot,
     evaluateStadiumExpansionPlan,
     getFacilityUpgradeBuildWeeks,
+    computeBudgetSafetyReserve,
     computeInitialWageBudget,
     getCreditLimit
 } from '../../services/economy';
@@ -67,6 +70,13 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
     const fallbackWageBudget = useMemo(() => computeInitialWageBudget(team, team.leagueId), [team]);
     const wageBudget = finances.wageBudget ?? fallbackWageBudget;
 
+    const prestigeScore = useMemo(() => getLiveClubPrestigeScore({
+        team,
+        seasonHistory: gameState.seasonHistory,
+        leagueTables,
+    }), [team, gameState.seasonHistory, leagueTables]);
+    const safetyReserve = useMemo(() => computeBudgetSafetyReserve(team), [team]);
+
     const breakdown = useMemo(() => {
         return calculateFinancialBreakdown(
             team,
@@ -86,10 +96,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
             {
                 didWinMatch: Boolean(finances.breakdown?.winBonusExpenses && finances.breakdown.winBonusExpenses > 0),
                 isCupMatch: Boolean(currentMatch?.isCupMatch),
+                prestigeScore,
                 activeEventEffects: finances.activeEventEffects
             }
         );
-    }, [team, stadium, sponsors, playerPosition, wasHomeMatch, currentMatch?.isCupMatch, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.breakdown?.winBonusExpenses, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy]);
+    }, [team, stadium, sponsors, playerPosition, wasHomeMatch, currentMatch?.isCupMatch, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.breakdown?.winBonusExpenses, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy, prestigeScore]);
 
     const breakdownWithoutMatchday = useMemo(() => {
         return calculateFinancialBreakdown(
@@ -108,10 +119,11 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
             activeMembership,
             membershipPolicy,
             {
+                prestigeScore,
                 activeEventEffects: finances.activeEventEffects
             }
         );
-    }, [team, stadium, sponsors, playerPosition, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy]);
+    }, [team, stadium, sponsors, playerPosition, finances.ticketPolicy, finances.activeLoans, finances.clubDirectives, finances.activeEventEffects, scouts, gameState.playerProfile?.style, activeMembership, membershipPolicy, prestigeScore]);
 
     const netIncome = useMemo(() => getNetWeeklyIncome(breakdown), [breakdown]);
     const netIncomeWithoutMatchday = useMemo(() => getNetWeeklyIncome(breakdownWithoutMatchday), [breakdownWithoutMatchday]);
@@ -231,11 +243,40 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         });
     }, [dispatch, showToast]);
 
-    const prestigeScore = useMemo(() => getLiveClubPrestigeScore({
-        team,
-        seasonHistory: gameState.seasonHistory,
-        leagueTables,
-    }), [team, gameState.seasonHistory, leagueTables]);
+    const handleInjectCashToBudget = useCallback((amount: number, target: 'transfers' | 'wages') => {
+        if (amount <= 0) return;
+        dispatch({ type: 'INJECT_CASH_TO_BUDGET', payload: { amount, target } });
+        showToast(
+            `Capital liberado hacia ${target === 'transfers' ? 'Fichajes' : 'Masa Salarial'}: +${formatCurrencyShort(amount)}`,
+            'success'
+        );
+    }, [dispatch, showToast]);
+
+    const handleRunPreseasonTour = useCallback((tour: PreseasonTourKey, payout: number, title: string) => {
+        setConfirmModal({
+            title,
+            message: `¿Confirmar ${title}? Ingresará ${formatCurrency(payout)} netos a la tesorería del club esta temporada.`,
+            confirmText: 'Confirmar Gira',
+            confirmColor: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950',
+            onConfirm: () => {
+                dispatch({ type: 'RUN_PRESEASON_TOUR', payload: { tour } });
+                showToast(`${title} confirmada: +${formatCurrencyShort(payout)}`, 'success');
+            }
+        });
+    }, [dispatch, showToast]);
+
+    const handleHostStadiumEvent = useCallback((payout: number) => {
+        setConfirmModal({
+            title: 'Eventos No Deportivos en Estadio',
+            message: `¿Habilitar la agenda de conciertos y eventos internacionales en ${stadium.name}? Ingreso neto estimado: ${formatCurrency(payout)}.`,
+            confirmText: 'Aprobar Agenda',
+            confirmColor: 'bg-purple-600 hover:bg-purple-500 text-white',
+            onConfirm: () => {
+                dispatch({ type: 'HOST_STADIUM_EVENT' });
+                showToast(`Eventos en estadio aprobados: +${formatCurrencyShort(payout)}`, 'success');
+            }
+        });
+    }, [dispatch, stadium.name, showToast]);
 
     const handleExpandStadium = useCallback(() => {
         const plan = evaluateStadiumExpansionPlan({
@@ -283,6 +324,19 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
         });
     }, [dispatch, showToast]);
 
+    const handleUpgradeClubComplex = useCallback((complex: ClubFacilityKey, cost: number, nextLevel: number, buildWeeks: number) => {
+        const meta = CLUB_COMPLEX_META[complex];
+        setConfirmModal({
+            title: `${meta.title} · Nivel ${nextLevel}/10`,
+            message: `¿Aprobar inversión de ${formatCurrency(cost)} para ampliar ${meta.title} al Nivel ${nextLevel}? Obra estimada: ${buildWeeks} semanas.`,
+            confirmText: 'Iniciar Obra',
+            onConfirm: () => {
+                dispatch({ type: 'UPGRADE_CLUB_COMPLEX', payload: { complex } });
+                showToast(`Obra en ${meta.title} iniciada (${buildWeeks} semanas).`, 'success');
+            }
+        });
+    }, [dispatch, showToast]);
+
     const freeSponsorSlots = Math.max(0, 4 - sponsors.length);
     const activeLoansCount = (finances.activeLoans || []).length;
 
@@ -312,7 +366,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                         { id: 'sponsors', label: 'Comercial', badge: freeSponsorSlots },
                         { id: 'strategy', label: 'Estrategia', badge: 0 },
                         { id: 'banking', label: 'Banca', badge: activeLoansCount },
-                        { id: 'stadium', label: 'Estadio', badge: 0 },
+                        { id: 'stadium', label: 'Infraestructura', badge: 0 },
                     ] as const).map(t => (
                         <button
                             key={t.id}
@@ -421,11 +475,19 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     transferBudget={finances.transferBudget}
                     wageBudget={wageBudget}
                     committedWages={committedWages}
+                    safetyReserve={safetyReserve}
                     leagueId={team.leagueId}
+                    season={gameState.season}
+                    prestigeScore={prestigeScore}
+                    preseasonTourDone={finances.preseasonTourSeason === gameState.season}
+                    stadiumEventDone={finances.stadiumEventSeason === gameState.season}
                     onSetTicketPolicy={handleSetTicketPolicy}
                     onSetMembershipPolicy={handleSetMembershipPolicy}
                     onSetBudgetAllocation={handleSetBudgetAllocation}
+                    onInjectCashToBudget={handleInjectCashToBudget}
                     onUpdateDirectives={handleUpdateDirectives}
+                    onRunPreseasonTour={handleRunPreseasonTour}
+                    onHostStadiumEvent={handleHostStadiumEvent}
                 />
             )}
 
@@ -451,6 +513,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     onRequestExpand={handleExpandStadium}
                     onRequestUpgradeFacility={handleUpgradeFacility}
                     onRequestUnlockProject={handleUnlockStadiumProject}
+                    onRequestUpgradeComplex={handleUpgradeClubComplex}
                 />
             )}
 

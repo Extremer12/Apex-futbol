@@ -2,11 +2,20 @@ import { GameState, NewsItem } from '../../types';
 import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
 import {
     MAX_STADIUM_FACILITY_LEVEL,
+    CLUB_COMPLEX_META,
+    CLUB_COMPLEX_PROP,
+    PRESEASON_TOURS,
+    computePreseasonTourPayout,
+    computeStadiumEventPayout,
+    computeBudgetSafetyReserve,
     generateSponsorMarket,
     evaluateStadiumExpansionPlan,
     getFacilityUpgradeBuildWeeks,
     getFacilityUpgradeCost,
     getStadiumProjectCost,
+    resolveClubFacilities,
+    getComplexUpgradeCost,
+    getComplexUpgradeBuildWeeks,
     computeInitialWageBudget,
     evaluateFinancialHealth,
     getCreditLimit,
@@ -38,6 +47,10 @@ type EconomyAction = Extract<GameAction,
     | { type: 'REFRESH_SPONSOR_MARKET' }
     | { type: 'EXPAND_STADIUM' }
     | { type: 'UNLOCK_STADIUM_PROJECT' }
+    | { type: 'UPGRADE_CLUB_COMPLEX' }
+    | { type: 'RUN_PRESEASON_TOUR' }
+    | { type: 'HOST_STADIUM_EVENT' }
+    | { type: 'INJECT_CASH_TO_BUDGET' }
     | { type: 'UPDATE_FINANCES' }
     | { type: 'UPDATE_STADIUM' }
 >;
@@ -508,7 +521,12 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
             ) {
                 return state;
             }
-            const freshSponsors = generateSponsorMarket(state.team.tier, state.team.leagueId);
+            const prestigeScore = getLiveClubPrestigeScore({
+                team: state.team,
+                seasonHistory: state.seasonHistory,
+                leagueTables: state.leagueTables,
+            });
+            const freshSponsors = generateSponsorMarket(state.team.tier, state.team.leagueId, prestigeScore);
             return {
                 ...state,
                 availableSponsors: freshSponsors,
@@ -609,6 +627,183 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
                     date: formatDate(state.currentDate),
                     type: 'institutional' as const,
                     sourceName: 'Comunicado Oficial'
+                }, ...state.newsFeed].slice(0, 25)
+            };
+        }
+
+        case 'UPGRADE_CLUB_COMPLEX': {
+            const { complex } = action.payload;
+            const facilities = resolveClubFacilities(state.team, state.stadium);
+            const propKey = CLUB_COMPLEX_PROP[complex];
+            const slot = facilities[propKey];
+            if (slot.level >= MAX_STADIUM_FACILITY_LEVEL) return state;
+            if ((slot.constructionWeeksRemaining || 0) > 0) return state;
+
+            const nextLevel = slot.level + 1;
+            const cost = getComplexUpgradeCost(complex, nextLevel, state.team.tier, state.team.leagueId);
+            if (state.finances.balance < cost) return state;
+
+            const buildWeeks = getComplexUpgradeBuildWeeks(nextLevel);
+            const newBalance = state.finances.balance - cost;
+            const meta = CLUB_COMPLEX_META[complex];
+
+            const nextFacilities = {
+                ...facilities,
+                [propKey]: {
+                    ...slot,
+                    constructionWeeksRemaining: buildWeeks,
+                    constructionTotalWeeks: buildWeeks,
+                    pendingLevel: nextLevel,
+                },
+            };
+            const nextTeam = { ...state.team, facilities: nextFacilities };
+
+            return {
+                ...state,
+                team: nextTeam,
+                allTeams: state.allTeams.map(t => t.id === nextTeam.id ? nextTeam : t),
+                finances: {
+                    ...state.finances,
+                    balance: newBalance,
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_complex_${complex}_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'stadium',
+                        label: `${meta.title} Nivel ${nextLevel}/${MAX_STADIUM_FACILITY_LEVEL}`,
+                        amount: -cost,
+                        balanceAfter: newBalance
+                    })
+                },
+                newsFeed: [{
+                    id: `complex_start_${complex}_${Date.now()}`,
+                    headline: `Obras en ${meta.title} (Nivel ${nextLevel})`,
+                    body: `Comenzó la modernización de ${meta.title} hacia el Nivel ${nextLevel}/${MAX_STADIUM_FACILITY_LEVEL}. Finalización estimada en ${buildWeeks} semanas.`,
+                    date: formatDate(state.currentDate),
+                    type: 'institutional' as const,
+                    sourceName: 'Comunicado Oficial'
+                }, ...state.newsFeed].slice(0, 25)
+            };
+        }
+
+        case 'RUN_PRESEASON_TOUR': {
+            const { tour } = action.payload;
+            if (state.finances.preseasonTourSeason === state.season) return state;
+            const opt = PRESEASON_TOURS.find(t => t.key === tour);
+            if (!opt) return state;
+
+            const prestigeScore = getLiveClubPrestigeScore({
+                team: state.team,
+                seasonHistory: state.seasonHistory,
+                leagueTables: state.leagueTables,
+            });
+            if (prestigeScore < opt.minPrestige) return state;
+
+            const payout = computePreseasonTourPayout(tour, state.team.leagueId, prestigeScore);
+            const newBalance = state.finances.balance + payout;
+
+            return {
+                ...state,
+                finances: {
+                    ...state.finances,
+                    balance: newBalance,
+                    preseasonTourSeason: state.season,
+                    preseasonTourKey: tour,
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_tour_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'sponsor',
+                        label: `${opt.title} (${opt.region})`,
+                        amount: payout,
+                        balanceAfter: newBalance
+                    })
+                },
+                newsFeed: [{
+                    id: `tour_${state.season}_${Date.now()}`,
+                    headline: `${opt.title} Confirmada`,
+                    body: `${state.team.name} acordó su gira internacional (${opt.region}) con un ingreso neto garantizado de ${formatCurrency(payout)}.`,
+                    date: formatDate(state.currentDate),
+                    type: 'achievement' as const,
+                    sourceName: 'Comercialización'
+                }, ...state.newsFeed].slice(0, 25)
+            };
+        }
+
+        case 'HOST_STADIUM_EVENT': {
+            if (state.stadium.facilityLevel < 6) return state;
+            if (state.finances.stadiumEventSeason === state.season) return state;
+
+            const prestigeScore = getLiveClubPrestigeScore({
+                team: state.team,
+                seasonHistory: state.seasonHistory,
+                leagueTables: state.leagueTables,
+            });
+            const payout = computeStadiumEventPayout(state.stadium, state.team.leagueId, prestigeScore);
+            const newBalance = state.finances.balance + payout;
+
+            return {
+                ...state,
+                finances: {
+                    ...state.finances,
+                    balance: newBalance,
+                    stadiumEventSeason: state.season,
+                    balanceHistory: [...state.finances.balanceHistory, newBalance],
+                    ledger: appendLedgerEntry(state.finances.ledger, {
+                        id: `led_event_${Date.now()}`,
+                        week: state.currentWeek,
+                        date: formatDate(state.currentDate),
+                        category: 'stadium',
+                        label: `Eventos no deportivos en ${state.stadium.name}`,
+                        amount: payout,
+                        balanceAfter: newBalance
+                    })
+                },
+                newsFeed: [{
+                    id: `stadium_event_${state.season}_${Date.now()}`,
+                    headline: 'Explotación Comercial del Estadio',
+                    body: `La agenda de conciertos y eventos internacionales en ${state.stadium.name} dejó ${formatCurrency(payout)} netos en tesorería.`,
+                    date: formatDate(state.currentDate),
+                    type: 'achievement' as const,
+                    sourceName: 'Infraestructura'
+                }, ...state.newsFeed].slice(0, 25)
+            };
+        }
+
+        case 'INJECT_CASH_TO_BUDGET': {
+            const { amount, target } = action.payload;
+            if (amount <= 0) return state;
+            const safetyReserve = computeBudgetSafetyReserve(state.team);
+            const maxInjectable = Math.max(0, state.finances.balance - safetyReserve);
+            const currentTransfer = normalizeMonetaryValue(state.finances.transferBudget, 0);
+            const currentWage = state.finances.wageBudget ?? computeInitialWageBudget(state.team, state.team.leagueId);
+            const committedWages = state.team.squad.reduce((sum, p) => sum + (p.wage || 0), 0);
+
+            // Prevent total authorized pool from exceeding net cash above safety reserve
+            const currentPool = currentTransfer + Math.max(0, (currentWage - committedWages) * 52);
+            const headroom = Math.max(0, maxInjectable - currentPool);
+            const actualInject = Math.min(amount, headroom);
+            if (actualInject <= 0) return state;
+
+            const nextTransferBudget = target === 'transfers' ? currentTransfer + actualInject : currentTransfer;
+            const nextWageBudget = target === 'wages' ? currentWage + Math.floor(actualInject / 52) : currentWage;
+
+            return {
+                ...state,
+                finances: {
+                    ...state.finances,
+                    transferBudget: nextTransferBudget,
+                    wageBudget: nextWageBudget,
+                },
+                newsFeed: [{
+                    id: `budget_inject_${Date.now()}`,
+                    headline: 'Ampliación Presupuestaria Aprobada',
+                    body: `La Junta liberó ${formatCurrency(actualInject)} desde reservas de tesorería hacia el ${target === 'transfers' ? 'presupuesto de fichajes' : 'fondo salarial semanal'} (reserva mínima protegida: ${formatCurrency(safetyReserve)}).`,
+                    date: formatDate(state.currentDate),
+                    type: 'institutional' as const,
+                    sourceName: 'Tesorería del Club'
                 }, ...state.newsFeed].slice(0, 25)
             };
         }

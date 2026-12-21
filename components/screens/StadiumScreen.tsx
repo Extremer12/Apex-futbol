@@ -3,7 +3,7 @@ import { GameState, Screen } from '../../types';
 import { GameAction } from '../../state/reducer';
 import { ArrowLeft } from 'lucide-react';
 import { formatCurrency, formatCurrencyShort } from '../../utils';
-import { evaluateStadiumExpansionPlan, getFacilityUpgradeBuildWeeks } from '../../services/economy';
+import { CLUB_COMPLEX_META, ClubFacilityKey, evaluateStadiumExpansionPlan, getFacilityUpgradeBuildWeeks } from '../../services/economy';
 import { getLiveClubPrestigeScore } from '../../services/clubPrestigeEngine';
 import { generateClubMembership } from '../../services/membership';
 import { useToast } from '../common/ToastProvider';
@@ -83,6 +83,19 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
         });
     }, [dispatch, showToast]);
 
+    const handleUpgradeClubComplex = useCallback((complex: ClubFacilityKey, cost: number, nextLevel: number, buildWeeks: number) => {
+        const meta = CLUB_COMPLEX_META[complex];
+        setConfirmModal({
+            title: `${meta.title} · Nivel ${nextLevel}/10`,
+            message: `¿Aprobar inversión de ${formatCurrency(cost)} para ampliar ${meta.title} al Nivel ${nextLevel}? Obra estimada: ${buildWeeks} semanas.`,
+            confirmText: 'Iniciar Obra',
+            onConfirm: () => {
+                dispatch({ type: 'UPGRADE_CLUB_COMPLEX', payload: { complex } });
+                showToast(`Obra en ${meta.title} iniciada (${buildWeeks} semanas).`, 'success');
+            }
+        });
+    }, [dispatch, showToast]);
+
     return (
         <div className="p-3 sm:p-5 md:p-6 space-y-4 pb-24 animate-fade-in max-w-5xl mx-auto">
             <header className="flex items-center justify-between gap-3">
@@ -95,7 +108,7 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
                         <ArrowLeft className="w-4 h-4" />
                     </button>
                     <div className="min-w-0">
-                        <h1 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">Estadio e Infraestructura</h1>
+                        <h1 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">Infraestructura y Patrimonio</h1>
                         <span className="text-[11px] font-bold text-slate-400 truncate block">
                             {stadium.name} · {stadium.capacity.toLocaleString()} asientos · Nivel {stadium.facilityLevel}/10
                         </span>
@@ -118,6 +131,7 @@ export const StadiumScreen: React.FC<StadiumScreenProps> = ({ gameState, dispatc
                 onRequestExpand={handleExpandStadium}
                 onRequestUpgradeFacility={handleUpgradeFacility}
                 onRequestUnlockProject={handleUnlockStadiumProject}
+                onRequestUpgradeComplex={handleUpgradeClubComplex}
             />
 
             <FinanceConfirmModal

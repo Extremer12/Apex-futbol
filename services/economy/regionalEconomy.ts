@@ -225,6 +225,57 @@ export const getBaseWeeklyIncome = (leagueId: string): number => {
 };
 
 /**
+ * Dynamic weekly TV & international broadcast rights:
+ * Starts from league floor (`getBaseWeeklyIncome`) and scales organically with club prestige,
+ * recent titles, league standing, and active continental/CWC participation.
+ */
+export const computeDynamicWeeklyTvRevenue = (params: {
+    leagueId: string;
+    tier?: Team['tier'];
+    leaguePosition?: number;
+    prestigeScore?: number;
+    continentalTitlesCount?: number;
+    isPlayingContinental?: boolean;
+    isPlayingCwc?: boolean;
+}): number => {
+    const {
+        leagueId,
+        tier = 'Mid',
+        leaguePosition = 10,
+        prestigeScore,
+        continentalTitlesCount = 0,
+        isPlayingContinental = false,
+        isPlayingCwc = false,
+    } = params;
+
+    const baseFloor = getBaseWeeklyIncome(leagueId);
+    const effectivePrestige = typeof prestigeScore === 'number'
+        ? prestigeScore
+        : tier === 'Top' ? 72 : tier === 'Mid' ? 48 : 30;
+
+    // 1. Global audience & prestige multiplier (larger relative upside for lower-TV leagues when building a dynasty)
+    const isMegaTvLeague = leagueId === LeagueId.PREMIER_LEAGUE || leagueId === LeagueId.LA_LIGA || leagueId === LeagueId.BUNDESLIGA;
+    const maxPrestigeLift = isMegaTvLeague ? 0.45 : 1.25;
+    const prestigeNorm = Math.max(0, Math.min(1, (effectivePrestige - 42) / 53));
+    const prestigeLift = prestigeNorm * maxPrestigeLift;
+
+    // 2. Prime-time standing bonus
+    const standingBonus = leaguePosition <= 2 ? 0.18 : leaguePosition <= 4 ? 0.12 : leaguePosition <= 6 ? 0.06 : 0;
+
+    // 3. International pedigree bonus (continental & world titles)
+    const pedigreeBonus = Math.min(0.42, continentalTitlesCount * 0.07);
+
+    // 4. Active continental / CWC weekly broadcast dividend
+    const intlDividend = isPlayingCwc
+        ? Math.max(Math.round(baseFloor * 0.45), Math.round(140_000 * (0.4 + prestigeNorm)))
+        : isPlayingContinental
+            ? Math.max(Math.round(baseFloor * 0.30), Math.round(95_000 * (0.35 + prestigeNorm)))
+            : 0;
+
+    return Math.round(baseFloor * (1 + prestigeLift + standingBonus + pedigreeBonus)) + intlDividend;
+};
+
+/**
  * Calculate end-of-season prize money based on position and league
  */
 export const calculatePrizeMoney = (leagueId: string, position: number): number => {

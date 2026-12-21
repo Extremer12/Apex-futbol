@@ -432,6 +432,8 @@ export function processMonthlySquadDevelopment(
         const isLowerDiv = LOWER_DIVISION_LEAGUES.has(team.leagueId);
         const compSoftCeiling = isLowerDiv ? 80 : 99;
         const youthCoachBonus = ((team.clubStaff?.youthCoach?.power ?? 60) - 55) / 250;
+        const trainingLevel = team.facilities?.trainingCenter?.level ?? (team.tier === 'Top' ? 6 : team.tier === 'Mid' ? 4 : 2);
+        const trainingBreakoutBonus = Math.max(0, (trainingLevel - 2) * 0.025);
         let teamChanged = false;
 
         const nextSquad = team.squad.map(player => {
@@ -446,10 +448,10 @@ export function processMonthlySquadDevelopment(
             let nextRating = player.rating;
             let nextInSeasonGain = inSeasonGain;
 
-            // 1. Youth in-season OVR breakthrough based on real playing time & output
-            const maxInSeasonGain = age <= 20 ? 2 : age <= 22 ? 1 : 0;
+            // 1. Youth & Training Center in-season OVR breakthrough based on real playing time & output
+            const maxInSeasonGain = age <= 20 ? 2 : age <= 22 ? 1 : (age <= 25 && trainingLevel >= 6 ? 1 : 0);
             if (
-                age <= 22 &&
+                maxInSeasonGain > 0 &&
                 nextInSeasonGain < maxInSeasonGain &&
                 nextRating < effectiveCap &&
                 mins >= currentWeek * 30 &&
@@ -459,8 +461,8 @@ export function processMonthlySquadDevelopment(
                     ? ((stats?.goals ?? 0) + (stats?.assists ?? 0) * 0.75) / Math.max(4, apps)
                     : ((stats?.cleanSheets ?? 0) / Math.max(4, apps));
                 const formBoost = contrib >= 0.45 ? 0.22 : contrib >= 0.22 ? 0.12 : 0;
-                const ageBoost = age <= 19 ? 0.22 : age <= 20 ? 0.16 : 0.08;
-                const chance = Math.min(0.65, 0.18 + ageBoost + formBoost + Math.max(0, youthCoachBonus));
+                const ageBoost = age <= 19 ? 0.22 : age <= 20 ? 0.16 : age <= 22 ? 0.08 : 0.03;
+                const chance = Math.min(0.75, 0.18 + ageBoost + formBoost + Math.max(0, youthCoachBonus) + trainingBreakoutBonus);
 
                 if (Math.random() < chance) {
                     nextRating = Math.min(effectiveCap, nextRating + 1);

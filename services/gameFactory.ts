@@ -8,7 +8,7 @@ import { TEAMS } from '../constants';
 import { generateRandomCoach, generateCoachMarket } from './coaching';
 import { generateYouthPlayer, generateSeasonSchedule, createInitialLeagueTable, sortArgentineZones, isSecondDivisionLeague } from './simulation';
 import { buildSeasonCompetitions } from './competitionFactory';
-import { getBaseWeeklyIncome, generateStadium, generateSponsor, generateSponsorMarket, isCalendarYearSeasonLeague, computeInitialWageBudget, evaluateClubFfpSnapshot } from './economy';
+import { getBaseWeeklyIncome, generateStadium, generateSponsor, generateSponsorMarket, isCalendarYearSeasonLeague, computeInitialWageBudget, evaluateClubFfpSnapshot, computeInitialClubFacilities } from './economy';
 import { generateClubMembership, calculateMembershipRevenue } from './membership';
 import { formatDate } from '../utils';
 import { getInitialAchievements } from './achievementService';
@@ -91,6 +91,7 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
             squad: preparedSquad,
             coach: t.coach ? { ...t.coach } : generateRandomCoach(t.tier, t.leagueId, clubCountry),
             clubStaff: t.clubStaff ? { ...t.clubStaff } : generateInitialClubStaff(t.tier, t.leagueId, clubCountry),
+            facilities: t.facilities ? { ...t.facilities } : computeInitialClubFacilities(t, s.capacity),
         };
         teamObj.squadPower = calculateSquadPower(teamObj);
         return teamObj;
@@ -99,10 +100,11 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
     const playerTeamCopy = allTeamsCopy.find(t => t.id === selectedTeam.id)!;
     const homeCountry = getClubCountryCode(playerTeamCopy);
 
-    // Create initial youth academy / reserve matching club's nation
+    // Create initial youth academy / reserve matching club's nation & academy level
+    const initAcademyLevel = playerTeamCopy.facilities?.youthAcademy?.level ?? 2;
     const initialYouthAcademy: Player[] = Array.from(
         { length: 4 },
-        () => generateYouthPlayer(playerTeamCopy.tier, 0, homeCountry, playerTeamCopy.leagueId)
+        () => generateYouthPlayer(playerTeamCopy.tier, 0, homeCountry, playerTeamCopy.leagueId, initAcademyLevel)
     );
 
     // Calculate initial finances & membership

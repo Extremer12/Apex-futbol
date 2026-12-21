@@ -1,9 +1,14 @@
 import React from 'react';
-import { TicketPolicy, MembershipPolicy, ClubDirectives, Stadium, ClubMembership } from '../../../types';
+import { TicketPolicy, MembershipPolicy, ClubDirectives, Stadium, ClubMembership, PreseasonTourKey } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
-import { getDirectiveCosts } from '../../../services/economy';
+import {
+    PRESEASON_TOURS,
+    computePreseasonTourPayout,
+    computeStadiumEventPayout,
+    getDirectiveCosts,
+} from '../../../services/economy';
 import { calculateMembershipRevenue, MEMBERSHIP_POLICY_META } from '../../../services/membership';
-import { Tag, Award, Globe, CheckCircle2, Users } from 'lucide-react';
+import { Tag, Award, Globe, CheckCircle2, Users, Plane, Sparkles, Lock } from 'lucide-react';
 import { BudgetAllocationSlider } from './BudgetAllocationSlider';
 
 interface FinancesStrategyTabProps {
@@ -16,11 +21,19 @@ interface FinancesStrategyTabProps {
     transferBudget: number;
     wageBudget: number;
     committedWages: number;
+    safetyReserve?: number;
     leagueId: string;
+    season?: number;
+    prestigeScore?: number;
+    preseasonTourDone?: boolean;
+    stadiumEventDone?: boolean;
     onSetTicketPolicy: (policy: TicketPolicy) => void;
     onSetMembershipPolicy?: (policy: MembershipPolicy) => void;
     onSetBudgetAllocation: (transferBudget: number, wageBudget: number) => void;
+    onInjectCashToBudget?: (amount: number, target: 'transfers' | 'wages') => void;
     onUpdateDirectives: (directives: Partial<ClubDirectives>) => void;
+    onRunPreseasonTour?: (tour: PreseasonTourKey, payout: number, title: string) => void;
+    onHostStadiumEvent?: (payout: number) => void;
 }
 
 export const FinancesStrategyTab: React.FC<FinancesStrategyTabProps> = React.memo(({
@@ -33,11 +46,18 @@ export const FinancesStrategyTab: React.FC<FinancesStrategyTabProps> = React.mem
     transferBudget,
     wageBudget,
     committedWages,
+    safetyReserve = 0,
     leagueId,
+    prestigeScore = 50,
+    preseasonTourDone = false,
+    stadiumEventDone = false,
     onSetTicketPolicy,
     onSetMembershipPolicy,
     onSetBudgetAllocation,
-    onUpdateDirectives
+    onInjectCashToBudget,
+    onUpdateDirectives,
+    onRunPreseasonTour,
+    onHostStadiumEvent,
 }) => {
     const directiveCosts = getDirectiveCosts(directives, leagueId);
 
@@ -142,14 +162,111 @@ export const FinancesStrategyTab: React.FC<FinancesStrategyTabProps> = React.mem
                 </div>
             )}
 
-            {/* 2. Honest Zero-Sum Budget Slider: Transfers ↔ Weekly Wage Cap */}
+            {/* 2. Honest Zero-Sum Budget Slider + Cash Injection */}
             <BudgetAllocationSlider
                 balance={balance}
                 transferBudget={transferBudget}
                 wageBudget={wageBudget}
                 committedWages={committedWages}
+                safetyReserve={safetyReserve}
                 onSetBudgetAllocation={onSetBudgetAllocation}
+                onInjectCashToBudget={onInjectCashToBudget}
             />
+
+            {/* 2.5 Seasonal Commercial Exploitation: Preseason Tours & Stadium Events */}
+            {(onRunPreseasonTour || onHostStadiumEvent) && (
+                <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3.5">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+                        <div className="flex items-center gap-2">
+                            <Plane className="w-4 h-4 text-sky-400" />
+                            <h3 className="text-xs font-black uppercase tracking-wider text-white">Explotación Comercial de Temporada</h3>
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-400">
+                            Prestigio actual: <strong className="text-white tabular-nums">{prestigeScore}/100</strong>
+                        </span>
+                    </div>
+
+                    {onRunPreseasonTour && (
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-slate-200">Gira Internacional de Pretemporada (1 por temporada)</span>
+                                {preseasonTourDone && (
+                                    <span className="text-[11px] font-black text-emerald-400">Gira realizada esta temporada</span>
+                                )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                {PRESEASON_TOURS.map(tour => {
+                                    const unlocked = prestigeScore >= tour.minPrestige;
+                                    const payout = computePreseasonTourPayout(tour.key, leagueId, prestigeScore);
+                                    return (
+                                        <button
+                                            key={tour.key}
+                                            type="button"
+                                            disabled={!unlocked || preseasonTourDone}
+                                            onClick={() => onRunPreseasonTour(tour.key, payout, tour.title)}
+                                            className={`p-3 rounded-2xl border text-left transition-colors flex flex-col justify-between space-y-2 ${
+                                                unlocked && !preseasonTourDone
+                                                    ? 'bg-sky-500/10 border-sky-500/35 hover:bg-sky-500/20 cursor-pointer'
+                                                    : 'bg-white/[0.02] border-white/10 opacity-60 cursor-not-allowed'
+                                            }`}
+                                        >
+                                            <div>
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <span className="text-xs font-black text-white">{tour.title}</span>
+                                                    {!unlocked && <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                                                </div>
+                                                <span className="text-[10px] text-slate-400 block">{tour.region}</span>
+                                            </div>
+                                            <div>
+                                                <div className="text-sm font-black text-emerald-400 tabular-nums">+{formatCurrencyShort(payout)}</div>
+                                                <div className="text-[10px] text-slate-400 mt-0.5">
+                                                    {unlocked ? 'Disponible' : `Req. Prestigio ${tour.minPrestige}+`}
+                                                </div>
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {onHostStadiumEvent && (() => {
+                        const unlocked = stadium.facilityLevel >= 6;
+                        const eventPayout = computeStadiumEventPayout(stadium, leagueId, prestigeScore);
+                        return (
+                            <div className="pt-2.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-xs font-black text-white">
+                                        <Sparkles className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                                        <span>Eventos No Deportivos y Conciertos en {stadium.name}</span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-400 mt-0.5">
+                                        {unlocked
+                                            ? `Estadio habilitado (Nv. ${stadium.facilityLevel}/10). Ingreso neto estimado: +${formatCurrencyShort(eventPayout)} por temporada.`
+                                            : `Requiere Estadio Nivel 6+ para albergar megaeventos (actual: Nv. ${stadium.facilityLevel}/10).`}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={!unlocked || stadiumEventDone}
+                                    onClick={() => onHostStadiumEvent(eventPayout)}
+                                    className={`px-4 h-10 rounded-xl font-black text-xs uppercase tracking-wider shrink-0 transition-colors ${
+                                        unlocked && !stadiumEventDone
+                                            ? 'bg-purple-600 hover:bg-purple-500 text-white cursor-pointer'
+                                            : 'bg-white/5 text-slate-500 border border-white/10 cursor-not-allowed'
+                                    }`}
+                                >
+                                    {stadiumEventDone
+                                        ? 'Realizado esta temporada'
+                                        : unlocked
+                                            ? `Organizar (+${formatCurrencyShort(eventPayout)})`
+                                            : 'Bloqueado (Nv. 6+)'}
+                                </button>
+                            </div>
+                        );
+                    })()}
+                </div>
+            )}
 
             {/* 3. Club Directives */}
             <div className="apex-card p-4 sm:p-5 rounded-2xl space-y-3.5">

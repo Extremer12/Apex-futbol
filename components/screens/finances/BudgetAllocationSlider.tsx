@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useId } from 'react';
 import { formatCurrencyShort, formatWeeklyWage } from '../../../utils';
-import { ArrowRightLeft, Info } from 'lucide-react';
+import { ArrowRightLeft, Info, Wallet } from 'lucide-react';
 
 interface BudgetAllocationSliderProps {
     balance: number;
     transferBudget: number;
     wageBudget: number;
     committedWages: number;
+    safetyReserve?: number;
     onSetBudgetAllocation: (transferBudget: number, wageBudget: number) => void;
+    onInjectCashToBudget?: (amount: number, target: 'transfers' | 'wages') => void;
     compact?: boolean;
 }
 
@@ -16,7 +18,9 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
     transferBudget,
     wageBudget,
     committedWages,
+    safetyReserve = 0,
     onSetBudgetAllocation,
+    onInjectCashToBudget,
     compact = false,
 }) => {
     const sliderId = useId();
@@ -134,6 +138,60 @@ export const BudgetAllocationSlider: React.FC<BudgetAllocationSliderProps> = Rea
             >
                 {hasChanges ? 'Aplicar Nuevo Reparto' : 'Reparto Actual Vigente'}
             </button>
+
+            {!compact && onInjectCashToBudget && (() => {
+                const maxInjectable = Math.max(0, balance - safetyReserve);
+                const currentPool = transferBudget + Math.max(0, (wageBudget - committedWages) * 52);
+                const headroom = Math.max(0, maxInjectable - currentPool);
+                if (headroom < 100_000) return null;
+                const stepQuarter = Math.floor(headroom * 0.25);
+                const stepHalf = Math.floor(headroom * 0.50);
+                return (
+                    <div className="p-3.5 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/25 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                                <Wallet className="w-3.5 h-3.5" /> Liberar Reservas de Tesorería al Presupuesto
+                            </span>
+                            <span className="text-[11px] font-black text-white tabular-nums">
+                                Disponible: {formatCurrencyShort(headroom)}
+                            </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400">
+                            Reserva mínima protegida por la Junta: <strong className="text-slate-200">{formatCurrencyShort(safetyReserve)}</strong>.
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => onInjectCashToBudget(stepQuarter, 'transfers')}
+                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-white/5 hover:bg-white/10 text-[var(--apex-gold)] border border-white/10 cursor-pointer"
+                            >
+                                +{formatCurrencyShort(stepQuarter)} Fichajes
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onInjectCashToBudget(stepHalf, 'transfers')}
+                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-white/5 hover:bg-white/10 text-[var(--apex-gold)] border border-white/10 cursor-pointer"
+                            >
+                                +{formatCurrencyShort(stepHalf)} Fichajes
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onInjectCashToBudget(stepQuarter, 'wages')}
+                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer"
+                            >
+                                +{formatCurrencyShort(Math.floor(stepQuarter / 52))}/sem Salarios
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onInjectCashToBudget(stepHalf, 'wages')}
+                                className="py-2 px-2.5 rounded-xl text-[11px] font-black bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 cursor-pointer"
+                            >
+                                +{formatCurrencyShort(Math.floor(stepHalf / 52))}/sem Salarios
+                            </button>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {!compact && (
                 <div className="flex items-start gap-2 text-[11px] text-slate-400 bg-white/[0.03] p-3 rounded-xl border border-white/5">

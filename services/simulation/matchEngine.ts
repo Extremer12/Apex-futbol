@@ -50,7 +50,8 @@ export const generateYouthPlayer = (
     tier: Team['tier'] = 'Lower',
     youthCoachBonus: number = 0,
     nationality?: PlayerNationality,
-    leagueId?: string
+    leagueId?: string,
+    academyFacilityLevel: number = 2
 ): Player => {
     const positions: Player['position'][] = ['POR', 'DEF', 'CEN', 'DEL'];
     const position = positions[Math.floor(Math.random() * positions.length)];
@@ -59,21 +60,22 @@ export const generateYouthPlayer = (
     if (tier === 'Mid') baseRating = 57;
     if (tier === 'Top') baseRating = 61;
 
-    // Calibrated academy development curve: youthCoach adds up to +7 OVR without flooding 80+ teenagers
-    const bonus = Math.max(0, Math.min(8, Math.round(youthCoachBonus * 0.55)));
+    // Calibrated academy development curve: youthCoach + Predio de Cantera (1..10)
+    const facilityOvrBoost = Math.max(0, Math.floor((academyFacilityLevel - 2) * 0.5));
+    const bonus = Math.max(0, Math.min(10, Math.round(youthCoachBonus * 0.55) + facilityOvrBoost));
     const variance = Math.floor(Math.random() * 9) - 4;
-    const rating = Math.min(76, Math.max(46, baseRating + bonus + variance));
+    const rating = Math.min(78, Math.max(46, baseRating + bonus + variance));
 
-    // Realistic bell curve for potential (only rare gems break 86+)
+    // Realistic bell curve for potential; high-level Predio de Cantera boosts ceiling & wonderkid rate
     const baseCeiling = tier === 'Top' ? 76 : tier === 'Mid' ? 72 : 68;
-    const coachCeilingBonus = Math.min(4, Math.floor(bonus / 2));
+    const coachCeilingBonus = Math.min(5, Math.floor(bonus / 2));
+    const facilityGemBonus = Math.max(0, (academyFacilityLevel - 2) * 0.011);
+    const wonderkidChance = (tier === 'Top' ? 0.06 : tier === 'Mid' ? 0.03 : 0.015) + facilityGemBonus;
     const gemRoll = Math.random();
-    const gemBoost = gemRoll < 0.06 && tier === 'Top'
-        ? 8 + Math.floor(Math.random() * 6) // Rare wonderkid (88-92)
-        : gemRoll < 0.025 && tier === 'Mid'
-            ? 7 + Math.floor(Math.random() * 5)
-            : Math.floor(Math.random() * 9);
-    const potential = Math.min(93, Math.max(rating + 4, baseCeiling + coachCeilingBonus + gemBoost));
+    const gemBoost = gemRoll < wonderkidChance
+        ? 8 + Math.floor(Math.random() * 6) // Rare wonderkid (86-93)
+        : Math.floor(Math.random() * 9);
+    const potential = Math.min(94, Math.max(rating + 4, baseCeiling + coachCeilingBonus + gemBoost));
     const age = 16 + Math.floor(Math.random() * 3);
     const value = calculateIntrinsicPlayerValue(
         { rating, potential, age, position, contractYears: 3, value: 300_000 },
@@ -603,6 +605,8 @@ export const simulateMatch = (
         const doctor = team.clubStaff?.doctor;
         const { injuryFactor: doctorFactor } = getDoctorEffect(doctor);
         const doctorPower = doctor?.power ?? 40;
+        const medicalLevel = team.facilities?.medicalCenter?.level ?? 2;
+        const medicalFacilityFactor = Math.max(0.65, 1 - Math.max(0, medicalLevel - 1) * 0.038);
 
         squad.starters.forEach(p => {
             const snap = preMatch.get(p.id) || { condition: p.condition ?? 100, streak: p.consecutiveMatches ?? 0 };
@@ -618,13 +622,14 @@ export const simulateMatch = (
                 baseInjuryChance += 0.015 * (streak - 2);
             }
 
-            const injuryChance = baseInjuryChance * doctorFactor;
+            const injuryChance = baseInjuryChance * doctorFactor * medicalFacilityFactor;
 
             if (Math.random() < injuryChance && !p.isInjured) {
                 p.isInjured = true;
                 const baseWeeks = (cond < 60 ? 2 : 1) + Math.floor(Math.random() * 4);
-                // Top doctors reduce severity of injury
-                p.injuryWeeksRemaining = doctorPower >= 85 ? Math.max(1, baseWeeks - 1) : baseWeeks;
+                // Top doctors & Centro de Ciencias Médicas reduce severity of injury
+                const severityReduction = (doctorPower >= 85 ? 1 : 0) + (medicalLevel >= 7 ? 1 : 0);
+                p.injuryWeeksRemaining = Math.max(1, baseWeeks - severityReduction);
                 if (isUserMatch) {
                     const overloadTag = cond < 65 ? ' por sobrecarga física' : '';
                     events.push(`🚑 ¡Malas noticias para ${teamName}! ${p.name} ha sufrido una lesión muscular${overloadTag} y estará fuera ${p.injuryWeeksRemaining} semanas.`);

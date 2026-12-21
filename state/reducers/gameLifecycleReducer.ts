@@ -2,7 +2,21 @@
 import React from 'react';
 import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, GuestConfederationLeagueId, CupCompetition } from '../../types';
 import { generateRandomCoach, generateCoachMarket } from '../../services/coaching';
-import { generateStadium, generateSponsorMarket, calculateFinancialBreakdown, getNetWeeklyIncome, generateSponsor, getBaseWeeklyIncome, computeInitialWageBudget, computeStadiumMaintenance, evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
+import {
+    generateStadium,
+    generateSponsorMarket,
+    calculateFinancialBreakdown,
+    getNetWeeklyIncome,
+    generateSponsor,
+    getBaseWeeklyIncome,
+    computeInitialWageBudget,
+    computeStadiumMaintenance,
+    evaluateClubFfpSnapshot,
+    appendLedgerEntry,
+    CLUB_COMPLEX_META,
+    CLUB_COMPLEX_PROP,
+    resolveClubFacilities,
+} from '../../services/economy';
 import { generateInitialFreeAgents } from '../../services/freeAgentsService';
 import { generateClubMembership, calculateMembershipRevenue, processWeeklyMembershipUpdate } from '../../services/membership';
 import { checkDerbyMatch } from '../../services/simulation/derbyRegistry';
@@ -264,7 +278,8 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const { newsItems, newSchedule, newLeagueTables, newAllTeams, newConfidence, newOffers, newCups, newScoutedPlayerIds } = action.payload;
 
             // Update player team from newAllTeams
-            const updatedPlayerTeam = newAllTeams.find(t => t.id === state.team.id)!;
+            let updatedPlayerTeam = newAllTeams.find(t => t.id === state.team.id)!;
+            let updatedAllTeams = newAllTeams;
 
             // Calculate financial breakdown for the week
             const playerLeagueId = state.team.leagueId;
@@ -430,6 +445,38 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     } else {
                         updatedStadium = { ...updatedStadium, facilityConstructionWeeks: rem };
                     }
+                }
+
+                // 0b. Advance the 4 Club Complexes construction timers
+                const currentFacilities = resolveClubFacilities(updatedPlayerTeam, updatedStadium);
+                let facilitiesChanged = false;
+                const nextFacilities = { ...currentFacilities };
+                (['training_center', 'youth_academy', 'medical_center', 'commercial_complex'] as const).forEach(complexKey => {
+                    const prop = CLUB_COMPLEX_PROP[complexKey];
+                    const slot = nextFacilities[prop];
+                    if ((slot.constructionWeeksRemaining || 0) > 0) {
+                        facilitiesChanged = true;
+                        const rem = (slot.constructionWeeksRemaining || 1) - 1;
+                        if (rem <= 0 && slot.pendingLevel) {
+                            const completedLvl = slot.pendingLevel;
+                            nextFacilities[prop] = { level: completedLvl };
+                            const meta = CLUB_COMPLEX_META[complexKey];
+                            financialNews.push({
+                                id: `complex_done_${complexKey}_${Date.now()}`,
+                                headline: `¡${meta.title} Nivel ${completedLvl}/10 Inaugurado!`,
+                                body: `Concluyeron las obras en ${meta.title}: ${meta.effectLabel}.`,
+                                date: formatDate(state.currentDate),
+                                type: 'achievement',
+                                sourceName: 'Infraestructura'
+                            });
+                        } else {
+                            nextFacilities[prop] = { ...slot, constructionWeeksRemaining: rem };
+                        }
+                    }
+                });
+                if (facilitiesChanged) {
+                    updatedPlayerTeam = { ...updatedPlayerTeam, facilities: nextFacilities };
+                    updatedAllTeams = updatedAllTeams.map(t => t.id === updatedPlayerTeam.id ? updatedPlayerTeam : t);
                 }
                 // 1. Process active loans
                 if (updatedLoans.length > 0) {
@@ -597,7 +644,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 newsFeed: dedupeNewsFeed([...financialNews, ...newsItems, ...state.newsFeed], 45),
                 schedule: newSchedule,
                 leagueTables: newLeagueTables,
-                allTeams: newAllTeams,
+                allTeams: updatedAllTeams,
                 team: {
                     ...updatedPlayerTeam,
                     coach: (updatedPlayerTeam.coach && action.payload.coachReport) ? {

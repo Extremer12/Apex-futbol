@@ -29,8 +29,12 @@ export function applyTurnSquadRecovery(
     const updatedAllTeams = allTeams.map((t) => {
         const teamHasMatchThisTurn = officialMatchTeamIds.has(t.id);
         let teamChanged = false;
-        const { recoveryBonusChance } = getDoctorEffect(t.clubStaff?.doctor);
-        const { weeklyRecoveryBonus: recoveryBonus } = getFitnessEffect(t.clubStaff?.fitnessCoach);
+        const { recoveryBonusChance: baseDoctorRecovery } = getDoctorEffect(t.clubStaff?.doctor);
+        const { weeklyRecoveryBonus: baseFitnessRecovery } = getFitnessEffect(t.clubStaff?.fitnessCoach);
+        const medicalLevel = t.facilities?.medicalCenter?.level ?? 2;
+        const trainingLevel = t.facilities?.trainingCenter?.level ?? 2;
+        const recoveryBonusChance = baseDoctorRecovery + Math.max(0, medicalLevel - 1) * 4;
+        const recoveryBonus = baseFitnessRecovery + Math.max(0, medicalLevel - 1) * 0.6 + Math.max(0, trainingLevel - 1) * 0.45;
 
         const updatedSquad = t.squad.map((p) => {
             const needsInjuryHeal = !isMidweek && Boolean(p.isInjured && p.injuryWeeksRemaining);

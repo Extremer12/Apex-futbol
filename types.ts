@@ -196,6 +196,27 @@ export interface CustomLineup {
   autoRotateTired?: boolean; // Automatically rotates critically fatigued (<65%) starters before match
 }
 
+export type ClubComplexKey =
+  | 'stadium_vip'
+  | 'training_center'
+  | 'youth_academy'
+  | 'medical_center'
+  | 'commercial_complex';
+
+export interface ClubFacilitySlot {
+  level: number; // 1..10
+  constructionWeeksRemaining?: number;
+  constructionTotalWeeks?: number;
+  pendingLevel?: number;
+}
+
+export interface ClubFacilities {
+  trainingCenter: ClubFacilitySlot;    // Ciudad Deportiva / Centro de Entrenamiento
+  youthAcademy: ClubFacilitySlot;      // Predio de Cantera y Residencia Juvenil
+  medicalCenter: ClubFacilitySlot;     // Centro de Ciencias Médicas y Recuperación
+  commercialComplex: ClubFacilitySlot; // Complejo Comercial, Museo y Megatienda
+}
+
 export interface Team {
   id: number;
   name: string;
@@ -212,6 +233,7 @@ export interface Team {
   secondaryColor: string;
   coach?: Coach; // Added for Phase 2: Sports Delegation
   clubStaff?: ClubStaff; // Medical, fitness, sporting director, youth coach
+  facilities?: ClubFacilities; // Phase 2: 4 Club Complexes (1..10) + Stadium VIP
   trophyCabinet?: Trophy[]; // Added for Phase 3: Trophies
   stadiumName?: string;
   stadiumCapacity?: number;
@@ -830,6 +852,8 @@ export interface BankLoan {
   interestRate: number;         // e.g. 0.05
 }
 
+export type PreseasonTourKey = 'regional' | 'north_america' | 'europe' | 'asia';
+
 export interface ClubDirectives {
   youthInvestment: 'low' | 'medium' | 'high';
   globalMarketing: boolean;
@@ -958,6 +982,9 @@ export interface GameState {
     };
     ffp?: FinancialFairPlayState;
     ledger?: FinancialLedgerEntry[];
+    preseasonTourSeason?: number;
+    preseasonTourKey?: PreseasonTourKey;
+    stadiumEventSeason?: number;
   };
   stadium: Stadium;
   membership?: ClubMembership;

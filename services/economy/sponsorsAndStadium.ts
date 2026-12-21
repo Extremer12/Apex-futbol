@@ -1,4 +1,4 @@
-import { Stadium, Sponsor, Team, SponsorSector, SponsorPrestige, TicketPolicy, ClubDirectives, LeagueId } from '../../types';
+import { Stadium, Sponsor, Team, SponsorSector, SponsorPrestige, TicketPolicy, ClubDirectives, LeagueId, ClubComplexKey, ClubFacilities, PreseasonTourKey } from '../../types';
 import { getTeamStadium } from '../../data/stadiums';
 import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import {
@@ -745,21 +745,33 @@ export const evaluateSponsorshipClauses = (
 export const generateSponsor = (
     type: Sponsor['type'],
     tier: 'Top' | 'Mid' | 'Lower',
-    leagueId?: string
+    leagueId?: string,
+    prestigeScore: number = 50
 ): Sponsor => {
-    const regionScale = getRegionalFinancialScale(leagueId);
+    const baseRegionScale = getRegionalFinancialScale(leagueId);
+    // Global dynasty clubs (prestige >= 65) gradually break regional sponsor ceilings (e.g. 0.20 -> up to 0.55-0.75)
+    const prestigeLift = prestigeScore >= 65 ? Math.min(1, (prestigeScore - 65) / 30) : 0;
+    const globalBrandScale = baseRegionScale < 0.75 && prestigeLift > 0
+        ? Math.max(baseRegionScale, baseRegionScale + (0.75 - baseRegionScale) * prestigeLift)
+        : baseRegionScale;
 
     let candidates = BRAND_CATALOG.filter(b => b.type === type);
-    if (tier === 'Lower') {
+    if (tier === 'Lower' && prestigeScore < 65) {
         candidates = candidates.filter(b => b.prestige !== 'Global' || Math.random() > 0.6);
-    } else if (tier === 'Top') {
-        candidates = candidates.filter(b => b.prestige !== 'Regional' || Math.random() > 0.7);
+    } else if (tier === 'Top' || prestigeScore >= 75) {
+        const elitePool = candidates.filter(b => b.prestige === 'Global' || b.prestige === 'Continental');
+        if (elitePool.length > 0) candidates = elitePool;
     }
     if (candidates.length === 0) {
         candidates = BRAND_CATALOG.filter(b => b.type === type);
     }
 
     const brandDef = candidates[Math.floor(Math.random() * candidates.length)];
+    const effectiveScale = brandDef.prestige === 'Global'
+        ? globalBrandScale
+        : brandDef.prestige === 'Continental'
+            ? Math.max(baseRegionScale, baseRegionScale + (0.48 - baseRegionScale) * prestigeLift)
+            : baseRegionScale;
 
     const incomeMultipliers = {
         shirt: { Top: 520000, Mid: 210000, Lower: 55000 },
@@ -768,7 +780,7 @@ export const generateSponsor = (
         kit: { Top: 110000, Mid: 45000, Lower: 12000 }
     };
 
-    let baseRate = incomeMultipliers[type][tier] * regionScale * (0.88 + Math.random() * 0.28);
+    let baseRate = incomeMultipliers[type][tier] * effectiveScale * (0.88 + Math.random() * 0.28);
 
     if (brandDef.sector === 'betting') {
         baseRate *= 1.25;
@@ -807,18 +819,97 @@ export const generateSponsor = (
     };
 };
 
-export const generateSponsorMarket = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: string): Sponsor[] => {
+export const generateSponsorMarket = (
+    tier: 'Top' | 'Mid' | 'Lower',
+    leagueId?: string,
+    prestigeScore: number = 50
+): Sponsor[] => {
     const sponsors: Sponsor[] = [];
     const types: Sponsor['type'][] = ['shirt', 'kit', 'stadium', 'training'];
 
     types.forEach(type => {
         const count = 2 + Math.floor(Math.random() * 2);
         for (let i = 0; i < count; i++) {
-            sponsors.push(generateSponsor(type, tier, leagueId));
+            sponsors.push(generateSponsor(type, tier, leagueId, prestigeScore));
         }
     });
 
     return sponsors;
+};
+
+export interface PreseasonTourOption {
+    key: PreseasonTourKey;
+    title: string;
+    region: string;
+    minPrestige: number;
+    basePayout: number;
+    fanImpact: number;
+    description: string;
+}
+
+export const PRESEASON_TOURS: PreseasonTourOption[] = [
+    {
+        key: 'regional',
+        title: 'Gira Regional',
+        region: 'Amistosos Locales',
+        minPrestige: 0,
+        basePayout: 650_000,
+        fanImpact: 2,
+        description: 'Partidos de preparación ante clubes cercanos con bajo costo operativo.',
+    },
+    {
+        key: 'north_america',
+        title: 'Summer Series EE.UU.',
+        region: 'Norteamérica',
+        minPrestige: 55,
+        basePayout: 1_900_000,
+        fanImpact: 1,
+        description: 'Cuadrangular televisado en estadios NFL ante rivales internacionales.',
+    },
+    {
+        key: 'europe',
+        title: 'Gira Europea Élite',
+        region: 'Europa',
+        minPrestige: 68,
+        basePayout: 3_600_000,
+        fanImpact: 2,
+        description: 'Amistosos de alto perfil en capitales europeas frente a potencias UEFA.',
+    },
+    {
+        key: 'asia',
+        title: 'Megagira Asia-Pacífico',
+        region: 'Tokio / Seúl / Riad',
+        minPrestige: 78,
+        basePayout: 5_800_000,
+        fanImpact: 1,
+        description: 'Exposición comercial global con acuerdos de taquilla y merchandising récord.',
+    },
+];
+
+export const computePreseasonTourPayout = (
+    tourKey: PreseasonTourKey,
+    leagueId?: string,
+    prestigeScore: number = 50
+): number => {
+    const opt = PRESEASON_TOURS.find(t => t.key === tourKey) || PRESEASON_TOURS[0];
+    const baseScale = Math.max(0.32, getRegionalFinancialScale(leagueId));
+    const prestigeLift = prestigeScore >= 65 ? Math.min(1, (prestigeScore - 65) / 30) : 0;
+    const tourScale = tourKey === 'regional'
+        ? baseScale
+        : Math.max(baseScale, baseScale + (0.90 - baseScale) * prestigeLift);
+    return Math.round(opt.basePayout * tourScale * (0.92 + Math.min(0.35, prestigeScore / 260)));
+};
+
+export const computeStadiumEventPayout = (
+    stadium: Stadium,
+    leagueId?: string,
+    prestigeScore: number = 50
+): number => {
+    const baseScale = Math.max(0.45, getRegionalFinancialScale(leagueId));
+    const prestigeLift = prestigeScore >= 65 ? Math.min(0.35, (prestigeScore - 65) * 0.012) : 0;
+    const levelMult = 1 + Math.max(0, stadium.facilityLevel - 5) * 0.14;
+    const gross = stadium.capacity * 34 * levelMult * Math.min(1.0, baseScale + prestigeLift);
+    return Math.round(gross * 0.90); // Net after 10% turf & security upkeep
 };
 
 export const calculateMatchdayRevenue = (
@@ -902,6 +993,146 @@ export const getStadiumExpansionCost = (
         capacity >= 25_000 ? 1.30 :
         1.0;
     return Math.floor(capacity * perSeat * trancheMultiplier);
+};
+
+export type ClubFacilityKey = Exclude<ClubComplexKey, 'stadium_vip'>;
+
+export const CLUB_COMPLEX_PROP: Record<ClubFacilityKey, keyof ClubFacilities> = {
+    training_center: 'trainingCenter',
+    youth_academy: 'youthAcademy',
+    medical_center: 'medicalCenter',
+    commercial_complex: 'commercialComplex',
+};
+
+export const CLUB_COMPLEX_META: Record<ClubFacilityKey, {
+    title: string;
+    subtitle: string;
+    effectLabel: string;
+}> = {
+    training_center: {
+        title: 'Ciudad Deportiva',
+        subtitle: 'Centro de Entrenamiento y Alto Rendimiento',
+        effectLabel: 'Acelera la progresión OVR del plantel y la preparación semanal',
+    },
+    youth_academy: {
+        title: 'Predio de Cantera',
+        subtitle: 'Residencia Juvenil y Captación Formativa',
+        effectLabel: 'Eleva OVR inicial, techo de potencial y tasa de wonderkids',
+    },
+    medical_center: {
+        title: 'Centro de Ciencias Médicas',
+        subtitle: 'Prevención, Biomecánica y Recuperación',
+        effectLabel: 'Reduce riesgo/duración de lesiones y acelera recuperación',
+    },
+    commercial_complex: {
+        title: 'Complejo Comercial y Museo',
+        subtitle: 'Megatienda Oficial, Tours y Explotación de Marca',
+        effectLabel: 'Genera ingresos comerciales fijos semanales todo el año',
+    },
+};
+
+/**
+ * Initializes the 4 club complexes (1..10) according to real club stature, league, and stadium scale.
+ */
+export const computeInitialClubFacilities = (team: Team, stadiumCapacity?: number): ClubFacilities => {
+    const cap = stadiumCapacity ?? team.stadiumCapacity ?? 22_000;
+    const base = computeInitialStadiumFacilityLevel(team, cap);
+    const hist = getClubHistoricalHonours(team.name);
+    const totalTitles = (hist?.totalOfficialTitles || 0) + (team.trophyCabinet?.length || 0);
+    const clamp = (n: number) => Math.max(1, Math.min(MAX_STADIUM_FACILITY_LEVEL, Math.round(n)));
+
+    // Historical & academy-rich clubs get slight natural differentiation across complexes
+    const youthBias = totalTitles >= 30 ? 1 : 0;
+    const commercialBias = totalTitles >= 40 ? 1 : 0;
+
+    return {
+        trainingCenter: { level: clamp(base) },
+        youthAcademy: { level: clamp(base + youthBias - (team.tier === 'Lower' ? 0 : 0)) },
+        medicalCenter: { level: clamp(base >= 4 ? base : base) },
+        commercialComplex: { level: clamp(Math.max(1, base - 1 + commercialBias)) },
+    };
+};
+
+export const resolveClubFacilities = (team: Team, stadium?: Stadium): ClubFacilities => {
+    if (team.facilities?.trainingCenter && team.facilities?.youthAcademy && team.facilities?.medicalCenter && team.facilities?.commercialComplex) {
+        return team.facilities;
+    }
+    return computeInitialClubFacilities(team, stadium?.capacity);
+};
+
+export const getComplexUpgradeCost = (
+    complex: ClubFacilityKey,
+    nextLevel: number,
+    tier: Team['tier'] = 'Mid',
+    leagueId?: string
+): number => {
+    const scale = getRegionalFinancialScale(leagueId);
+    const complexWeight: Record<ClubFacilityKey, number> = {
+        training_center: 1.05,
+        youth_academy: 0.95,
+        medical_center: 0.90,
+        commercial_complex: 1.15,
+    };
+    const basePerTier = tier === 'Top' ? 1_650_000 : tier === 'Mid' ? 950_000 : 480_000;
+    const progressionFactor = 1 + Math.max(0, nextLevel - 2) * 0.17;
+    return Math.floor(nextLevel * basePerTier * progressionFactor * complexWeight[complex] * scale);
+};
+
+export const getComplexUpgradeBuildWeeks = (nextLevel: number): number => {
+    if (nextLevel <= 4) return 6;
+    if (nextLevel <= 7) return 8;
+    return 10;
+};
+
+export const computeComplexWeeklyMaintenance = (
+    complex: ClubFacilityKey,
+    level: number,
+    leagueId?: string
+): number => {
+    const scale = Math.max(0.22, getRegionalFinancialScale(leagueId));
+    const baseByComplex: Record<ClubFacilityKey, number> = {
+        training_center: 11_000,
+        youth_academy: 9_500,
+        medical_center: 9_000,
+        commercial_complex: 12_500,
+    };
+    const lvlFactor = Math.pow(Math.max(1, level), 1.38);
+    return Math.max(2_500, Math.floor(baseByComplex[complex] * lvlFactor * scale));
+};
+
+export const computeAllFacilitiesWeeklyMaintenance = (team: Team, stadium?: Stadium): number => {
+    const fac = resolveClubFacilities(team, stadium);
+    return (
+        computeComplexWeeklyMaintenance('training_center', fac.trainingCenter.level, team.leagueId) +
+        computeComplexWeeklyMaintenance('youth_academy', fac.youthAcademy.level, team.leagueId) +
+        computeComplexWeeklyMaintenance('medical_center', fac.medicalCenter.level, team.leagueId) +
+        computeComplexWeeklyMaintenance('commercial_complex', fac.commercialComplex.level, team.leagueId)
+    );
+};
+
+/**
+ * Computes fixed weekly commercial revenue from Complejo Comercial, Museo y Megatienda (1..10).
+ * Pays every week (home or away), scaling with trophies, active members, and squad stars.
+ */
+export const computeCommercialComplexWeeklyRevenue = (params: {
+    level: number;
+    team: Team;
+    activeMembers?: number;
+}): number => {
+    const { level, team, activeMembers = 20_000 } = params;
+    const scale = Math.max(0.22, getRegionalFinancialScale(team.leagueId));
+    const hist = getClubHistoricalHonours(team.name);
+    const totalTitles = (hist?.totalOfficialTitles || 0) + (team.trophyCabinet?.length || 0);
+    const trophyMultiplier = 1 + Math.min(0.85, totalTitles * 0.015);
+    const memberMultiplier = 1 + Math.min(0.75, activeMembers / 220_000);
+
+    const top5Avg = team.squad && team.squad.length > 0
+        ? team.squad.slice().sort((a, b) => b.rating - a.rating).slice(0, 5).reduce((s, p) => s + p.rating, 0) / Math.min(5, team.squad.length)
+        : 68;
+    const starMultiplier = Math.max(0.85, 1 + (top5Avg - 70) * 0.03);
+    const levelBase = Math.pow(Math.max(1, level), 1.48) * 14_000;
+
+    return Math.floor(levelBase * scale * trophyMultiplier * memberMultiplier * starMultiplier);
 };
 
 export const getDirectiveCosts = (

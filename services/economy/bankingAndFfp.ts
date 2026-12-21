@@ -18,11 +18,16 @@ import {
 import { calculateMembershipRevenue } from '../membership';
 import { getPresidentialStyleModifiers } from '../presidentialProgression';
 import {
+    computeDynamicWeeklyTvRevenue,
     getBaseWeeklyIncome,
     getRegionalFinancialScale,
     isSouthAmericanClubLeague,
 } from './regionalEconomy';
-import { calculateMatchdayRevenue } from './sponsorsAndStadium';
+import {
+    calculateMatchdayRevenue,
+    computeAllFacilitiesWeeklyMaintenance,
+    computeCommercialComplexWeeklyRevenue,
+} from './sponsorsAndStadium';
 
 export interface FinancialMatchContext {
     didWinMatch?: boolean;
@@ -30,12 +35,25 @@ export interface FinancialMatchContext {
     isCupMatch?: boolean;
     cupPrizeMoney?: number;
     activeMembers?: number;
+    prestigeScore?: number;
+    isPlayingContinental?: boolean;
+    isPlayingCwc?: boolean;
     activeEventEffects?: {
         weeklyWagesPct?: number;
         sponsorRevenuePct?: number;
         matchdayRevenuePct?: number;
     };
 }
+
+/**
+ * Minimum safety reserve that must stay in club cash (`balance`) when injecting funds
+ * from treasury into the authorized Transfer / Wage budget pool.
+ */
+export const computeBudgetSafetyReserve = (team: Team): number => {
+    const scale = Math.max(0.20, getRegionalFinancialScale(team.leagueId));
+    const committedWages = (team.squad || []).reduce((sum, p) => sum + (p.wage || 0), 0);
+    return Math.max(Math.round(2_500_000 * scale), Math.round(committedWages * 16));
+};
 
 export interface FinancialHealthEvaluation {
     grade: 'AAA' | 'AA' | 'A' | 'BBB' | 'BB' | 'C';
@@ -199,12 +217,29 @@ export const calculateFinancialBreakdown = (
         sponsorshipRevenue = Math.max(0, Math.floor(sponsorshipRevenue * (1 + eventFx.sponsorRevenuePct)));
     }
 
-    const tvRevenue = getBaseWeeklyIncome(leagueId);
+    const continentalTitlesCount = (team.trophyCabinet || []).filter(t =>
+        /libertadores|champions|sudamericana|europa|mundial|intercontinental/i.test(t.name)
+    ).length;
+    const tvRevenue = computeDynamicWeeklyTvRevenue({
+        leagueId,
+        tier: team.tier,
+        leaguePosition,
+        prestigeScore: matchContext?.prestigeScore,
+        continentalTitlesCount,
+        isPlayingContinental: matchContext?.isPlayingContinental,
+        isPlayingCwc: matchContext?.isPlayingCwc,
+    });
     const membershipRevenue = calculateMembershipRevenue(membership, membershipPolicy);
     const prizeMoneyRevenue = Math.max(0, Math.round(matchContext?.cupPrizeMoney || 0));
     const transferRevenue = transfersThisWeek.sold;
 
-    let merchandisingRevenue = 0;
+    const facilities = team.facilities;
+    const commercialLevel = facilities?.commercialComplex?.level ?? (team.tier === 'Top' ? 5 : team.tier === 'Mid' ? 3 : 1);
+    let merchandisingRevenue = computeCommercialComplexWeeklyRevenue({
+        level: commercialLevel,
+        team,
+        activeMembers: matchContext?.activeMembers ?? membership?.activeMembers,
+    });
     let merchandisingExpenses = 0;
     if (clubDirectives?.globalMarketing) {
         merchandisingExpenses = isSouthAm ? 8_000 : 25_000;
@@ -212,7 +247,7 @@ export const calculateFinancialBreakdown = (
             ? team.squad.slice().sort((a, b) => b.rating - a.rating).slice(0, 5).reduce((s, p) => s + p.rating, 0) / Math.min(5, team.squad.length)
             : 70;
         const starBoost = Math.max(1, (top5SquadAvg - 65) / 10);
-        merchandisingRevenue = Math.floor((isSouthAm ? 20_000 : 75_000) * starBoost * styleMods.merchandisingMultiplier);
+        merchandisingRevenue += Math.floor((isSouthAm ? 20_000 : 75_000) * starBoost * styleMods.merchandisingMultiplier);
     }
 
     let youthAcademyExpenses = 0;
@@ -247,10 +282,11 @@ export const calculateFinancialBreakdown = (
     const scoutsSalaries = scouts.reduce((sum, sc) => sum + sc.salary, 0);
     const coachExpenses = (team.coach?.salary || 0) + staffSalaries + scoutsSalaries;
     const stadiumExpenses = stadium.maintenanceCost;
+    const facilitiesUpkeep = computeAllFacilitiesWeeklyMaintenance(team, stadium);
     const baseOps = team.tier === 'Top' ? 250000 : team.tier === 'Mid' ? 100000 : 40000;
     const opsScale = isSouthAm ? 0.28 : regionScale;
     const memberServiceCost = Math.round((membership?.activeMembers || 0) * (isSouthAm ? 0.09 : 0.15));
-    const operationalExpenses = Math.floor((baseOps * opsScale + memberServiceCost) * styleMods.operationalCostMultiplier);
+    const operationalExpenses = Math.floor((baseOps * opsScale + memberServiceCost + facilitiesUpkeep) * styleMods.operationalCostMultiplier);
     const transferExpenses = transfersThisWeek.bought;
 
     return {
@@ -459,7 +495,12 @@ export const evaluateFinancialFairPlay = (params: {
     } = params;
 
     const scale = getRegionalFinancialScale(leagueId);
-    const wageToRevenueRatio = Number((committedWages / Math.max(1, weeklyRecurringRevenue)).toFixed(3));
+    // Annualized Liquid Solvency Coverage: a debt-free club with large cash reserves can back
+    // star wages using up to 18% of its net liquid treasury per year without violating FFP.
+    const netLiquidCash = Math.max(0, balance - totalDebt);
+    const annualizedCashCoverageWeekly = Math.floor((netLiquidCash * 0.18) / 52);
+    const effectiveFfpRevenue = Math.max(1, weeklyRecurringRevenue + annualizedCashCoverageWeekly);
+    const wageToRevenueRatio = Number((committedWages / effectiveFfpRevenue).toFixed(3));
     const prevStage: FfpStage = previousFfp?.status || 'compliant';
     const prevStreak = previousFfp?.consecutiveViolationWeeks || 0;
 

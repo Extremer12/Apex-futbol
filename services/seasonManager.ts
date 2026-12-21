@@ -20,9 +20,12 @@ import {
     isSouthAmericanClubLeague,
     isNorthAmericanClubLeague,
     computeInitialWageBudget,
+    computeBudgetSafetyReserve,
     applyDynastyWageInflation,
     computeClubNetWorth,
+    resolveClubFacilities,
 } from './economy';
+import { getLiveClubPrestigeScore } from './clubPrestigeEngine';
 import { generateClubMembership, applyMembershipEventBoost } from './membership';
 import { generateCoachMarket } from './coaching';
 import { generateStaffMarket, generateScoutMarket } from './staffService';
@@ -144,7 +147,8 @@ export function startNewSeason(currentState: GameState): GameState {
     const directiveBonus = youthInvestment === 'high' ? 6 : youthInvestment === 'medium' ? 3 : 0;
     const styleYouthBonus = getPresidentialStyleModifiers(currentState.playerProfile?.style).youthBonus;
     const totalYouthBonus = youthBonus + directiveBonus + styleYouthBonus;
-    const desiredProspects = youthInvestment === 'high' ? 2 : 1;
+    const academyLevel = resolveClubFacilities(updatedPlayerTeam, currentState.stadium).youthAcademy.level;
+    const desiredProspects = (youthInvestment === 'high' && academyLevel >= 8) ? 3 : (youthInvestment === 'high' || academyLevel >= 6) ? 2 : 1;
     const genericSoftCap = 9;
 
     if (updatedPlayerTeam.squad.length >= MAX_FIRST_TEAM_SIZE && updatedAcademy.length >= MAX_RESERVE_SIZE) {
@@ -152,7 +156,7 @@ export function startNewSeason(currentState: GameState): GameState {
     } else {
         for (let i = 0; i < desiredProspects; i++) {
             if (updatedAcademy.length >= genericSoftCap || updatedAcademy.length >= MAX_RESERVE_SIZE) break;
-            updatedAcademy.push(generateYouthPlayer(updatedPlayerTeam.tier, totalYouthBonus, homeCountry, updatedPlayerTeam.leagueId));
+            updatedAcademy.push(generateYouthPlayer(updatedPlayerTeam.tier, totalYouthBonus, homeCountry, updatedPlayerTeam.leagueId, academyLevel));
         }
     }
 
@@ -544,24 +548,27 @@ export function startNewSeason(currentState: GameState): GameState {
         finances: (() => {
             const isSouthAm = isSouthAmericanClubLeague(userLeagueId);
             const isNorthAm = isNorthAmericanClubLeague(userLeagueId);
-
-            let maxBudgetCap = 120_000_000;
-            if (isSouthAm) {
-                maxBudgetCap = updatedPlayerTeam.tier === 'Top' ? 14_000_000 : updatedPlayerTeam.tier === 'Mid' ? 5_000_000 : 2_000_000;
-            } else if (isNorthAm) {
-                maxBudgetCap = updatedPlayerTeam.tier === 'Top' ? 25_000_000 : updatedPlayerTeam.tier === 'Mid' ? 10_000_000 : 4_000_000;
-            } else if (updatedPlayerTeam.tier !== 'Top') {
-                maxBudgetCap = updatedPlayerTeam.tier === 'Mid' ? 35_000_000 : 12_000_000;
-            }
-
-            const boardTransferBudget = Math.min(
-                maxBudgetCap,
-                Math.max(0, newBalance),
-                Math.max(500_000, Math.round(newBalance * (isSouthAm ? 0.25 : 0.40)))
-            );
             const { updatedTeam: inflatedUserTeam } = applyDynastyWageInflation(updatedPlayerTeamWithTrophies, newBalance, userLeagueId);
             updatedPlayerTeamWithTrophies.squad = inflatedUserTeam.squad;
-            const nextWageBudget = computeInitialWageBudget(updatedPlayerTeamWithTrophies, userLeagueId);
+
+            const safetyReserve = computeBudgetSafetyReserve(updatedPlayerTeamWithTrophies);
+            const injectableCash = Math.max(0, newBalance - safetyReserve);
+            const baseCap = isSouthAm
+                ? (updatedPlayerTeam.tier === 'Top' ? 18_000_000 : updatedPlayerTeam.tier === 'Mid' ? 7_000_000 : 3_000_000)
+                : isNorthAm
+                    ? (updatedPlayerTeam.tier === 'Top' ? 28_000_000 : updatedPlayerTeam.tier === 'Mid' ? 12_000_000 : 5_000_000)
+                    : (updatedPlayerTeam.tier === 'Top' ? 120_000_000 : updatedPlayerTeam.tier === 'Mid' ? 40_000_000 : 14_000_000);
+
+            const cashShare = isSouthAm ? 0.45 : 0.55;
+            const boardTransferBudget = Math.max(
+                Math.min(baseCap, Math.max(500_000, newBalance)),
+                Math.round(injectableCash * cashShare)
+            );
+
+            const baseWageBudget = computeInitialWageBudget(updatedPlayerTeamWithTrophies, userLeagueId);
+            const cashWeeklySupport = Math.floor((injectableCash * 0.16) / 52);
+            const nextWageBudget = Math.max(baseWageBudget, baseWageBudget + cashWeeklySupport);
+
             const nextClubValue = computeClubNetWorth({
                 balance: newBalance,
                 team: updatedPlayerTeamWithTrophies,
@@ -578,7 +585,15 @@ export function startNewSeason(currentState: GameState): GameState {
                 activeEventEffects: undefined
             };
         })(),
-        availableSponsors: generateSponsorMarket(updatedPlayerTeam.tier, userLeagueId),
+        availableSponsors: generateSponsorMarket(
+            updatedPlayerTeam.tier,
+            userLeagueId,
+            getLiveClubPrestigeScore({
+                team: updatedPlayerTeamWithTrophies,
+                seasonHistory: updatedSeasonHistory,
+                leagueTables: newLeagueTables,
+            })
+        ),
         lastSponsorMarketRefreshWeek: undefined,
         availableCoaches: generateCoachMarket(5, userLeagueId, updatedPlayerTeam.tier),
         availableStaff: generateStaffMarket(updatedPlayerTeam.tier, userLeagueId),
