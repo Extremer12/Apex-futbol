@@ -23,6 +23,7 @@ const mkTable = (teams: { id: number }[]): LeagueTableRow[] =>
 test('SEASON SUMMARY (1): Argentina returns 7 Libertadores clubs when Argentine club outside Top 6 wins Libertadores', () => {
     const boca = TEAMS.find(t => t.leagueId === LeagueId.LIGA_ARGENTINA)!;
     const state = initializeGame({ selectedTeam: boca });
+    state.schedule = state.schedule.map(m => !m.isCupMatch ? { ...m, result: { homeScore: 1, awayScore: 1, events: [], scorers: [] } } : m);
     const argTeams = state.allTeams.filter(t => t.leagueId === LeagueId.LIGA_ARGENTINA);
     state.leagueTables[LeagueId.LIGA_ARGENTINA] = mkTable(argTeams);
 
@@ -48,6 +49,7 @@ test('SEASON SUMMARY (1): Argentina returns 7 Libertadores clubs when Argentine 
 test('SEASON SUMMARY (2): Premier League populates Champions League (+1 EL winner) and Europa League (FA Cup + league)', () => {
     const ars = TEAMS.find(t => t.leagueId === LeagueId.PREMIER_LEAGUE)!;
     const state = initializeGame({ selectedTeam: ars });
+    state.schedule = state.schedule.map(m => !m.isCupMatch ? { ...m, result: { homeScore: 1, awayScore: 1, events: [], scorers: [] } } : m);
     const engTeams = state.allTeams.filter(t => t.leagueId === LeagueId.PREMIER_LEAGUE);
     state.leagueTables[LeagueId.PREMIER_LEAGUE] = mkTable(engTeams);
 

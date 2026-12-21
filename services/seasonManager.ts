@@ -190,14 +190,15 @@ export function startNewSeason(currentState: GameState): GameState {
 
     const updatedPlayerTeamWithTrophies = processedTeams.find(t => t.id === currentState.team.id)!;
 
-    // 3. Process Promotion / Relegation (honoring exact Apertura/Nacional Ascenso & Reducido champions)
-    const teamsAfterProRelRaw = handlePromotionRelegation(processedTeams, workingLeagueTables, workingCups);
-    const { updatedTeams: teamsAfterTierEvo, tierChanges } = evolveDynamicClubTiers(teamsAfterProRelRaw, {
+    // 3. Evolve dynamic club tiers first, then process Promotion / Relegation
+    // so newly promoted clubs always start their first top-flight season as 'Lower'
+    const { updatedTeams: teamsAfterTierEvo, tierChanges } = evolveDynamicClubTiers(processedTeams, {
         seasonHistory: currentState.seasonHistory,
         leagueTables: workingLeagueTables,
         cups: workingCups,
         userTeamId: currentState.team.id,
     });
+    const teamsAfterProRelRaw = handlePromotionRelegation(teamsAfterTierEvo, workingLeagueTables, workingCups);
     const teamsAfterProRel = applyAiClubsEconomicCycle({
         teams: teamsAfterTierEvo,
         userTeamId: currentState.team.id,

@@ -89,7 +89,7 @@ test('AUDIT (1): Heidenheim & 22w club never win cross-country playoffs, all 50+
     }
 
     // 3. Deterministic parity between getSeasonSummaryData and finalizeTablesAndCups
-    assert.equal(summary.leagueChampion?.id, finalized.workingLeagueTables[LeagueId.BUNDESLIGA]?.[0]?.teamId);
+    assert.equal(summary.leagueChampion?.id, finalized.workingLeagueTables[heid.leagueId]?.[0]?.teamId);
     assert.equal(
         summary.allChampions.find(c => c.name === 'Playoffs Championship')?.team?.id,
         finalized.workingCups.championshipPlayoffs?.winnerId
@@ -143,7 +143,7 @@ test('AUDIT (2): All 31 leagues match registry team counts and exact schedule we
         } else if (lid === LeagueId.PRIMERA_NACIONAL) {
             assert.equal(teams.length, 36);
             assert.equal(reg.maxWeeks, 38);
-            assert.equal(maxWeek, 34);
+            assert.equal(maxWeek, 38);
         }
     }
 });

@@ -45,9 +45,9 @@ test('INTERNATIONAL CUPS: Recopa Sudamericana two-legged final and Quadrennial F
         'Participants must cover all 6 FIFA confederations'
     );
 
-    // Verify all 26 playable leagues have generated schedules and tables & UCL includes Portugal/Netherlands
+    // Verify all 31 playable leagues have generated schedules and tables & UCL includes Portugal/Netherlands
     const playableLeagues = Object.values(LeagueId);
-    assert.equal(playableLeagues.length, 26);
+    assert.equal(playableLeagues.length, 31);
     for (const lid of playableLeagues) {
         assert.ok(Array.isArray(state.leagueTables[lid]), `Expected league table for ${lid}`);
     }

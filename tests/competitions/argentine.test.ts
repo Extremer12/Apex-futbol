@@ -155,8 +155,10 @@ test('sortArgentineZones strictly keeps Boca and River (and rivalry pairs) in op
             'Boca and River must NEVER be in the same zone'
         );
 
-        // Verify all 15 classic pairs are split
+        // Verify all active classic pairs present in Primera División are split
+        const argTeamIds = new Set(argTeams.map(t => t.id));
         for (const [idA, idB] of ARGENTINE_CLASSIC_PAIRS) {
+            if (!argTeamIds.has(idA) || !argTeamIds.has(idB)) continue;
             const teamAInZoneA = zoneA.some(t => t.id === idA);
             const teamBInZoneA = zoneA.some(t => t.id === idB);
             assert.notEqual(teamAInZoneA, teamBInZoneA, `Pair [${idA}, ${idB}] must be in different zones`);

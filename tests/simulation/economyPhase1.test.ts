@@ -11,6 +11,7 @@ import {
     getCreditLimit,
     getNetWeeklyIncome,
     getTransferRetentionRate,
+    getTransferSaleTaxRate,
 } from '../../services/economy';
 import { generateYouthPlayer } from '../../services/simulation';
 import {
@@ -95,7 +96,7 @@ test('Phase 1 Economy — Sales retention by solvency and hard transfer/wage cap
     })!;
     state = gameReducer(state, { type: 'ACCEPT_OFFER', payload: { offerId: 'offer_audit_sale' } })!;
 
-    const netProceeds = Math.round(saleFee * 0.90); // 10% solidarity/tax
+    const netProceeds = Math.round(saleFee * (1 - getTransferSaleTaxRate(state.team.leagueId, saleFee)));
     const cRetention = getTransferRetentionRate('C'); // 0.30
     assert.equal(state.finances.balance, -1_000_000 + netProceeds, 'Balance receives net sale proceeds once');
     assert.equal(
@@ -173,10 +174,16 @@ test('Phase 1 Economy — Banking guardrails: unique loan IDs, no stacking, cred
 });
 
 test('Phase 1 Economy — Normalized EUR integer values in youth, regens, aging and AI transfers', () => {
+    let argSum = 0;
+    let engSum = 0;
+    for (let i = 0; i < 12; i++) {
+        argSum += generateYouthPlayer('Top', 5, 'ARG', LeagueId.LIGA_ARGENTINA).value;
+        engSum += generateYouthPlayer('Top', 5, 'ENG', LeagueId.PREMIER_LEAGUE).value;
+    }
     const argYouth = generateYouthPlayer('Top', 5, 'ARG', LeagueId.LIGA_ARGENTINA);
     const engYouth = generateYouthPlayer('Top', 5, 'ENG', LeagueId.PREMIER_LEAGUE);
     assert.ok(argYouth.value >= 150_000, `South American youth value must be >= 150k EUR, got ${argYouth.value}`);
-    assert.ok(engYouth.value > argYouth.value * 1.5, 'European youth market value scales above South America');
+    assert.ok(engSum > argSum * 1.5, 'European youth market value scales above South America on average');
 
     const retired = { ...createMockPlayer(100, 'DEL', 88), age: 37, potential: 90, value: 12_000_000 };
     const regen = generateRegenPlayer(retired, 'Top', 'ESP', LeagueId.LA_LIGA);

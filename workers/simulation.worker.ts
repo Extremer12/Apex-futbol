@@ -1,7 +1,7 @@
 // Web Worker for match simulation
 // This runs in a separate thread to prevent UI freezing
 
-import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult, GameState, WorldTransferRecord } from '../types';
+import { Team, LeagueTableRow, Match, Morale, LeagueId, COMPETITION_TO_CUP_KEY, CupKey, Player, PlayerMatchResult, GameState, WorldTransferRecord, NewsItem, Offer, CoachReport, CinematicEvent } from '../types';
 import { simulateMatch, simulateMacroMatch } from '../services/simulation';
 import { hasExtraTimeBeforePenalties, isNeutralVenueMatch } from '../services/competitionRules';
 import { updateTeamMorale } from '../services/morale';
@@ -156,12 +156,12 @@ interface SimulationOutput {
         updatedLeagueTables: Record<LeagueId, LeagueTableRow[]>;
         confidenceChange: number;
         playerMatchResult: PlayerMatchResult | null;
-        updatedCups: any;
+        updatedCups: GameState['cups'];
         updatedScoutedPlayerIds: Record<number, number>;
-        newsToAdd?: any[];
-        newOffers?: any[];
-        coachReport?: any;
-        cinematicEvents?: any[];
+        newsToAdd?: NewsItem[];
+        newOffers?: Offer[];
+        coachReport?: CoachReport;
+        cinematicEvents?: CinematicEvent[];
         cupPrizeMoney?: number;
         cupPrizeNotes?: string[];
         aiTransfers?: WorldTransferRecord[];
@@ -961,7 +961,7 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                         .map(b => `• ${b.playerName}: ${b.oldRating} → ${b.newRating} OVR (Valor: ${formatCurrency(b.newValue)})`)
                         .join('\n'),
                     date: formatDate(newsDate),
-                    type: 'club',
+                    type: 'institutional',
                     sourceName: 'Informe del Cuerpo Técnico',
                     playerId: topBreakout.playerId,
                     playerName: topBreakout.playerName,

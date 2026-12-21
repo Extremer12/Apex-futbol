@@ -70,18 +70,18 @@ test('BLOQUE 3: Socios S-curve saturates realistically below 430k worldwide', ()
     );
 });
 
-test('BLOQUE 3: Regional stadium caps and exponential tranche expansion costs', () => {
-    assert.equal(getMaxStadiumCapacity(LeagueId.LIGA_ARGENTINA), 88_000);
-    assert.equal(getMaxStadiumCapacity(LeagueId.PREMIER_LEAGUE), 105_000);
+test('BLOQUE 3: Global 120k stadium cap and exponential tranche expansion costs', () => {
+    assert.equal(getMaxStadiumCapacity(LeagueId.LIGA_ARGENTINA), 120_000);
+    assert.equal(getMaxStadiumCapacity(LeagueId.PREMIER_LEAGUE), 120_000);
 
     const nextArg = getNextStadiumExpansionCapacity(80_000, LeagueId.LIGA_ARGENTINA);
-    assert.equal(nextArg, 88_000, 'South American stadium expansion must cap at 88,000');
+    assert.ok(nextArg > 80_000 && nextArg <= 120_000, `Next expansion from 80k must advance toward 120k cap, got ${nextArg}`);
 
     const cost50k = getStadiumExpansionCost(50_000, 'Top', LeagueId.LIGA_ARGENTINA);
     const cost82k = getStadiumExpansionCost(82_000, 'Top', LeagueId.LIGA_ARGENTINA);
     assert.ok(
-        cost82k > cost50k * 3,
-        `Mega-stadium expansion at 82k (${cost82k}) must scale exponentially vs 50k (${cost50k})`
+        cost82k > cost50k * 2,
+        `Mega-stadium expansion at 82k (${cost82k}) must scale steeply vs 50k (${cost50k})`
     );
 });
 

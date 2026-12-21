@@ -8,6 +8,7 @@ import {
     FFP_WAGE_WARNING_RATIO,
     MAX_LEDGER_ENTRIES,
     appendLedgerEntry,
+    getFacilityUpgradeCost,
 } from '../../services/economy';
 
 test('Phase 3 Economy — Gradual Financial Fair Play (Warning -> Embargo -> Ultimatum) & Instant Recovery', () => {
@@ -177,12 +178,13 @@ test('Phase 3 Economy — Audited Financial Ledger & Sale Lifting FFP Embargo Im
     assert.equal(latestLedger.balanceAfter, state.finances.balance);
 
     // Stadium upgrade & loan actions also write audited entries cleanly and cap length at MAX_LEDGER_ENTRIES
+    const expectedUpgradeCost = getFacilityUpgradeCost(state.stadium.facilityLevel + 1, state.team.tier, state.team.leagueId);
     state = gameReducer(state, {
         type: 'UPGRADE_FACILITY',
-        payload: { cost: 1_000_000 },
+        payload: { cost: expectedUpgradeCost },
     })!;
     assert.equal(state.finances.ledger![0].category, 'stadium', 'VIP stadium upgrade logged to ledger');
-    assert.equal(state.finances.ledger![0].amount, -1_000_000);
+    assert.equal(state.finances.ledger![0].amount, -expectedUpgradeCost);
 
     let bigLedger = state.finances.ledger;
     for (let i = 0; i < 60; i++) {

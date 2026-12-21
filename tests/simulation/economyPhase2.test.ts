@@ -253,16 +253,22 @@ test('Phase 2 Economy — Stadium Timed Construction, Elastic Attendance & Regio
     const club = TEAMS.find(t => t.id === 701) || TEAMS[0];
     let state = initializeGame({ selectedTeam: club, playerProfile: { name: 'Arquitecto Club', gameMode: 'REALISTIC' } });
 
-    const initialCap = state.stadium.capacity;
-    const targetCap = state.stadium.expansionCapacity || (initialCap + 5000);
-    const initialFacility = state.stadium.facilityLevel;
     state = {
         ...state,
+        stadium: {
+            ...state.stadium,
+            capacity: 20_000,
+            expansionCapacity: 25_000,
+            facilityLevel: 1,
+        },
         finances: {
             ...state.finances,
             balance: 40_000_000,
         },
     };
+    const initialCap = state.stadium.capacity;
+    const targetCap = state.stadium.expansionCapacity || (initialCap + 5000);
+    const initialFacility = state.stadium.facilityLevel;
 
     // Start 10-week stadium expansion and 6-week VIP upgrade
     state = gameReducer(state, { type: 'EXPAND_STADIUM' })!;

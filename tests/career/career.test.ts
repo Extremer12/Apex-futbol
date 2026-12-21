@@ -338,7 +338,7 @@ test('Phase 2 Modularization: LEAGUE_REGISTRY and monotonic generatePlayerId', a
     assert.equal(isSouthAmericanLeague(LeagueId.LA_LIGA), false);
 
     const pairs = getPromotionRelegationPairs();
-    assert.equal(pairs.length, 10, 'Must have 10 promotion/relegation pairs');
+    assert.equal(pairs.length, 15, 'Must have 15 promotion/relegation pairs');
 
     // 2. Verify monotonic generatePlayerId produces strictly unique IDs in rapid succession
     const idSet = new Set<number>();
