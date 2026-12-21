@@ -493,3 +493,96 @@ export function getLiveClubPrestigeScore(params: {
         leagueSize: table.length,
     });
 }
+
+/**
+ * Applies equivalent boom/maintenance/crisis economic rules to AI clubs at season end:
+ * - Successful clubs (continental qualification, titles, top finishes) grow their budget & reinvest.
+ * - Clubs with heavy wage bills & high infrastructure that miss continental cups and finish poorly
+ *   suffer budget contractions and put high-wage veterans on the transfer list.
+ */
+export function applyAiClubsEconomicCycle(params: {
+    teams: Team[];
+    userTeamId: number;
+    leagueTables: Partial<Record<LeagueId, LeagueTableRow[]>>;
+    workingCups: Record<string, CupCompetition | undefined>;
+}): Team[] {
+    const { teams, userTeamId, leagueTables, workingCups } = params;
+
+    const standingMap = new Map<number, { position: number; size: number }>();
+    Object.values(leagueTables || {}).forEach(rows => {
+        if (!Array.isArray(rows)) return;
+        rows.forEach((r, idx) => standingMap.set(r.teamId, { position: idx + 1, size: rows.length }));
+    });
+
+    const continentalParticipants = new Set<number>();
+    const cupWinners = new Set<number>();
+    Object.entries(workingCups || {}).forEach(([key, cup]) => {
+        if (!cup) return;
+        if (cup.winnerId) cupWinners.add(cup.winnerId);
+        if (MAJOR_CONTINENTAL_KEYS.includes(key as any) || SECONDARY_CONTINENTAL_KEYS.includes(key as any)) {
+            cup.groups?.forEach(g => g.teams.forEach(id => continentalParticipants.add(id)));
+            cup.swissTable?.forEach(r => continentalParticipants.add(r.teamId));
+            cup.rounds?.forEach(r => r.fixtures?.forEach(f => {
+                if (f.homeTeamId) continentalParticipants.add(f.homeTeamId);
+                if (f.awayTeamId) continentalParticipants.add(f.awayTeamId);
+            }));
+        }
+    });
+
+    return teams.map(team => {
+        if (team.id === userTeamId) return team;
+
+        const scale = Math.max(0.18, getRegionalFinancialScale(team.leagueId));
+        const standing = standingMap.get(team.id);
+        const pos = standing?.position ?? 10;
+        const size = standing?.size ?? 20;
+        const inContinental = continentalParticipants.has(team.id);
+        const wonCup = cupWinners.has(team.id);
+        const wonLeague = pos === 1;
+
+        const annualWages = (team.squad || []).reduce((s, p) => s + (p.wage || 0), 0) * 52;
+        const avgFacLvl = team.facilities
+            ? (team.facilities.trainingCenter.level + team.facilities.youthAcademy.level + team.facilities.medicalCenter.level + team.facilities.commercialComplex.level) / 4
+            : 3;
+
+        let growthMultiplier = 1.0;
+        if (wonLeague || wonCup || (inContinental && pos <= Math.ceil(size * 0.25))) {
+            growthMultiplier = 1.18 + (wonLeague ? 0.08 : 0) + (wonCup ? 0.06 : 0);
+        } else if (inContinental || pos <= Math.ceil(size * 0.40)) {
+            growthMultiplier = 1.05;
+        } else if (pos > Math.floor(size * 0.60) && !inContinental) {
+            // Heavy fixed infrastructure + missing international cups triggers real operating drain
+            const infraDrag = avgFacLvl >= 7 ? 0.08 : avgFacLvl >= 5 ? 0.04 : 0;
+            const wageDrag = annualWages > team.budget * 0.85 ? 0.07 : 0;
+            growthMultiplier = Math.max(0.72, 0.88 - infraDrag - wageDrag);
+        }
+
+        const minFloor = Math.round(1_500_000 * scale);
+        const maxCeil = Math.round((team.tier === 'Top' ? 320_000_000 : team.tier === 'Mid' ? 110_000_000 : 35_000_000) * scale);
+        const nextBudget = Math.max(minFloor, Math.min(maxCeil, Math.round((team.budget || minFloor) * growthMultiplier)));
+        const nextTransferBudget = Math.max(
+            Math.round(minFloor * 0.4),
+            Math.round(nextBudget * (growthMultiplier >= 1.1 ? 0.48 : growthMultiplier < 0.9 ? 0.22 : 0.35))
+        );
+
+        // Clubs entering financial contraction list 1-2 high-wage veterans to balance books
+        let nextSquad = team.squad;
+        if (growthMultiplier < 0.85 && team.squad.length > 18) {
+            const veterans = team.squad
+                .filter(p => (p.age ?? 25) >= 28 && !p.isTransferListed)
+                .sort((a, b) => (b.wage || 0) - (a.wage || 0))
+                .slice(0, 2);
+            const listIds = new Set(veterans.map(v => v.id));
+            if (listIds.size > 0) {
+                nextSquad = team.squad.map(p => listIds.has(p.id) ? { ...p, isTransferListed: true } : p);
+            }
+        }
+
+        return {
+            ...team,
+            budget: nextBudget,
+            transferBudget: nextTransferBudget,
+            squad: nextSquad,
+        };
+    });
+}

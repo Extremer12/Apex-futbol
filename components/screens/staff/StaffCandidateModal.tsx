@@ -5,7 +5,15 @@ import { ArrowUpRight, ArrowDownRight, Check, AlertCircle, RefreshCw } from 'luc
 import { BottomSheet, StatCell } from '../transfers/TransferUI';
 import { STYLE_ES } from './staffUiTypes';
 
-export type MarketRoleType = 'coach' | 'doctor' | 'fitness_coach' | 'sporting_director' | 'youth_coach' | 'scout';
+export type MarketRoleType =
+    | 'coach'
+    | 'doctor'
+    | 'fitness_coach'
+    | 'sporting_director'
+    | 'youth_coach'
+    | 'commercial_director'
+    | 'global_scout_director'
+    | 'scout';
 
 interface StaffCandidateModalProps {
     isOpen: boolean;

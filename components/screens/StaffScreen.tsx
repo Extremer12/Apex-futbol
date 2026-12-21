@@ -9,6 +9,8 @@ import {
     getSportingDirectorEffect,
     getYouthCoachEffect,
     getCoachEffect,
+    getCommercialDirectorEffect,
+    getGlobalScoutDirectorEffect,
     generateScoutMarket,
     VACANT_STAFF_POWER
 } from '../../services/staffService';
@@ -25,7 +27,9 @@ import {
     UserMinus,
     MessageSquare,
     Info,
-    Activity
+    Activity,
+    TrendingUp,
+    Globe
 } from 'lucide-react';
 import { useToast } from '../common/ToastProvider';
 import { ModalFireState, StaffTabKey, STYLE_ES } from './staff/staffUiTypes';
@@ -46,6 +50,8 @@ const ROLE_TITLES: Record<MarketRoleType, string> = {
     fitness_coach: 'Preparador Físico',
     sporting_director: 'Director Deportivo',
     youth_coach: 'Director de Cantera',
+    commercial_director: 'Director Comercial',
+    global_scout_director: 'Jefe de Captación Global',
     scout: 'Ojeador',
 };
 
@@ -71,7 +77,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
     const [isGuideOpen, setIsGuideOpen] = useState(false);
 
     const clubStaff: ClubStaff = gameState.clubStaff || team.clubStaff || {};
-    const { doctor, fitnessCoach, sportingDirector, youthCoach } = clubStaff;
+    const { doctor, fitnessCoach, sportingDirector, youthCoach, commercialDirector, globalScoutDirector } = clubStaff;
     const coach = team.coach;
 
     // Persist weekly report if already present in GameState; fallback safely if starting Week 0
@@ -85,6 +91,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
     const sportingEffect = useMemo(() => getSportingDirectorEffect(sportingDirector), [sportingDirector]);
     const youthEffect = useMemo(() => getYouthCoachEffect(youthCoach), [youthCoach]);
     const coachEffect = useMemo(() => getCoachEffect(coach), [coach]);
+    const commercialEffect = useMemo(() => getCommercialDirectorEffect(commercialDirector), [commercialDirector]);
+    const globalScoutEffect = useMemo(() => getGlobalScoutDirectorEffect(globalScoutDirector), [globalScoutDirector]);
 
     const staffAveragePower = useMemo(() => {
         const powers = [
@@ -93,9 +101,11 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
             fitnessCoach?.power ?? VACANT_STAFF_POWER,
             sportingDirector?.power ?? VACANT_STAFF_POWER,
             youthCoach?.power ?? VACANT_STAFF_POWER,
+            commercialDirector?.power ?? VACANT_STAFF_POWER,
+            globalScoutDirector?.power ?? VACANT_STAFF_POWER,
         ];
         return Math.round(powers.reduce((a, b) => a + b, 0) / powers.length);
-    }, [coach, doctor, fitnessCoach, sportingDirector, youthCoach]);
+    }, [coach, doctor, fitnessCoach, sportingDirector, youthCoach, commercialDirector, globalScoutDirector]);
 
     const totalWeeklyStaffWages = useMemo(() => {
         return (coach?.salary ?? 0)
@@ -103,8 +113,10 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
             + (fitnessCoach?.salary ?? 0)
             + (sportingDirector?.salary ?? 0)
             + (youthCoach?.salary ?? 0)
+            + (commercialDirector?.salary ?? 0)
+            + (globalScoutDirector?.salary ?? 0)
             + scouts.reduce((sum, s) => sum + s.salary, 0);
-    }, [coach, doctor, fitnessCoach, sportingDirector, youthCoach, scouts]);
+    }, [coach, doctor, fitnessCoach, sportingDirector, youthCoach, commercialDirector, globalScoutDirector, scouts]);
 
     const injuredPlayers = useMemo(
         () => (team.squad || []).filter(p => p.isInjured),
@@ -167,8 +179,10 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
         if (marketRole === 'fitness_coach') return fitnessCoach;
         if (marketRole === 'sporting_director') return sportingDirector;
         if (marketRole === 'youth_coach') return youthCoach;
+        if (marketRole === 'commercial_director') return commercialDirector;
+        if (marketRole === 'global_scout_director') return globalScoutDirector;
         return undefined;
-    }, [marketRole, doctor, fitnessCoach, sportingDirector, youthCoach]);
+    }, [marketRole, doctor, fitnessCoach, sportingDirector, youthCoach, commercialDirector, globalScoutDirector]);
 
     const canRefreshMarket = lastStaffMarketRefreshWeek !== currentWeek;
 
@@ -439,6 +453,50 @@ export const StaffScreen: React.FC<StaffScreenProps> = React.memo(({ gameState, 
                             roleLabel: 'Director de Cantera',
                             weeklySalary: youthCoach.salary,
                             severanceCost: youthCoach.salary * 2
+                        }) : undefined}
+                    />
+
+                    <StaffRoleCard
+                        roleTitle="Director Comercial"
+                        roleSubtitle="Patrocinios y Marketing"
+                        icon={<TrendingUp className="w-5 h-5" />}
+                        accentColor="amber"
+                        personName={commercialDirector?.name}
+                        power={commercialDirector?.power ?? VACANT_STAFF_POWER}
+                        salary={commercialDirector?.salary}
+                        specialty={commercialDirector?.specialty}
+                        impactChip={`+${commercialEffect.revenueBoostPct}% sponsors y tienda`}
+                        isVacant={!commercialDirector}
+                        onSelectMarket={() => setMarketRole('commercial_director')}
+                        onFire={commercialDirector ? () => setFireModal({
+                            type: 'staff',
+                            role: 'commercial_director',
+                            name: commercialDirector.name,
+                            roleLabel: 'Director Comercial',
+                            weeklySalary: commercialDirector.salary,
+                            severanceCost: commercialDirector.salary * 2
+                        }) : undefined}
+                    />
+
+                    <StaffRoleCard
+                        roleTitle="Jefe de Captación Global"
+                        roleSubtitle="Red internacional y cantera"
+                        icon={<Globe className="w-5 h-5" />}
+                        accentColor="emerald"
+                        personName={globalScoutDirector?.name}
+                        power={globalScoutDirector?.power ?? VACANT_STAFF_POWER}
+                        salary={globalScoutDirector?.salary}
+                        specialty={globalScoutDirector?.specialty}
+                        impactChip={`+${globalScoutEffect.youthDiscoveryBonus} POT · +${globalScoutEffect.scoutingSpeedBonusPct}% ojeo`}
+                        isVacant={!globalScoutDirector}
+                        onSelectMarket={() => setMarketRole('global_scout_director')}
+                        onFire={globalScoutDirector ? () => setFireModal({
+                            type: 'staff',
+                            role: 'global_scout_director',
+                            name: globalScoutDirector.name,
+                            roleLabel: 'Jefe de Captación Global',
+                            weeklySalary: globalScoutDirector.salary,
+                            severanceCost: globalScoutDirector.salary * 2
                         }) : undefined}
                     />
                 </div>

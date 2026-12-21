@@ -17,6 +17,7 @@ import {
 } from '../../types';
 import { calculateMembershipRevenue } from '../membership';
 import { getPresidentialStyleModifiers } from '../presidentialProgression';
+import { getCommercialDirectorEffect } from '../staffService';
 import {
     computeDynamicWeeklyTvRevenue,
     getBaseWeeklyIncome,
@@ -212,7 +213,10 @@ export const calculateFinancialBreakdown = (
         matchdayRevenue = Math.max(0, Math.floor(matchdayRevenue * (1 + eventFx.matchdayRevenuePct)));
     }
 
-    let sponsorshipRevenue = sponsors.reduce((sum, s) => sum + s.weeklyIncome, 0);
+    const commercialBoostPct = getCommercialDirectorEffect(team.clubStaff?.commercialDirector).revenueBoostPct;
+    const commercialDirectorMult = 1 + (commercialBoostPct / 100);
+
+    let sponsorshipRevenue = Math.round(sponsors.reduce((sum, s) => sum + s.weeklyIncome, 0) * commercialDirectorMult);
     if (eventFx?.sponsorRevenuePct) {
         sponsorshipRevenue = Math.max(0, Math.floor(sponsorshipRevenue * (1 + eventFx.sponsorRevenuePct)));
     }
@@ -249,6 +253,7 @@ export const calculateFinancialBreakdown = (
         const starBoost = Math.max(1, (top5SquadAvg - 65) / 10);
         merchandisingRevenue += Math.floor((isSouthAm ? 20_000 : 75_000) * starBoost * styleMods.merchandisingMultiplier);
     }
+    merchandisingRevenue = Math.round(merchandisingRevenue * commercialDirectorMult);
 
     let youthAcademyExpenses = 0;
     if (clubDirectives?.youthInvestment === 'medium') {
@@ -278,6 +283,8 @@ export const calculateFinancialBreakdown = (
         if (team.clubStaff.fitnessCoach) staffSalaries += team.clubStaff.fitnessCoach.salary;
         if (team.clubStaff.sportingDirector) staffSalaries += team.clubStaff.sportingDirector.salary;
         if (team.clubStaff.youthCoach) staffSalaries += team.clubStaff.youthCoach.salary;
+        if (team.clubStaff.commercialDirector) staffSalaries += team.clubStaff.commercialDirector.salary;
+        if (team.clubStaff.globalScoutDirector) staffSalaries += team.clubStaff.globalScoutDirector.salary;
     }
     const scoutsSalaries = scouts.reduce((sum, sc) => sum + sc.salary, 0);
     const coachExpenses = (team.coach?.salary || 0) + staffSalaries + scoutsSalaries;

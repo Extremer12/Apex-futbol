@@ -746,7 +746,8 @@ export const generateSponsor = (
     type: Sponsor['type'],
     tier: 'Top' | 'Mid' | 'Lower',
     leagueId?: string,
-    prestigeScore: number = 50
+    prestigeScore: number = 50,
+    sportingAppealFactor: number = 1.0
 ): Sponsor => {
     const baseRegionScale = getRegionalFinancialScale(leagueId);
     // Global dynasty clubs (prestige >= 65) gradually break regional sponsor ceilings (e.g. 0.20 -> up to 0.55-0.75)
@@ -780,7 +781,7 @@ export const generateSponsor = (
         kit: { Top: 110000, Mid: 45000, Lower: 12000 }
     };
 
-    let baseRate = incomeMultipliers[type][tier] * effectiveScale * (0.88 + Math.random() * 0.28);
+    let baseRate = incomeMultipliers[type][tier] * effectiveScale * sportingAppealFactor * (0.88 + Math.random() * 0.28);
 
     if (brandDef.sector === 'betting') {
         baseRate *= 1.25;
@@ -822,7 +823,8 @@ export const generateSponsor = (
 export const generateSponsorMarket = (
     tier: 'Top' | 'Mid' | 'Lower',
     leagueId?: string,
-    prestigeScore: number = 50
+    prestigeScore: number = 50,
+    sportingAppealFactor: number = 1.0
 ): Sponsor[] => {
     const sponsors: Sponsor[] = [];
     const types: Sponsor['type'][] = ['shirt', 'kit', 'stadium', 'training'];
@@ -830,7 +832,7 @@ export const generateSponsorMarket = (
     types.forEach(type => {
         const count = 2 + Math.floor(Math.random() * 2);
         for (let i = 0; i < count; i++) {
-            sponsors.push(generateSponsor(type, tier, leagueId, prestigeScore));
+            sponsors.push(generateSponsor(type, tier, leagueId, prestigeScore, sportingAppealFactor));
         }
     });
 
@@ -1096,7 +1098,7 @@ export const computeComplexWeeklyMaintenance = (
         medical_center: 9_000,
         commercial_complex: 12_500,
     };
-    const lvlFactor = Math.pow(Math.max(1, level), 1.38);
+    const lvlFactor = Math.pow(Math.max(1, level), 1.44) * (level >= 8 ? 1.18 : 1.0);
     return Math.max(2_500, Math.floor(baseByComplex[complex] * lvlFactor * scale));
 };
 

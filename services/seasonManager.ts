@@ -25,10 +25,9 @@ import {
     computeClubNetWorth,
     resolveClubFacilities,
 } from './economy';
-import { getLiveClubPrestigeScore } from './clubPrestigeEngine';
 import { generateClubMembership, applyMembershipEventBoost } from './membership';
 import { generateCoachMarket } from './coaching';
-import { generateStaffMarket, generateScoutMarket } from './staffService';
+import { generateStaffMarket, generateScoutMarket, getGlobalScoutDirectorEffect } from './staffService';
 import { awardPresidentXp, getPresidentialStyleModifiers } from './presidentialProgression';
 import { formatDate, formatCurrency } from '../utils';
 import { evaluateAchievements } from './achievementService';
@@ -46,8 +45,10 @@ import {
     processEndOfSeasonAwardsAndReset,
 } from './season/seasonMatchFinalizer';
 import {
+    applyAiClubsEconomicCycle,
     evolveDynamicClubTiers,
     evaluateSeasonPoliticalAndContinentalImpact,
+    getLiveClubPrestigeScore,
 } from './clubPrestigeEngine';
 import {
     appendSeasonDrawCinematics,
@@ -142,11 +143,13 @@ export function startNewSeason(currentState: GameState): GameState {
     }
 
     const youthCoach = currentState.team.clubStaff?.youthCoach || updatedPlayerTeam.clubStaff?.youthCoach;
+    const globalScoutDirector = currentState.team.clubStaff?.globalScoutDirector || updatedPlayerTeam.clubStaff?.globalScoutDirector;
     const youthBonus = youthCoach ? Math.max(0, Math.min(12, Math.round(((youthCoach.power - 50) / 50) * 10))) : 0;
+    const globalScoutBonus = getGlobalScoutDirectorEffect(globalScoutDirector).youthDiscoveryBonus;
     const youthInvestment = currentState.finances?.clubDirectives?.youthInvestment;
     const directiveBonus = youthInvestment === 'high' ? 6 : youthInvestment === 'medium' ? 3 : 0;
     const styleYouthBonus = getPresidentialStyleModifiers(currentState.playerProfile?.style).youthBonus;
-    const totalYouthBonus = youthBonus + directiveBonus + styleYouthBonus;
+    const totalYouthBonus = youthBonus + globalScoutBonus + directiveBonus + styleYouthBonus;
     const academyLevel = resolveClubFacilities(updatedPlayerTeam, currentState.stadium).youthAcademy.level;
     const desiredProspects = (youthInvestment === 'high' && academyLevel >= 8) ? 3 : (youthInvestment === 'high' || academyLevel >= 6) ? 2 : 1;
     const genericSoftCap = 9;
@@ -189,11 +192,17 @@ export function startNewSeason(currentState: GameState): GameState {
 
     // 3. Process Promotion / Relegation (honoring exact Apertura/Nacional Ascenso & Reducido champions)
     const teamsAfterProRelRaw = handlePromotionRelegation(processedTeams, workingLeagueTables, workingCups);
-    const { updatedTeams: teamsAfterProRel, tierChanges } = evolveDynamicClubTiers(teamsAfterProRelRaw, {
+    const { updatedTeams: teamsAfterTierEvo, tierChanges } = evolveDynamicClubTiers(teamsAfterProRelRaw, {
         seasonHistory: currentState.seasonHistory,
         leagueTables: workingLeagueTables,
         cups: workingCups,
         userTeamId: currentState.team.id,
+    });
+    const teamsAfterProRel = applyAiClubsEconomicCycle({
+        teams: teamsAfterTierEvo,
+        userTeamId: currentState.team.id,
+        leagueTables: workingLeagueTables,
+        workingCups,
     });
     const evolvedUserTeam = teamsAfterProRel.find(t => t.id === currentState.team.id);
     if (evolvedUserTeam && evolvedUserTeam.tier !== updatedPlayerTeamWithTrophies.tier) {
@@ -585,15 +594,23 @@ export function startNewSeason(currentState: GameState): GameState {
                 activeEventEffects: undefined
             };
         })(),
-        availableSponsors: generateSponsorMarket(
-            updatedPlayerTeam.tier,
-            userLeagueId,
-            getLiveClubPrestigeScore({
+        availableSponsors: (() => {
+            const prestigeScore = getLiveClubPrestigeScore({
                 team: updatedPlayerTeamWithTrophies,
                 seasonHistory: updatedSeasonHistory,
                 leagueTables: newLeagueTables,
-            })
-        ),
+            });
+            const qualifiedIntl = Boolean(politicalImpact.continentalCampaign);
+            const tableLen = playerLeagueTable.length || 20;
+            const sportingAppealFactor = wasRelegated
+                ? 0.62
+                : !qualifiedIntl && playerPosition > Math.ceil(tableLen * 0.55)
+                    ? 0.76
+                    : (qualifiedIntl && playerPosition <= 4)
+                        ? 1.08
+                        : 1.0;
+            return generateSponsorMarket(updatedPlayerTeam.tier, userLeagueId, prestigeScore, sportingAppealFactor);
+        })(),
         lastSponsorMarketRefreshWeek: undefined,
         availableCoaches: generateCoachMarket(5, userLeagueId, updatedPlayerTeam.tier),
         availableStaff: generateStaffMarket(updatedPlayerTeam.tier, userLeagueId),

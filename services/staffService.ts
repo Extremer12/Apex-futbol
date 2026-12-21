@@ -50,6 +50,20 @@ const YOUTH_COACH_SPECIALTIES = [
     'Potenciación de Talento Físico y Mental'
 ];
 
+const COMMERCIAL_DIRECTOR_SPECIALTIES = [
+    'Expansión de Patrocinios Globales',
+    'Licencias Internacionales y Retail',
+    'Explotación VIP y Derechos de Marca',
+    'Alianzas Tecnológicas y Streaming'
+];
+
+const GLOBAL_SCOUT_SPECIALTIES = [
+    'Red Sudamericana y Captación Temprana',
+    'Mercados Emergentes y Talento Sub-21',
+    'Análisis Predictivo y Big Data Global',
+    'Scouting Élite de Grandes Ligas'
+];
+
 export const generateStaffMember = (
     role: StaffRole,
     tier: 'Top' | 'Mid' | 'Lower',
@@ -90,6 +104,8 @@ export const generateStaffMember = (
     else if (role === 'fitness_coach') specialty = FITNESS_SPECIALTIES[Math.floor(Math.random() * FITNESS_SPECIALTIES.length)];
     else if (role === 'sporting_director') specialty = SPORTING_DIRECTOR_SPECIALTIES[Math.floor(Math.random() * SPORTING_DIRECTOR_SPECIALTIES.length)];
     else if (role === 'youth_coach') specialty = YOUTH_COACH_SPECIALTIES[Math.floor(Math.random() * YOUTH_COACH_SPECIALTIES.length)];
+    else if (role === 'commercial_director') specialty = COMMERCIAL_DIRECTOR_SPECIALTIES[Math.floor(Math.random() * COMMERCIAL_DIRECTOR_SPECIALTIES.length)];
+    else if (role === 'global_scout_director') specialty = GLOBAL_SCOUT_SPECIALTIES[Math.floor(Math.random() * GLOBAL_SCOUT_SPECIALTIES.length)];
 
     return {
         id: `staff_${role}_${Date.now()}_${Math.random().toString(36).substr(2, 7)}`,
@@ -160,7 +176,14 @@ export const generateScoutMarket = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: st
 
 export const generateStaffMarket = (tier: 'Top' | 'Mid' | 'Lower', leagueId?: string): StaffMember[] => {
     const market: StaffMember[] = [];
-    const roles: StaffRole[] = ['doctor', 'fitness_coach', 'sporting_director', 'youth_coach'];
+    const roles: StaffRole[] = [
+        'doctor',
+        'fitness_coach',
+        'sporting_director',
+        'youth_coach',
+        'commercial_director',
+        'global_scout_director',
+    ];
 
     roles.forEach(role => {
         // Generate 3 available candidates per role with varying tiers
@@ -181,7 +204,9 @@ export const generateInitialClubStaff = (
         doctor: generateStaffMember('doctor', tier, leagueId, clubCountry),
         fitnessCoach: generateStaffMember('fitness_coach', tier, leagueId, clubCountry),
         sportingDirector: generateStaffMember('sporting_director', tier, leagueId, clubCountry),
-        youthCoach: generateStaffMember('youth_coach', tier, leagueId, clubCountry)
+        youthCoach: generateStaffMember('youth_coach', tier, leagueId, clubCountry),
+        commercialDirector: tier !== 'Lower' ? generateStaffMember('commercial_director', tier, leagueId, clubCountry) : undefined,
+        globalScoutDirector: tier === 'Top' ? generateStaffMember('global_scout_director', tier, leagueId, clubCountry) : undefined,
     };
 };
 
@@ -266,5 +291,41 @@ export const getCoachEffect = (coach?: Coach) => {
                 : power >= 70
                     ? `Entrenador respetado (${coach.style}). Esquema ordenado.`
                     : `DT de perfil bajo (${coach.style}). Menor impacto táctico.`
+    };
+};
+
+export const getCommercialDirectorEffect = (director?: StaffMember) => {
+    const power = director?.power ?? VACANT_STAFF_POWER;
+    const revenueBoostPct = director
+        ? Math.max(0, Math.min(28, Math.round(((power - 45) / 55) * 28)))
+        : 0;
+
+    return {
+        revenueBoostPct,
+        description: !director
+            ? 'Sin Director Comercial. Patrocinios y merchandising al mínimo operativo.'
+            : power >= 85
+                ? `Ejecutivo comercial de élite. Potencia sponsors y tienda en +${revenueBoostPct}%.`
+                : `Gestión comercial activa (+${revenueBoostPct}% en sponsors y tienda).`
+    };
+};
+
+export const getGlobalScoutDirectorEffect = (director?: StaffMember) => {
+    const power = director?.power ?? VACANT_STAFF_POWER;
+    const youthDiscoveryBonus = director
+        ? Math.max(0, Math.min(6, Math.round(((power - 45) / 55) * 6)))
+        : 0;
+    const scoutingSpeedBonusPct = director
+        ? Math.max(0, Math.min(25, Math.round(((power - 45) / 55) * 25)))
+        : 0;
+
+    return {
+        youthDiscoveryBonus,
+        scoutingSpeedBonusPct,
+        description: !director
+            ? 'Sin Red de Captación Global. Menor alcance de joyas internacionales.'
+            : power >= 85
+                ? `Red global de élite. +${youthDiscoveryBonus} POT cantera y +${scoutingSpeedBonusPct}% captación.`
+                : `Captación global activa (+${youthDiscoveryBonus} POT cantera).`
     };
 };

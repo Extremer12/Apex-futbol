@@ -281,7 +281,13 @@ export interface Scout {
   hiringFee: number;
 }
 
-export type StaffRole = 'doctor' | 'fitness_coach' | 'sporting_director' | 'youth_coach';
+export type StaffRole =
+  | 'doctor'
+  | 'fitness_coach'
+  | 'sporting_director'
+  | 'youth_coach'
+  | 'commercial_director'
+  | 'global_scout_director';
 
 export interface StaffMember {
   id: string;
@@ -300,6 +306,8 @@ export interface ClubStaff {
   fitnessCoach?: StaffMember;
   sportingDirector?: StaffMember;
   youthCoach?: StaffMember;
+  commercialDirector?: StaffMember;
+  globalScoutDirector?: StaffMember;
 }
 
 export interface ClubBaselineSnapshot {

@@ -21,6 +21,8 @@ const STAFF_KEY_BY_ROLE = {
     fitness_coach: 'fitnessCoach',
     sporting_director: 'sportingDirector',
     youth_coach: 'youthCoach',
+    commercial_director: 'commercialDirector',
+    global_scout_director: 'globalScoutDirector',
 } as const;
 
 const STAFF_LABEL_BY_ROLE = {
@@ -28,6 +30,8 @@ const STAFF_LABEL_BY_ROLE = {
     fitness_coach: 'Preparador Físico',
     sporting_director: 'Director Deportivo',
     youth_coach: 'Director de Cantera',
+    commercial_director: 'Director Comercial y Marketing',
+    global_scout_director: 'Jefe de Captación Global',
 } as const;
 
 export function handleStaffAction(state: GameState, action: StaffAction): GameState {
