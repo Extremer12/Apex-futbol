@@ -18,6 +18,46 @@ async function getLocalSessionUser() {
     return session.user;
 }
 
+/**
+ * Downscales oversized Base64 avatar data URLs to a compact 160px WebP/JPEG thumbnail
+ * so cloud saves stay lightweight on mobile networks.
+ */
+async function optimizeProfilePhotoForCloud(photo?: string): Promise<string | undefined> {
+    if (!photo || !photo.startsWith('data:image/') || photo.length <= 45_000) {
+        return photo;
+    }
+    if (typeof document === 'undefined' || typeof Image === 'undefined') {
+        return photo;
+    }
+    try {
+        return await new Promise<string>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const maxDim = 160;
+                const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+                const w = Math.max(1, Math.round((img.width || maxDim) * scale));
+                const h = Math.max(1, Math.round((img.height || maxDim) * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    resolve(photo);
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, w, h);
+                const webp = canvas.toDataURL('image/webp', 0.78);
+                const compact = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.78);
+                resolve(compact.length < photo.length ? compact : photo);
+            };
+            img.onerror = () => resolve(photo);
+            img.src = photo;
+        });
+    } catch {
+        return photo;
+    }
+}
+
 export interface CloudSaveSummary {
     id: string;
     slotId: string;
@@ -55,10 +95,17 @@ export async function uploadSaveToCloud(
         throw new Error(`Has alcanzado el límite máximo de ${MAX_CLOUD_SAVES} carreras en la nube. Sobrescribe una existente o elimina una para continuar.`);
     }
 
+    // Optimize custom avatar once and avoid duplicating Base64 photo inside both game_state & player_profile
+    const optimizedPhoto = await optimizeProfilePhotoForCloud(playerProfile.photo);
+    const compactProfile: PlayerProfile = optimizedPhoto !== undefined
+        ? { ...playerProfile, photo: optimizedPhoto }
+        : playerProfile;
+
     // Prune transient fields and run both JSON.stringify and Gzip V3 inside the compression Web Worker
     const stateToSerialize = {
         ...gameState,
         careerId: canonicalSlotId,
+        playerProfile: gameState.playerProfile ? { ...gameState.playerProfile, photo: undefined } : undefined,
         team: { ...gameState.team, logo: undefined },
         allTeams: (gameState.allTeams || []).map(t => (t.logo ? { ...t, logo: undefined } : t)),
         newsFeed: gameState.newsFeed ? gameState.newsFeed.slice(0, 60) : [],
@@ -70,7 +117,7 @@ export async function uploadSaveToCloud(
         __compressed: true,
         data: compressedData
     };
-    const storableProfile = JSON.parse(JSON.stringify(playerProfile));
+    const storableProfile = JSON.parse(JSON.stringify(compactProfile));
 
     const { error } = await supabase
         .from('cloud_saves')
@@ -173,9 +220,14 @@ export async function downloadCloudSave(slotId: string): Promise<{
         loadedGameState.currentDate = new Date(loadedGameState.currentDate);
     }
 
+    const restoredProfile = data.player_profile as unknown as PlayerProfile;
+    if (loadedGameState && loadedGameState.playerProfile && !loadedGameState.playerProfile.photo && restoredProfile?.photo) {
+        loadedGameState.playerProfile.photo = restoredProfile.photo;
+    }
+
     return {
         gameState: loadedGameState,
-        playerProfile: data.player_profile as unknown as PlayerProfile,
+        playerProfile: restoredProfile,
         saveName: data.save_name,
     };
 }
@@ -221,10 +273,9 @@ export async function deleteAllUserDataFromCloud(): Promise<void> {
         await supabase.from('profiles').delete().eq('id', user.id);
 
         // 4. Delete the auth account itself via SECURITY DEFINER RPC (Play Store Account Deletion compliance)
-        try {
-            await (supabase.rpc as any)('delete_own_account');
-        } catch (rpcErr) {
-            console.warn('RPC delete_own_account notice:', rpcErr);
+        const { error: rpcError } = await supabase.rpc('delete_own_account');
+        if (rpcError) {
+            console.warn('RPC delete_own_account notice:', rpcError.message);
         }
 
         // 5. Sign out

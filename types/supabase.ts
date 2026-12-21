@@ -173,6 +173,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      delete_own_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       increment_pack_downloads: {
         Args: {
           pack_id: string

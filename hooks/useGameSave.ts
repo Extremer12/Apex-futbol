@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { GameState } from '../types';
 import { useGameStore } from '../state/gameStore';
 import {
@@ -24,6 +24,7 @@ export function useGameSave(
     const lastSaved = useGameStore(s => s.lastSaved);
     const isSaving = useGameStore(s => s.isSaving);
     const setSaveState = useGameStore(s => s.setSaveState);
+    const lastCloudSyncRef = useRef<{ season: number; week: number; timestamp: number } | null>(null);
 
     // Initial Auto-Save on career start
     useEffect(() => {
@@ -85,16 +86,29 @@ export function useGameSave(
             await saveAutoGame({ ...gameState, careerId: saveId, playerProfile: effectiveProfile }, effectiveProfile);
             setSaveState({ lastSaved: new Date() });
 
-            supabase.auth.getSession().then(async ({ data: { session } }) => {
-                if (session?.user) {
-                    const { uploadSaveToCloud } = await import('../services/cloudSave');
-                    uploadSaveToCloud(saveId, saveName || `${gameState.team.name} (Autoguardado)`, gameState, effectiveProfile).catch((err) => {
-                        console.warn("[Apex Cloud] Autosave cloud backup failed:", err);
-                    });
-                }
-            }).catch((err) => {
-                console.warn("[Apex Cloud] Session check failed during autosave:", err);
-            });
+            // Throttle automatic cloud backups: sync at season start/end, every 4 weeks, or after 3+ min
+            const nowMs = Date.now();
+            const lastSync = lastCloudSyncRef.current;
+            const weekNum = gameState.currentWeek || 0;
+            const seasonNum = gameState.season || 1;
+            const shouldSyncCloud =
+                !lastSync ||
+                lastSync.season !== seasonNum ||
+                weekNum === 0 ||
+                (weekNum % 4 === 0 && lastSync.week !== weekNum) ||
+                (nowMs - lastSync.timestamp) >= 180_000;
+
+            if (shouldSyncCloud) {
+                supabase.auth.getSession().then(async ({ data: { session } }) => {
+                    if (session?.user) {
+                        const { uploadSaveToCloud } = await import('../services/cloudSave');
+                        await uploadSaveToCloud(saveId, saveName || `${gameState.team.name} (Autoguardado)`, gameState, effectiveProfile);
+                        lastCloudSyncRef.current = { season: seasonNum, week: weekNum, timestamp: Date.now() };
+                    }
+                }).catch((err) => {
+                    console.warn("[Apex Cloud] Autosave cloud backup failed:", err);
+                });
+            }
         } catch (err) {
             console.error("Autosave error:", err);
         } finally {
