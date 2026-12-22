@@ -8,8 +8,10 @@ import { useAuth } from '../../contexts/AuthContext';
 import { motion } from 'framer-motion';
 import { GameMode, PlayerProfile } from '../../types';
 import { getPresidentLevelInfo } from '../../services/presidentialProgression';
-import { formatCurrencyShort } from '../../utils';
+import { calculateOfficialProfileScore } from '../../services/leaderboard';
 import { BottomSheet } from '../screens/transfers/TransferUI';
+import { CountryFlag } from '../common/CountryFlag';
+import { PresidentCrestAvatar, InstitutionalCrestIcon, getHierarchyVisualTier } from '../common/PresidentCrestAvatar';
 import {
     Play,
     FolderOpen,
@@ -18,10 +20,7 @@ import {
     Settings,
     Award,
     ChevronRight,
-    User,
-    Pencil,
-    Shield,
-    Sparkles
+    Pencil
 } from 'lucide-react';
 
 const AuthModal = React.lazy(() => import('../auth/AuthModal').then(m => ({ default: m.AuthModal })));
@@ -29,6 +28,7 @@ const AchievementsModal = React.lazy(() => import('./AchievementsModal').then(m 
 const StartSettingsModal = React.lazy(() => import('./StartSettingsModal').then(m => ({ default: m.StartSettingsModal })));
 const LeaderboardModal = React.lazy(() => import('../leaderboard/LeaderboardModal').then(m => ({ default: m.LeaderboardModal })));
 const CommunityPacksSection = React.lazy(() => import('../screens/settings/CommunityPacksSection').then(m => ({ default: m.CommunityPacksSection })));
+const PresidentialProfileHubModal = React.lazy(() => import('./PresidentialProfileHubModal').then(m => ({ default: m.PresidentialProfileHubModal })));
 
 interface StartScreenProps {
     officialProfile: PlayerProfile | null;
@@ -142,93 +142,12 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     />
                 )}
                 {modal === 'leaderboard' && <LeaderboardModal onClose={() => setModal(null)} />}
-                {modal === 'legacy' && officialProfile && levelInfo && (
-                    <BottomSheet
-                        open
+                {modal === 'legacy' && officialProfile && (
+                    <PresidentialProfileHubModal
+                        profile={officialProfile}
                         onClose={() => setModal(null)}
-                        size="lg"
-                        title={`Legado de ${officialProfile.name}`}
-                    >
-                        <div className="space-y-4">
-                            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
-                                <div className="w-14 h-14 rounded-full border-2 border-[var(--apex-gold)] bg-black/50 overflow-hidden flex items-center justify-center shrink-0">
-                                    {officialProfile.photo ? (
-                                        <img src={officialProfile.photo} alt={officialProfile.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <User className="w-7 h-7 text-[var(--apex-gold)]" />
-                                    )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-sm font-black text-white truncate">{officialProfile.name}</span>
-                                        <span className="text-xs font-black text-[var(--apex-gold)] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
-                                            Nv. {levelInfo.level}
-                                        </span>
-                                    </div>
-                                    <p className="text-xs text-slate-300">{levelInfo.title} · {levelInfo.currentXp} XP</p>
-                                    <p className="text-xs text-slate-400">{officialProfile.nationality || 'Argentina'} · Estilo {officialProfile.style || 'Equilibrado'}</p>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                                    <span className="text-xs text-slate-400 block">Partidos (PJ)</span>
-                                    <span className="text-base font-black text-white tabular-nums">{officialProfile.totalMatches || 0}</span>
-                                    <span className="text-xs text-slate-300 block">
-                                        {officialProfile.careerWins || 0}G · {officialProfile.careerDraws || 0}E · {officialProfile.careerLosses || 0}P
-                                    </span>
-                                </div>
-                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                                    <span className="text-xs text-slate-400 block">% Victorias</span>
-                                    <span className="text-base font-black text-emerald-300 tabular-nums">
-                                        {(officialProfile.totalMatches || 0) > 0
-                                            ? `${Math.round(((officialProfile.careerWins || 0) / (officialProfile.totalMatches || 1)) * 100)}%`
-                                            : '0%'}
-                                    </span>
-                                </div>
-                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                                    <span className="text-xs text-slate-400 block">Mandatos / Clubes</span>
-                                    <span className="text-base font-black text-white tabular-nums">
-                                        {officialProfile.mandatesCompleted || 0} / {officialProfile.clubsManaged?.length || 0}
-                                    </span>
-                                </div>
-                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
-                                    <span className="text-xs text-slate-400 block">Mayor Patrimonio</span>
-                                    <span className="text-base font-black text-[var(--apex-gold)] tabular-nums">
-                                        {formatCurrencyShort(officialProfile.peakNetWorth || 0)}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
-                                <span className="text-xs font-black uppercase tracking-wider text-slate-200 block">
-                                    Palmarés Global por Jerarquía ({officialProfile.trophiesTotal || 0} títulos)
-                                </span>
-                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
-                                        <span className="text-slate-400 block">Mundiales</span>
-                                        <strong className="text-amber-300 text-sm">{officialProfile.worldTitles || 0}</strong>
-                                    </div>
-                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
-                                        <span className="text-slate-400 block">Cont. (Lib/UCL)</span>
-                                        <strong className="text-amber-300 text-sm">{officialProfile.continentalTitles || 0}</strong>
-                                    </div>
-                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
-                                        <span className="text-slate-400 block">Ligas 1.ª</span>
-                                        <strong className="text-white text-sm">{officialProfile.leagueTitles || 0}</strong>
-                                    </div>
-                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
-                                        <span className="text-slate-400 block">Copas Nac.</span>
-                                        <strong className="text-white text-sm">{officialProfile.cupTitles || 0}</strong>
-                                    </div>
-                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
-                                        <span className="text-slate-400 block">Ascensos</span>
-                                        <strong className="text-emerald-300 text-sm">{officialProfile.promotions || 0}</strong>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </BottomSheet>
+                        onEditProfile={onEditProfile}
+                    />
                 )}
                 {modal === 'mode_picker' && (
                     <BottomSheet
@@ -249,8 +168,8 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                                 }}
                                 className="w-full p-4 rounded-2xl border border-amber-400/50 bg-amber-500/10 hover:bg-amber-500/15 text-left transition-all cursor-pointer flex items-start gap-3"
                             >
-                                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center shrink-0">
-                                    <Shield className="w-5 h-5 text-amber-300" />
+                                <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center shrink-0 text-amber-300">
+                                    <InstitutionalCrestIcon variant="realistic" className="w-6 h-6" />
                                 </div>
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-2">
@@ -271,8 +190,8 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                                 }}
                                 className="w-full p-4 rounded-2xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.07] text-left transition-all cursor-pointer flex items-start gap-3"
                             >
-                                <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
-                                    <Sparkles className="w-5 h-5 text-sky-300" />
+                                <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0 text-sky-300">
+                                    <InstitutionalCrestIcon variant="sandbox" className="w-6 h-6" />
                                 </div>
                                 <div className="min-w-0">
                                     <span className="text-sm font-black text-white uppercase block">Modo Libre (Sandbox)</span>
@@ -319,21 +238,21 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, ease: 'easeOut' }}
-                    className="flex-1 flex flex-col items-center justify-center text-center py-4"
+                    className="flex-1 flex flex-col items-center justify-center text-center py-2"
                 >
-                    <div className="relative flex items-center justify-center mb-3">
+                    <div className="relative flex items-center justify-center mb-2">
                         <div
                             aria-hidden
-                            className="absolute w-56 h-32 rounded-full blur-2xl opacity-50"
+                            className="absolute w-52 h-28 rounded-full blur-2xl opacity-50"
                             style={{ background: 'radial-gradient(closest-side, rgba(255,201,64,0.35), rgba(45,212,255,0.2), transparent)' }}
                         />
                         <img
                             src="/assets/logo.webp"
                             alt="Apex AI — Football Club President"
-                            width={256}
-                            height={140}
+                            width={240}
+                            height={130}
                             fetchPriority="high"
-                            className="relative w-56 sm:w-64 h-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]"
+                            className="relative w-48 sm:w-56 h-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]"
                         />
                     </div>
                     <p className="text-xs font-medium text-[var(--apex-text-secondary)] max-w-xs leading-relaxed">
@@ -348,70 +267,125 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     transition={{ duration: 0.4, delay: 0.1, ease: 'easeOut' }}
                     className="space-y-2.5 pb-2"
                 >
-                    {/* Tarjeta Presidencial Oficial de Cuenta */}
-                    {officialProfile && levelInfo ? (
-                        <div className="apex-card p-3.5 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-[#121829]/95 to-[#0B101B]/95 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                                <div className="w-12 h-12 rounded-full border-2 border-[var(--apex-gold)] bg-black/50 overflow-hidden flex items-center justify-center shrink-0">
-                                    {officialProfile.photo ? (
-                                        <img src={officialProfile.photo} alt={officialProfile.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <User className="w-6 h-6 text-[var(--apex-gold)]" />
-                                    )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xs font-black text-white truncate">{officialProfile.name}</span>
-                                        <span className="text-xs font-black text-[var(--apex-gold)] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 shrink-0">
-                                            Nv. {levelInfo.level}
-                                        </span>
+                    {/* Credencial Presidencial Oficial (Android Player Hub Card) */}
+                    {officialProfile && levelInfo ? (() => {
+                        const officialScore = calculateOfficialProfileScore(officialProfile);
+                        const totalMatches = officialProfile.totalMatches || 0;
+                        const winRate = totalMatches > 0
+                            ? Math.round(((officialProfile.careerWins || 0) / totalMatches) * 100)
+                            : 0;
+                        const hierarchyTier = getHierarchyVisualTier(levelInfo.level);
+                        const isMax = levelInfo.nextLevelXp <= levelInfo.currentXp && levelInfo.progress === 100;
+
+                        return (
+                            <div className="relative rounded-2xl border border-amber-500/35 bg-gradient-to-br from-[#131B2E]/95 via-[#0E1525]/95 to-[#090D16]/98 shadow-[0_14px_34px_rgba(0,0,0,0.45)] overflow-hidden">
+                                {/* Top gold accent hairline */}
+                                <div aria-hidden="true" className="h-[2px] w-full bg-gradient-to-r from-transparent via-amber-400/75 to-transparent" />
+
+                                <div className="p-3.5 space-y-3">
+                                    {/* Top Row: Avatar + Identity + Quick Edit */}
+                                    <div className="flex items-start justify-between gap-2.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setModal('legacy')}
+                                            className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group min-h-[44px]"
+                                        >
+                                            <PresidentCrestAvatar
+                                                name={officialProfile.name}
+                                                photo={officialProfile.photo}
+                                                level={levelInfo.level}
+                                                progress={levelInfo.progress}
+                                                size="md"
+                                                showLevelBadge
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="font-display text-base font-black text-white tracking-tight truncate group-hover:text-amber-200 transition-colors">
+                                                        {officialProfile.name}
+                                                    </span>
+                                                    <CountryFlag country={officialProfile.nationality || 'Argentina'} size="xs" />
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                    <span className={`text-xs font-extrabold px-2 py-0.5 rounded-md ${hierarchyTier.badgeBgClass} ${hierarchyTier.badgeTextClass}`}>
+                                                        {levelInfo.title}
+                                                    </span>
+                                                    <span className="text-xs font-bold text-slate-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
+                                                        {officialProfile.style || 'Equilibrado'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={onEditProfile}
+                                            title="Editar Perfil Presidencial"
+                                            aria-label="Editar Perfil Presidencial"
+                                            className="min-w-[44px] min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-slate-300 hover:text-[var(--apex-gold)] transition-colors shrink-0 cursor-pointer"
+                                        >
+                                            <Pencil className="w-4 h-4" />
+                                        </button>
                                     </div>
-                                    <div className="text-xs text-slate-300 truncate">
-                                        {levelInfo.title} · {officialProfile.trophiesTotal || 0} títulos · {officialProfile.style || 'Equilibrado'}
-                                    </div>
-                                    <div className="mt-1.5 flex items-center gap-2">
-                                        <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+
+                                    {/* XP Progress Bar */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setModal('legacy')}
+                                        className="w-full text-left cursor-pointer block"
+                                    >
+                                        <div className="flex items-center justify-between text-xs mb-1">
+                                            <span className="font-bold text-slate-300">Progreso de Prestigio</span>
+                                            <span className="font-black text-amber-200 tabular-nums">
+                                                {isMax ? `${levelInfo.currentXp} XP · MÁX` : `${levelInfo.currentXp} / ${levelInfo.nextLevelXp} XP`}
+                                            </span>
+                                        </div>
+                                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                                             <div
-                                                className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all"
-                                                style={{ width: `${levelInfo.progress}%` }}
+                                                className="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-400 rounded-full transition-all duration-500"
+                                                style={{ width: `${Math.max(4, levelInfo.progress)}%` }}
                                             />
                                         </div>
-                                        <span className="text-xs font-bold text-slate-300 tabular-nums shrink-0">
-                                            {levelInfo.currentXp} XP
-                                        </span>
-                                    </div>
+                                    </button>
+
+                                    {/* 3 KPI Tiles + Open Hub cue */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setModal('legacy')}
+                                        className="w-full grid grid-cols-3 gap-2 pt-0.5 cursor-pointer group min-h-[44px]"
+                                    >
+                                        <div className="rounded-xl bg-black/35 border border-white/10 px-2.5 py-2 text-left group-hover:border-amber-400/40 transition-colors">
+                                            <span className="text-xs text-slate-400 font-semibold block leading-none mb-1">Puntaje APEX</span>
+                                            <span className="text-sm font-black text-[var(--apex-gold)] tabular-nums leading-none">
+                                                {officialScore.toLocaleString('es-ES')}
+                                            </span>
+                                        </div>
+                                        <div className="rounded-xl bg-black/35 border border-white/10 px-2.5 py-2 text-left group-hover:border-amber-400/40 transition-colors">
+                                            <span className="text-xs text-slate-400 font-semibold block leading-none mb-1">Palmarés</span>
+                                            <span className="text-sm font-black text-white tabular-nums leading-none">
+                                                {officialProfile.trophiesTotal || 0} títulos
+                                            </span>
+                                        </div>
+                                        <div className="rounded-xl bg-black/35 border border-white/10 px-2.5 py-2 text-left flex items-center justify-between gap-1 group-hover:border-amber-400/40 transition-colors">
+                                            <div>
+                                                <span className="text-xs text-slate-400 font-semibold block leading-none mb-1">Efectividad</span>
+                                                <span className="text-sm font-black text-emerald-300 tabular-nums leading-none">
+                                                    {winRate}%
+                                                </span>
+                                            </div>
+                                            <ChevronRight className="w-4 h-4 text-amber-300/80 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                                        </div>
+                                    </button>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => setModal('legacy')}
-                                    title="Ver Legado Presidencial"
-                                    className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-bold text-amber-200 cursor-pointer"
-                                >
-                                    Legado
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={onEditProfile}
-                                    title="Editar Perfil Presidencial"
-                                    className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                    <span className="hidden sm:inline">Editar</span>
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
+                        );
+                    })() : (
                         <button
                             type="button"
                             onClick={onOpenProfileSetup}
-                            className="apex-card w-full p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 flex items-center justify-between gap-3 cursor-pointer"
+                            className="apex-card w-full p-3.5 min-h-[56px] rounded-2xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 flex items-center justify-between gap-3 cursor-pointer"
                         >
                             <div className="flex items-center gap-3 text-left">
-                                <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0">
-                                    <User className="w-5 h-5 text-[var(--apex-gold)]" />
-                                </div>
+                                <PresidentCrestAvatar name="AP" level={1} progress={0} size="sm" />
                                 <div>
                                     <div className="text-xs font-black uppercase text-white">Crear Perfil Presidencial</div>
                                     <div className="text-xs text-slate-200">Configurá tu identidad oficial una sola vez</div>

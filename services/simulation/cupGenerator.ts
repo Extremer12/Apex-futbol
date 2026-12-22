@@ -7,7 +7,10 @@ import {
 } from './argentineFormat';
 import { calculateTournamentStandings } from '../argentinaRegulations';
 import { simulateMacroMatch } from './matchEngine';
+import { simulateFifaPenaltyShootout } from './penaltyShootoutEngine';
 import { PROMOTION_RELEGATION_PAIRS } from './promotionRelegation';
+import { UEFA_EXTRA_TEAMS } from '../../data/teams/uefaExtraClubs';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../../data/teams/southAmericanClubs';
 import { sortClubWorldCupGroupTable, computeFairPlayByTeamId } from '../clubWorldCupEngine';
 import { sortLibertadoresGroupTable } from '../libertadoresEngine';
 import {
@@ -24,6 +27,15 @@ import {
 } from '../competitionRules';
 
 const SECOND_DIV_LEAGUES = new Set<string>(PROMOTION_RELEGATION_PAIRS.map(p => p[1]));
+
+const resolveAnyCupTeam = (id: number | undefined, allTeams: Team[]): Team | undefined => {
+    if (!id) return undefined;
+    return (
+        allTeams.find(t => t.id === id) ||
+        UEFA_EXTRA_TEAMS.find(t => t.id === id) ||
+        SOUTH_AMERICAN_EXTRA_TEAMS.find(t => t.id === id)
+    );
+};
 
 function getTeamHierarchyScore(team: Team): number {
     const isFirstDiv = !SECOND_DIV_LEAGUES.has(team.leagueId as string);
@@ -599,7 +611,7 @@ export const advanceCupRound = (
     }
 
     if (winners.length === 1 && (currentRound.fixtures.length === 1 || currentRound.name.toLowerCase().includes('final'))) {
-        const winnerTeam = allTeams.find(t => t.id === winners[0]);
+        const winnerTeam = resolveAnyCupTeam(winners[0], allTeams);
         const recordSeason = season ?? new Date().getFullYear();
         const updatedStatistics = {
             ...cup.statistics,
@@ -949,8 +961,9 @@ export const resolveUnplayedCupMatch = (match: Match, allTeams: Team[]): void =>
 
     let penalties: { home: number; away: number } | undefined;
     if (homeScore === awayScore) {
-        const homeWinsPenalties = Math.random() + (ratingDiff * 0.1) >= 0.5;
-        penalties = homeWinsPenalties ? { home: 5, away: 4 } : { home: 3, away: 5 };
+        const homePenProb = Math.max(0.60, Math.min(0.84, 0.73 + ratingDiff * 0.02));
+        const awayPenProb = Math.max(0.60, Math.min(0.84, 0.73 - ratingDiff * 0.02));
+        penalties = simulateFifaPenaltyShootout(homePenProb, awayPenProb);
     }
 
     match.result = {
@@ -1173,7 +1186,7 @@ export const finalizeSingleCupCompetition = (
     // Ensure winner is finalized and recorded in championsHistory
     if (cup.winnerId) {
         cup.phase = 'finished';
-        const winningTeam = allTeams.find(t => t.id === cup.winnerId);
+        const winningTeam = resolveAnyCupTeam(cup.winnerId, allTeams);
         if (winningTeam) {
             const currentYear = season ?? new Date().getFullYear();
             if (!cup.statistics) cup.statistics = { topScorers: [], championsHistory: [] };
@@ -1693,25 +1706,30 @@ export const finalizeSeasonCompetitions = (
         }
     }
 
-    // Ensure UEFA Super Cup never remains empty/pending at season end
-    if (cups.uefaSuperCup && !cups.uefaSuperCup.winnerId && (!cups.uefaSuperCup.rounds || cups.uefaSuperCup.rounds.length === 0)) {
-        const clW = cups.championsLeague?.winnerId;
-        const elW = cups.europaLeague?.winnerId;
-        if (clW && elW && clW !== elW) {
-            cups.uefaSuperCup = {
-                ...cups.uefaSuperCup,
-                rounds: [{ name: 'Final', fixtures: [{ week: 1, homeTeamId: clW, awayTeamId: elW, competition: 'UEFA_Super_Cup', isCupMatch: true, isMidweek: true }], completed: false }],
-                currentRoundIndex: 0
-            };
-        }
-    }
-
+    const deferredSuperCupKeys = new Set(['uefaSuperCup', 'copaIntercontinental', 'recopaSudamericana']);
     const cupKeys = Object.keys(cups);
     for (const key of cupKeys) {
+        if (deferredSuperCupKeys.has(key)) continue;
         const cup = cups[key];
         if (cup && !cup.winnerId && cup.phase !== 'qualifying') {
             cups[key] = finalizeSingleCupCompetition(cup, allTeams, season);
         }
+    }
+
+    // Ensure UEFA Super Cup builds from finalized Champions League & Europa League winners if still empty
+    if (cups.uefaSuperCup && !cups.uefaSuperCup.winnerId) {
+        if (!cups.uefaSuperCup.rounds || cups.uefaSuperCup.rounds.length === 0) {
+            const clW = cups.championsLeague?.winnerId;
+            const elW = cups.europaLeague?.winnerId;
+            if (clW && elW && clW !== elW) {
+                cups.uefaSuperCup = {
+                    ...cups.uefaSuperCup,
+                    rounds: [{ name: 'Final', fixtures: [{ week: 1, homeTeamId: clW, awayTeamId: elW, competition: 'UEFA_Super_Cup', isCupMatch: true, isMidweek: true }], completed: false }],
+                    currentRoundIndex: 0
+                };
+            }
+        }
+        cups.uefaSuperCup = finalizeSingleCupCompetition(cups.uefaSuperCup, allTeams, season);
     }
 
     // After Champions League and Libertadores are crowned, check & finalize Intercontinental
@@ -1721,10 +1739,29 @@ export const finalizeSeasonCompetitions = (
             cups.copaIntercontinental = finalizeSingleCupCompetition(interCup, allTeams, season);
         }
     }
+    if (cups.copaIntercontinental && !cups.copaIntercontinental.winnerId && cups.copaIntercontinental.phase !== 'qualifying') {
+        cups.copaIntercontinental = finalizeSingleCupCompetition(cups.copaIntercontinental, allTeams, season);
+    }
 
     // Ensure Recopa Sudamericana & FIFA Club World Cup resolve cleanly if initialized
     if (cups.recopaSudamericana && !cups.recopaSudamericana.winnerId && cups.recopaSudamericana.rounds?.length > 0) {
         cups.recopaSudamericana = finalizeSingleCupCompetition(cups.recopaSudamericana, allTeams, season);
+    } else if (cups.recopaSudamericana && !cups.recopaSudamericana.winnerId && cups.copaLibertadores?.winnerId && cups.copaSudamericana?.winnerId) {
+        const libW = cups.copaLibertadores.winnerId;
+        const sudW = cups.copaSudamericana.winnerId;
+        if (libW !== sudW) {
+            cups.recopaSudamericana = {
+                ...cups.recopaSudamericana,
+                rounds: [{
+                    name: 'Final',
+                    fixtures: [{ week: 3, homeTeamId: sudW, awayTeamId: libW, competition: 'Recopa_Sudamericana', isCupMatch: true, isMidweek: true, leg: 1 }],
+                    secondLegFixtures: [{ week: 5, homeTeamId: libW, awayTeamId: sudW, competition: 'Recopa_Sudamericana', isCupMatch: true, isMidweek: true, leg: 2 }],
+                    completed: false
+                }],
+                currentRoundIndex: 0
+            };
+            cups.recopaSudamericana = finalizeSingleCupCompetition(cups.recopaSudamericana, allTeams, season);
+        }
     }
     if (cups.clubWorldCup && !cups.clubWorldCup.winnerId && cups.clubWorldCup.phase !== 'qualifying' && (cups.clubWorldCup.groups?.length || cups.clubWorldCup.rounds?.length)) {
         cups.clubWorldCup = finalizeSingleCupCompetition(cups.clubWorldCup, allTeams, season);

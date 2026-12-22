@@ -4,6 +4,8 @@ import { PROMOTION_RELEGATION_PAIRS, handlePromotionRelegation, determineTwoLegg
 import { LEAGUE_REGISTRY } from './simulation/leagueRegistry';
 import { settleSeasonTablesAndCupsSnapshot } from './season/seasonMatchFinalizer';
 import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
+import { UEFA_EXTRA_TEAMS } from '../data/teams/uefaExtraClubs';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../data/teams/southAmericanClubs';
 import { computeSeasonIndividualAwards } from './seasonAwardsEngine';
 
 export interface CompetitionChampionItem {
@@ -263,7 +265,12 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
 
     const findTeam = (id?: number | null): Team | null => {
         if (!id) return null;
-        return gameState.allTeams.find(t => t.id === id) || null;
+        return (
+            gameState.allTeams.find(t => t.id === id) ||
+            UEFA_EXTRA_TEAMS.find(t => t.id === id) ||
+            SOUTH_AMERICAN_EXTRA_TEAMS.find(t => t.id === id) ||
+            null
+        );
     };
 
     const getLeagueSummary = (leagueId: LeagueId): { team: Team | null; runnerUp: Team | null; detailText?: string } => {

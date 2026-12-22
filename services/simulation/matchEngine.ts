@@ -1,5 +1,6 @@
 import { Team, Match, LeagueTableRow, Morale, Player, MatchLiveStats, PlayerNationality, CwcCardEvent } from '../../types';
 import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
+import { simulateFifaPenaltyShootout } from './penaltyShootoutEngine';
 import { getTacticalMatchup } from '../coaching';
 import { getCoachEffect, getDoctorEffect, getFitnessEffect } from '../staffService';
 import { getRegionalFinancialScale, getRegionalWageScale } from '../economy';
@@ -865,24 +866,8 @@ export const simulateMatch = (
             const homePenProb = Math.max(0.62, Math.min(0.86, 0.74 + (homeAvgOvr - awayGkRating) * 0.006));
             const awayPenProb = Math.max(0.60, Math.min(0.85, 0.72 + (awayAvgOvr - homeGkRating) * 0.006));
 
-            let homePens = 0;
-            let awayPens = 0;
-            for (let k = 0; k < 5; k++) {
-                if (Math.random() < homePenProb) homePens++;
-                if (Math.random() < awayPenProb) awayPens++;
-            }
-            let suddenDeathRounds = 0;
-            while (homePens === awayPens && suddenDeathRounds < 25) {
-                if (Math.random() < homePenProb) homePens++;
-                if (Math.random() < awayPenProb) awayPens++;
-                suddenDeathRounds++;
-            }
-            if (homePens === awayPens) {
-                if (Math.random() < (homePenProb / (homePenProb + awayPenProb))) homePens++;
-                else awayPens++;
-            }
-            penaltiesResult = { home: homePens, away: awayPens };
-            if (isUserMatch) events.push(`🏁 Penales: ${homeTeam.name} ${homePens} - ${awayPens} ${awayTeam.name}`);
+            penaltiesResult = simulateFifaPenaltyShootout(homePenProb, awayPenProb);
+            if (isUserMatch) events.push(`🏁 Penales: ${homeTeam.name} ${penaltiesResult.home} - ${penaltiesResult.away} ${awayTeam.name}`);
         } else if (isUserMatch) {
             events.push(`120' 🏁 Final de la prórroga.`);
         }

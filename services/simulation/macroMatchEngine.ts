@@ -4,6 +4,7 @@ import { checkDerbyMatch } from './derbyRegistry';
 import { getConditionMultiplier } from '../tacticsService';
 import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
 import { pickWeightedAssister, pickWeightedScorer } from './matchEngine';
+import { simulateFifaPenaltyShootout } from './penaltyShootoutEngine';
 
 /**
  * Fast Poisson-based macro-simulation for distant AI-only leagues.
@@ -240,23 +241,7 @@ export const simulateMacroMatch = (
             const homePenProb = Math.max(0.58, Math.min(0.88, 0.73 + (homeRatings.avgOvr - awayRatings.gkRating) * penSkillWeight));
             const awayPenProb = Math.max(0.58, Math.min(0.88, 0.73 + (awayRatings.avgOvr - homeRatings.gkRating) * penSkillWeight));
 
-            let homePens = 0;
-            let awayPens = 0;
-            for (let k = 0; k < 5; k++) {
-                if (Math.random() < homePenProb) homePens++;
-                if (Math.random() < awayPenProb) awayPens++;
-            }
-            let suddenDeath = 0;
-            while (homePens === awayPens && suddenDeath < 20) {
-                if (Math.random() < homePenProb) homePens++;
-                if (Math.random() < awayPenProb) awayPens++;
-                suddenDeath++;
-            }
-            if (homePens === awayPens) {
-                if (Math.random() < (homePenProb / (homePenProb + awayPenProb))) homePens++;
-                else awayPens++;
-            }
-            penaltiesResult = { home: homePens, away: awayPens };
+            penaltiesResult = simulateFifaPenaltyShootout(homePenProb, awayPenProb);
         }
     }
 

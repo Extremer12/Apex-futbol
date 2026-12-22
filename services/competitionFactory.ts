@@ -18,6 +18,7 @@ import { BESPOKE_COMPETITION_LOGOS } from '../data/competitionLogoCatalog';
 import { ResourceFallback } from './resources/ResourceFallback';
 import { preventSameTurnTeamCollisions } from './simulation/scheduleCollision';
 import { UEFA_EXTRA_TEAMS } from '../data/teams/uefaExtraClubs';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../data/teams/southAmericanClubs';
 
 export { preventSameTurnTeamCollisions };
 
@@ -350,10 +351,11 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
     );
 
     // 4. Intercontinental (W2), Recopa (W3/W5) & Club World Cup (W21..W33 odd midweeks)
+    const continentalPool = [...allTeams, ...UEFA_EXTRA_TEAMS, ...SOUTH_AMERICAN_EXTRA_TEAMS];
     let intercontinentalFixtures: Match[] = [];
     if (prevLibWinner && prevClWinner) {
-        const teamA = allTeams.find(t => t.id === prevLibWinner);
-        const teamB = allTeams.find(t => t.id === prevClWinner);
+        const teamA = continentalPool.find(t => t.id === prevLibWinner);
+        const teamB = continentalPool.find(t => t.id === prevClWinner);
         if (teamA && teamB) {
             intercontinentalFixtures = [{
                 week: 2,
@@ -366,13 +368,13 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
         }
     }
 
-    const recopaFixtures = generateRecopaSudamericanaFixtures(prevLibWinner, prevSudWinner, allTeams, 3);
+    const recopaFixtures = generateRecopaSudamericanaFixtures(prevLibWinner, prevSudWinner, continentalPool, 3);
 
     // 4b. UEFA Super Cup (W1): Campeón Champions vs Campeón Europa League
     const uefaSuperCupFixtures: Match[] = [];
     {
-        const clTeam = allTeams.find(t => t.id === prevClWinner) || clTeams[0];
-        const elTeam = (prevElWinner ? allTeams.find(t => t.id === prevElWinner && t.id !== clTeam?.id) : undefined)
+        const clTeam = continentalPool.find(t => t.id === prevClWinner) || clTeams[0];
+        const elTeam = (prevElWinner ? continentalPool.find(t => t.id === prevElWinner && t.id !== clTeam?.id) : undefined)
             || elTeams.find(t => t.id !== clTeam?.id);
         if (clTeam && elTeam) {
             uefaSuperCupFixtures.push({

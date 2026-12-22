@@ -555,7 +555,7 @@ export function handleCupProgression(
             const ffMatches = justPlayedMatches.filter(m => m.competition === ff.comp);
             if (ffMatches.length > 0) {
                 const prevRoundsCount = cupObj.rounds?.length || 0;
-                const advanced = advanceCupRound(cupObj, teams, 19, updatedSchedule, season);
+                const advanced = advanceCupRound(cupObj, teams, Math.max(19, newWeek + 1), updatedSchedule, season);
                 updatedCups[ff.key] = advanced;
                 if (advanced.rounds.length > prevRoundsCount) {
                     const newRound = advanced.rounds[advanced.rounds.length - 1];

@@ -1,32 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { getGlobalLeaderboardWithUserRank, LeaderboardEntry } from '../../services/leaderboard';
-import { Trophy, User, Globe } from 'lucide-react';
+import { Trophy, Globe } from 'lucide-react';
 import { LoadingSpinner } from '../icons';
 import { BottomSheet, EmptyState } from '../screens/transfers/TransferUI';
+import { CountryFlag } from '../common/CountryFlag';
+import { PresidentCrestAvatar } from '../common/PresidentCrestAvatar';
 
 interface LeaderboardModalProps {
     onClose: () => void;
 }
-
-const FLAG_MAP: Record<string, string> = {
-    Argentina: '🇦🇷',
-    España: '🇪🇸',
-    Brasil: '🇧🇷',
-    Alemania: '🇩🇪',
-    Italia: '🇮🇹',
-    Inglaterra: '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
-    Francia: '🇫🇷',
-    Uruguay: '🇺🇾',
-    Colombia: '🇨🇴',
-    Chile: '🇨🇱',
-    México: '🇲🇽',
-    Portugal: '🇵🇹',
-    'Países Bajos': '🇳🇱',
-    Paraguay: '🇵🇾',
-    Perú: '🇵🇪',
-    Ecuador: '🇪🇨',
-    'Estados Unidos': '🇺🇸',
-};
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({ onClose }) => {
     const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
@@ -60,7 +42,6 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({ onClose }) =
                 : rank === 3
                 ? 'bg-amber-700/20 text-amber-400 border-amber-700/40'
                 : 'bg-white/5 text-slate-300 border-white/10';
-        const flag = entry.nationality ? FLAG_MAP[entry.nationality] : undefined;
 
         return (
             <div
@@ -76,20 +57,20 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({ onClose }) =
                         #{rank}
                     </span>
 
-                    <div className="w-10 h-10 rounded-full border border-white/20 bg-black/40 overflow-hidden flex items-center justify-center shrink-0">
-                        {entry.avatarUrl ? (
-                            <img src={entry.avatarUrl} alt={entry.managerName} className="w-full h-full object-cover" />
-                        ) : (
-                            <User className="w-5 h-5 text-slate-300" />
-                        )}
-                    </div>
+                    <PresidentCrestAvatar
+                        name={entry.managerName}
+                        photo={entry.avatarUrl}
+                        level={entry.presidentLevel}
+                        progress={100}
+                        size="sm"
+                    />
 
                     <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                             <h4 className="text-white font-bold text-xs sm:text-sm truncate">
                                 {entry.managerName}
                             </h4>
-                            {flag && <span title={entry.nationality}>{flag}</span>}
+                            {entry.nationality && <CountryFlag country={entry.nationality} size="xs" />}
                             <span className="text-xs font-black text-[var(--apex-gold)] bg-amber-500/15 px-1.5 py-0.5 rounded border border-amber-500/30 shrink-0">
                                 Nv. {entry.presidentLevel}
                             </span>
