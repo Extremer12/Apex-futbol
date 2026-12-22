@@ -28,7 +28,7 @@ import {
 import { generateClubMembership, applyMembershipEventBoost } from './membership';
 import { generateCoachMarket } from './coaching';
 import { generateStaffMarket, generateScoutMarket, getGlobalScoutDirectorEffect } from './staffService';
-import { awardPresidentXp, getPresidentialStyleModifiers } from './presidentialProgression';
+import { awardPresidentXp, getPresidentialStyleModifiers, getTrophyXpReward } from './presidentialProgression';
 import { formatDate, formatCurrency } from '../utils';
 import { evaluateAchievements } from './achievementService';
 import { buildSeasonCompetitions } from './competitionFactory';
@@ -488,9 +488,13 @@ export function startNewSeason(currentState: GameState): GameState {
         seasonHistory: updatedSeasonHistory
     });
 
-    const seasonXpGain = 50 + (userSeasonTrophies.length * 120) + (newlyFulfilledPromisesCount * 45);
+    const trophyXpGain = userSeasonTrophies.reduce(
+        (sum, t) => sum + getTrophyXpReward(t.name, t.type),
+        0
+    );
+    const seasonXpGain = 10 + trophyXpGain + (newlyFulfilledPromisesCount * 8);
     const updatedProfileWithXp = currentState.playerProfile
-        ? awardPresidentXp(currentState.playerProfile, seasonXpGain)
+        ? awardPresidentXp(currentState.playerProfile, seasonXpGain, currentState.gameMode)
         : undefined;
 
     const userTierChange = tierChanges.find(tc => tc.isUserClub);

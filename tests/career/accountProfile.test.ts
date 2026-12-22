@@ -37,3 +37,33 @@ test('BLOQUE 1: Single official president profile persists per account and prese
     assert.equal(loaded.trophiesTotal, 4);
     assert.equal(loaded.style, 'Canterano');
 });
+
+test('BLOQUE 2: 100 presidential levels slow curve, all clubs unlocked, and FREE mode awards 0 XP', async () => {
+    const {
+        PRESIDENT_LEVELS,
+        getPresidentLevelInfo,
+        getClubRequiredLevel,
+        awardPresidentXp,
+        getTrophyXpReward,
+    } = await import('../../services/presidentialProgression');
+
+    assert.equal(PRESIDENT_LEVELS.length, 100, 'Must have 100 presidential levels');
+    assert.equal(PRESIDENT_LEVELS[0].level, 1);
+    assert.equal(PRESIDENT_LEVELS[99].level, 100);
+    assert.ok(PRESIDENT_LEVELS[4].minXp >= 100 && PRESIDENT_LEVELS[4].minXp <= 180, 'Lv.5 ~2 seasons (~130 XP)');
+    assert.ok(PRESIDENT_LEVELS[14].minXp >= 900 && PRESIDENT_LEVELS[14].minXp <= 1300, 'Lv.15 ~12-15 seasons');
+    assert.ok(PRESIDENT_LEVELS[99].minXp >= 30_000 && PRESIDENT_LEVELS[99].minXp <= 50_000, 'Lv.100 clean non-million cap');
+
+    assert.equal(getClubRequiredLevel('Top'), 1);
+    assert.equal(getClubRequiredLevel('Mid'), 1);
+    assert.equal(getClubRequiredLevel('Lower'), 1);
+
+    assert.equal(getTrophyXpReward('Copa Libertadores', 'cup'), 60);
+    assert.equal(getTrophyXpReward('Mundial de Clubes FIFA', 'cup'), 80);
+    assert.equal(getTrophyXpReward('LaLiga EA Sports', 'league'), 30);
+    assert.equal(getTrophyXpReward('Supercopa Argentina', 'cup'), 8);
+
+    const freeProfile = awardPresidentXp({ name: 'Sandbox', experience: 50 }, 100, 'FREE');
+    assert.equal(freeProfile.experience, 50, 'FREE mode never awards official XP');
+    assert.equal(getPresidentLevelInfo(0).level, 1);
+});

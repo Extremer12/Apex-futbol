@@ -85,7 +85,7 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 : undefined;
 
             const styleMods = getPresidentialStyleModifiers(state.playerProfile?.style);
-            const xpReward = 15 + styleMods.youthPromotionXpBonus;
+            const xpReward = 2 + styleMods.youthPromotionXpBonus;
             const approvalBoost = styleMods.id === 'Canterano' ? 2 : 0;
 
             return {
@@ -94,7 +94,7 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 allTeams: newAllTeams,
                 youthAcademy: newAcademy,
                 coachReport: updatedCoachReport,
-                playerProfile: awardPresidentXp(state.playerProfile, xpReward),
+                playerProfile: awardPresidentXp(state.playerProfile, xpReward, state.gameMode),
                 fanApproval: approvalBoost > 0 ? {
                     ...state.fanApproval,
                     rating: Math.min(100, (state.fanApproval?.rating || 60) + approvalBoost)
@@ -149,7 +149,7 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
             };
 
             const styleMods = getPresidentialStyleModifiers(state.playerProfile?.style);
-            const xpReward = 15 + styleMods.youthPromotionXpBonus;
+            const xpReward = 2 + styleMods.youthPromotionXpBonus;
             const approvalBoost = styleMods.id === 'Canterano' ? 2 : 0;
 
             return {
@@ -158,7 +158,7 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 team: updatedTeam,
                 allTeams: updatedAllTeams,
                 coachReport: updatedCoachReport,
-                playerProfile: awardPresidentXp(state.playerProfile, xpReward),
+                playerProfile: awardPresidentXp(state.playerProfile, xpReward, state.gameMode),
                 fanApproval: approvalBoost > 0 ? {
                     ...state.fanApproval,
                     rating: Math.min(100, (state.fanApproval?.rating || 60) + approvalBoost)

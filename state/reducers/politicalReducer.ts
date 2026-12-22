@@ -27,7 +27,7 @@ export function handlePoliticalAction(state: GameState, action: PoliticalAction)
                 // President won re-election
                 return {
                     ...state,
-                    playerProfile: awardPresidentXp(state.playerProfile, 150),
+                    playerProfile: awardPresidentXp(state.playerProfile, 25, state.gameMode),
                     mandate: {
                         ...state.mandate,
                         currentYear: 1,
@@ -44,7 +44,7 @@ export function handlePoliticalAction(state: GameState, action: PoliticalAction)
                     newsFeed: [{
                         id: `election_won_${state.season}`,
                         headline: 'Reelección Presidencial Exitosa',
-                        body: `Los socios han hablado y confían en tu gestión. Comenzarás tu mandato número ${state.mandate.totalMandates + 1} con ${newApproval}% de aprobación (+150 XP).`,
+                        body: `Los socios han hablado y confían en tu gestión. Comenzarás tu mandato número ${state.mandate.totalMandates + 1} con ${newApproval}% de aprobación (+25 XP).`,
                         date: formatDate(state.currentDate),
                         type: 'achievement' as const,
                         sourceName: 'Comunicado Oficial'

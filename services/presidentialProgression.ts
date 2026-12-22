@@ -4,36 +4,43 @@ export interface PresidentLevelDef {
     level: number;
     minXp: number;
     title: string;
+    hierarchy: string;
     desc: string;
 }
 
-export const PRESIDENT_LEVELS: PresidentLevelDef[] = [
-    { level: 1, minXp: 0, title: 'Gestor Novato', desc: 'Dando los primeros pasos en la dirigencia deportiva.' },
-    { level: 2, minXp: 400, title: 'Dirigente Comunitario', desc: 'Respaldo barrial y confianza de socios cercanos.' },
-    { level: 3, minXp: 1000, title: 'Gestor Consolidado', desc: 'Capaz de liderar asambleas y proyectos a mediano plazo.' },
-    { level: 4, minXp: 1800, title: 'Estratega Institucional', desc: 'Experto en finanzas, estatutos y negociaciones.' },
-    { level: 5, minXp: 2800, title: 'Líder Político', desc: 'Gran peso en los comités de la liga y respeto gremial.' },
-    { level: 6, minXp: 4000, title: 'Gran Negociador', desc: 'Atracción de patrocinadores multinacionales y fichajes estelares.' },
-    { level: 7, minXp: 5500, title: 'Arquitecto Deportivo', desc: 'Construye proyectos competitivos sostenibles a largo plazo.' },
-    { level: 8, minXp: 7300, title: 'Referente de Liga', desc: 'Voz influyente en las decisiones de la federación.' },
-    { level: 9, minXp: 9500, title: 'Patriarca del Club', desc: 'Estatura histórica dentro de la institución.' },
-    { level: 10, minXp: 12000, title: 'Figura Nacional', desc: 'Reconocimiento unánime en todo el fútbol del país.' },
-    { level: 11, minXp: 14800, title: 'Estratega de Élite', desc: 'Domina mercados, finanzas y vestuarios de máxima presión.' },
-    { level: 12, minXp: 18000, title: 'Caudillo Institucional', desc: 'Respaldo masivo de la masa societaria tras múltiples ciclos.' },
-    { level: 13, minXp: 21500, title: 'Barón del Fútbol', desc: 'Poder real en las mesas ejecutivas del continente.' },
-    { level: 14, minXp: 25500, title: 'Figura Continental', desc: 'Respetado por federaciones y confederaciones.' },
-    { level: 15, minXp: 30000, title: 'Maestro de Dinastías', desc: 'Capaz de sostener hegemonías deportivas durante décadas.' },
-    { level: 16, minXp: 34800, title: 'Prócer del Deporte', desc: 'Su gestión se estudia como modelo institucional.' },
-    { level: 17, minXp: 40000, title: 'Embajador Mundial', desc: 'Presencia habitual en las grandes cumbres internacionales.' },
-    { level: 18, minXp: 45500, title: 'Arquitecto de Imperios', desc: 'Transforma clubes en potencias económicas y deportivas.' },
-    { level: 19, minXp: 51500, title: 'Leyenda Presidencial', desc: 'Su nombre está grabado en los anales del fútbol.' },
-    { level: 20, minXp: 58000, title: 'Icono Histórico', desc: 'Referencia obligada de toda una era del fútbol mundial.' },
-    { level: 21, minXp: 64500, title: 'Eminencia Global', desc: 'Autoridad moral y deportiva sin fronteras.' },
-    { level: 22, minXp: 71500, title: 'Titán Institucional', desc: 'Legado casi inigualable en trofeos y patrimonio.' },
-    { level: 23, minXp: 79000, title: 'Mito del Deporte', desc: 'Inmortal en la historia del fútbol internacional.' },
-    { level: 24, minXp: 87000, title: 'Inmortal del Fútbol', desc: 'Entre los dirigentes más grandes de todos los tiempos.' },
-    { level: 25, minXp: 96000, title: 'Leyenda Eterna APEX', desc: 'La cúspide absoluta de la dirigencia futbolística.' }
+const HIERARCHY_TIERS: Array<{ maxLevel: number; hierarchy: string; title: string; desc: string }> = [
+    { maxLevel: 10, hierarchy: 'I. Vocal de Comisión', title: 'Vocal de Comisión', desc: 'Dando los primeros pasos en la conducción institucional.' },
+    { maxLevel: 14, hierarchy: 'II. Dirigente de Base', title: 'Dirigente de Base', desc: 'Construyendo respaldo en el club y la asamblea.' },
+    { maxLevel: 24, hierarchy: 'III. Dirigente Nacional', title: 'Dirigente Nacional', desc: 'Reconocido en las comisiones y torneos del país.' },
+    { maxLevel: 34, hierarchy: 'IV. Referente Institucional', title: 'Referente Institucional', desc: 'Gestión sólida tras múltiples temporadas y mercados.' },
+    { maxLevel: 44, hierarchy: 'V. Caudillo Continental', title: 'Caudillo Continental', desc: 'Peso real en confederaciones y copas internacionales.' },
+    { maxLevel: 59, hierarchy: 'VI. Estratega de Élite', title: 'Estratega de Élite', desc: 'Domina finanzas, planteles y presiones de primer nivel.' },
+    { maxLevel: 69, hierarchy: 'VII. Arquitecto de Dinastías', title: 'Arquitecto de Dinastías', desc: 'Forja ciclos históricos ganadores durante décadas.' },
+    { maxLevel: 79, hierarchy: 'VIII. Embajador del Fútbol', title: 'Embajador del Fútbol', desc: 'Referencia obligada en las cumbres mundiales.' },
+    { maxLevel: 89, hierarchy: 'IX. Prócer Mundial', title: 'Prócer Mundial', desc: 'Trayectoria monumental en títulos y legado.' },
+    { maxLevel: 99, hierarchy: 'X. Inmortal del Deporte', title: 'Inmortal del Deporte', desc: 'Entre los dirigentes más grandes de la historia.' },
+    { maxLevel: 100, hierarchy: 'X. Leyenda Eterna APEX', title: 'Leyenda Eterna APEX', desc: 'La cúspide absoluta de la dirigencia futbolística.' },
 ];
+
+function computeMinXpForLevel(level: number): number {
+    if (level <= 1) return 0;
+    const x = level - 1;
+    // Calibrated slow curve: Lv.5 ≈ 130 XP (~2 seasons), Lv.15 ≈ 1,100 XP (~12-15 seasons),
+    // Lv.30 ≈ 3,800 XP (~40 seasons), Lv.50 ≈ 9,800 XP (~100 seasons), Lv.100 ≈ 36,000 XP (~300+ seasons)
+    return Math.round((25 * x + 2.8 * x * x + 0.008 * x * x * x) / 5) * 5;
+}
+
+export const PRESIDENT_LEVELS: PresidentLevelDef[] = Array.from({ length: 100 }, (_, idx) => {
+    const level = idx + 1;
+    const tier = HIERARCHY_TIERS.find(t => level <= t.maxLevel) || HIERARCHY_TIERS[HIERARCHY_TIERS.length - 1];
+    return {
+        level,
+        minXp: computeMinXpForLevel(level),
+        title: tier.title,
+        hierarchy: tier.hierarchy,
+        desc: tier.desc,
+    };
+});
 
 export interface PresidentialStyleModifiers {
     id: 'Equilibrado' | 'Canterano' | 'Galáctico' | 'Pragmático';
@@ -66,12 +73,12 @@ const STYLE_MODIFIERS_MAP: Record<PresidentialStyleModifiers['id'], Presidential
         operationalCostMultiplier: 1,
         merchandisingMultiplier: 1,
         youthBonus: 3,
-        youthPromotionXpBonus: 15,
+        youthPromotionXpBonus: 3,
         starSigningApprovalBonus: 0,
         xpWinMultiplier: 1,
         winConfidenceBonus: 0,
         lossConfidenceBuffer: 0,
-        perkSummary: '+3 potencial en nuevos juveniles · +15 XP por promoción'
+        perkSummary: '+3 potencial en nuevos juveniles · +3 XP extra por promoción'
     },
     Galáctico: {
         id: 'Galáctico',
@@ -133,10 +140,19 @@ export const getPresidentLevelInfo = (rawXp: number = 0) => {
     };
 };
 
-export const getClubRequiredLevel = (tier: Team['tier']): number => {
-    if (tier === 'Top') return 4;
-    if (tier === 'Mid') return 2;
+export const getClubRequiredLevel = (_tier: Team['tier']): number => {
+    // All clubs are open for presidential election regardless of prestige level
     return 1;
+};
+
+export const getTrophyXpReward = (name: string, type: 'league' | 'cup' = 'cup'): number => {
+    const n = (name || '').toLowerCase();
+    if (/mundial de clubes|club world cup|intercontinental/.test(n)) return 80;
+    if (/libertadores|champions league/.test(n)) return 60;
+    if (/supercopa|recopa|community shield|cruyff shield|trophee|trophée|campeon de campeones|campeón de campeones|trofeo de campeones|supertaca|supertaça|superliga/.test(n)) return 8;
+    if (/ascenso|reducido|playoff|promocion|promoción|championship|segunda|serie b|2\. bundesliga|ligue 2|primera b|intermedia|expansión|eerstedivisie|portugal 2/.test(n)) return 20;
+    if (type === 'league' || /apertura|clausura|liga|premier|bundesliga|serie a|ligue 1|brasileir|eredivisie|primeira|mls/.test(n)) return 30;
+    return 15; // National cup / Europa League / Sudamericana
 };
 
 export const calculateBaselinePresidentXp = (state: GameState): number => {
@@ -155,15 +171,23 @@ export const calculateBaselinePresidentXp = (state: GameState): number => {
         draws += currentRow.drawn || 0;
     }
 
-    const trophies = state.team.trophyCabinet?.length || 0;
+    const trophyXp = (state.team.trophyCabinet || []).reduce(
+        (sum, t) => sum + getTrophyXpReward(t.name, t.type),
+        0
+    );
     const fulfilledPromises = (state.electoralPromises || []).filter(p => p.fulfilled).length;
     const completedMandates = Math.max(0, (state.mandate?.totalMandates || 1) - 1);
 
-    return (wins * 8) + (draws * 3) + (trophies * 90) + (fulfilledPromises * 35) + (completedMandates * 120);
+    return (wins * 2) + (draws * 1) + trophyXp + (fulfilledPromises * 8) + (completedMandates * 25);
 };
 
-export const awardPresidentXp = (profile: PlayerProfile | undefined, delta: number): PlayerProfile => {
+export const awardPresidentXp = (
+    profile: PlayerProfile | undefined,
+    delta: number,
+    gameMode?: GameState['gameMode']
+): PlayerProfile => {
     const base: PlayerProfile = profile || { name: 'Presidente', experience: 0 };
+    if (gameMode === 'FREE') return base;
     const nextXp = Math.max(0, Math.round((base.experience || 0) + delta));
     return {
         ...base,

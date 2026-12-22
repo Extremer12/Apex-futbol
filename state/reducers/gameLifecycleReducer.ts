@@ -348,14 +348,14 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 if (myScore > oppScore || (myScore === oppScore && penWon)) {
                     matchOutcome = 'win';
                     beatTopRival = oppTeam?.tier === 'Top';
-                    matchXpDelta = Math.round(15 * styleMods.xpWinMultiplier);
+                    matchXpDelta = Math.max(2, Math.round(2 * styleMods.xpWinMultiplier));
                     adjustedConfidence = Math.min(100, adjustedConfidence + styleMods.winConfidenceBonus);
                 } else if (myScore === oppScore) {
                     matchOutcome = 'draw';
-                    matchXpDelta = 5;
+                    matchXpDelta = 1;
                 } else {
                     matchOutcome = 'loss';
-                    matchXpDelta = 2;
+                    matchXpDelta = 0;
                     adjustedConfidence = Math.max(0, Math.min(100, adjustedConfidence + styleMods.lossConfidenceBuffer));
                 }
             }
@@ -691,7 +691,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 },
                 boardConfidence: finalBoardConfidence,
                 playerProfile: matchXpDelta > 0
-                    ? awardPresidentXp(state.playerProfile, matchXpDelta)
+                    ? awardPresidentXp(state.playerProfile, matchXpDelta, state.gameMode)
                     : state.playerProfile,
                 incomingOffers: sanitizeIncomingOffers(
                     [...state.incomingOffers, ...newOffers],

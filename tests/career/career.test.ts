@@ -784,10 +784,10 @@ test('55. Presidential Profile: XP progression, style gameplay effects & club sw
     const xpBeforePromo = state.playerProfile?.experience || 0;
     const prospect = state.youthAcademy[0];
     state = gameReducer(state, { type: 'PROMOTE_YOUTH', payload: prospect.id })!;
-    assert.equal(state.playerProfile?.experience, xpBeforePromo + 30, 'Canterano grants +30 XP on youth promotion');
+    assert.equal(state.playerProfile?.experience, xpBeforePromo + 5, 'Canterano grants +5 XP on youth promotion (2 base + 3 bonus)');
 
     state = gameReducer(state, { type: 'ELECTION_RESULT', payload: { won: true, newApproval: 80 } })!;
-    assert.equal(state.playerProfile?.experience, xpBeforePromo + 30 + 150, 'Election win grants +150 XP');
+    assert.equal(state.playerProfile?.experience, xpBeforePromo + 5 + 25, 'Election win grants +25 XP');
     const levelInfo = getPresidentLevelInfo(state.playerProfile?.experience || 0);
     assert.ok(levelInfo.level >= 1 && levelInfo.progress >= 0);
 
