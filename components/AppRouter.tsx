@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { PlayerProfile, Team, ElectoralPromise } from '../types';
+import { PlayerProfile, Team, ElectoralPromise, GameMode } from '../types';
 import type { ElectionResponse } from '../services/gameLogic';
 import { useGameStore } from '../state/gameStore';
 import { StartScreen } from './gameflow/StartScreen';
@@ -29,9 +29,15 @@ export type AppState = 'START_SCREEN' | 'LOAD_GAME' | 'PROFILE_CREATION' | 'TEAM
 interface AppRouterProps {
     appState: AppState;
     playerProfile: PlayerProfile | null;
+    officialProfile: PlayerProfile | null;
+    isEditingProfile?: boolean;
     selectedTeam: Team | null;
     electionResult: ElectionResponse | null;
+    onNewGameWithMode: (mode: GameMode) => void;
     onNewGame: () => void;
+    onOpenProfileSetup: () => void;
+    onEditProfile: () => void;
+    onCancelProfileEdit: () => void;
     onLoadGameScreen: () => void;
     onBackToStart?: () => void;
     onLoadGame: (id: string, isCloud?: boolean) => Promise<void> | void;
@@ -64,9 +70,15 @@ const GameOverSlot: React.FC<{
 export const AppRouter: React.FC<AppRouterProps> = ({
     appState,
     playerProfile,
+    officialProfile,
+    isEditingProfile = false,
     selectedTeam,
     electionResult,
+    onNewGameWithMode,
     onNewGame,
+    onOpenProfileSetup,
+    onEditProfile,
+    onCancelProfileEdit,
     onLoadGameScreen,
     onBackToStart,
     onLoadGame,
@@ -82,7 +94,15 @@ export const AppRouter: React.FC<AppRouterProps> = ({
     const renderContent = () => {
         switch (appState) {
             case 'START_SCREEN':
-                return <StartScreen onNewGame={onNewGame} onLoadGameScreen={onLoadGameScreen} />;
+                return (
+                    <StartScreen
+                        officialProfile={officialProfile}
+                        onNewGameWithMode={onNewGameWithMode}
+                        onOpenProfileSetup={onOpenProfileSetup}
+                        onEditProfile={onEditProfile}
+                        onLoadGameScreen={onLoadGameScreen}
+                    />
+                );
 
             case 'LOAD_GAME':
                 return <LoadGameScreen onLoadGame={onLoadGame} onBack={onBackToStart || (() => onNewGame())} />;
@@ -97,7 +117,14 @@ export const AppRouter: React.FC<AppRouterProps> = ({
                 );
 
             case 'PROFILE_CREATION':
-                return <ProfileCreation onProfileCreate={onProfileCreate} />;
+                return (
+                    <ProfileCreation
+                        onProfileCreate={onProfileCreate}
+                        initialProfile={officialProfile}
+                        isEditing={isEditingProfile}
+                        onCancel={isEditingProfile ? onCancelProfileEdit : undefined}
+                    />
+                );
 
             case 'TEAM_SELECTION':
                 if (!playerProfile) {

@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect } from 'react';
-import { Team, PlayerProfile, NewsItem, ElectoralPromise } from './types';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Team, PlayerProfile, NewsItem, ElectoralPromise, GameMode } from './types';
+import { getOfficialPresidentProfile, saveOfficialPresidentProfile } from './services/accountProfileService';
 import { useGameStore, ensureGameReducerLoaded } from './state/gameStore';
 import { useTeamSlice, useFinancesSlice, useCalendarSlice } from './state/selectors';
 import { loadTeamCatalog } from './services/teamCatalogRegistry';
@@ -8,7 +9,7 @@ import { loadTeamCatalog } from './services/teamCatalogRegistry';
 import { NotificationProvider, useNotification } from './contexts/NotificationContext';
 import { ModalProvider, useModal } from './contexts/ModalContext';
 import { ToastProvider } from './components/common/ToastProvider';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 // Router & Lazy Layout (MainLayout deferred until GAME_ACTIVE)
 import { AppRouter } from './components/AppRouter';
@@ -69,6 +70,29 @@ const SeasonEndModalContainer: React.FC<{
 });
 
 function AppLogic() {
+    const { user, profile: cloudAuthProfile } = useAuth();
+    const [officialProfile, setOfficialProfile] = useState<PlayerProfile | null>(() => getOfficialPresidentProfile(null));
+    const [isEditingProfile, setIsEditingProfile] = useState(false);
+
+    useEffect(() => {
+        const stored = getOfficialPresidentProfile(user?.id);
+        if (stored) {
+            setOfficialProfile(stored);
+            return;
+        }
+        if (user && cloudAuthProfile?.full_name) {
+            const hydrated = saveOfficialPresidentProfile({
+                name: cloudAuthProfile.full_name,
+                nationality: 'Argentina',
+                age: 38,
+                style: 'Equilibrado',
+                experience: 0,
+                photo: cloudAuthProfile.avatar_url || undefined,
+            }, user.id);
+            setOfficialProfile(hydrated);
+        }
+    }, [user?.id, cloudAuthProfile?.full_name, cloudAuthProfile?.avatar_url]);
+
     // Atomic Zustand selectors (AppLogic NEVER subscribes to full `s => s.gameState`)
     const appState = useGameStore(s => s.appState);
     const setAppState = useGameStore(s => s.setAppState);
@@ -155,9 +179,47 @@ function AppLogic() {
         resetSaveState();
         setMatchPhase('PRE');
         setPendingResults(null);
-        setAppState('PROFILE_CREATION');
+        if (officialProfile) {
+            setPlayerProfile({ ...officialProfile, gameMode: officialProfile.gameMode || 'REALISTIC' });
+            setAppState('TEAM_SELECTION');
+        } else {
+            setIsEditingProfile(false);
+            setAppState('PROFILE_CREATION');
+        }
         void preloadGameRuntime();
-    }, [resetGameData, resetSaveState, setMatchPhase, setPendingResults, setAppState]);
+    }, [officialProfile, resetGameData, resetSaveState, setMatchPhase, setPendingResults, setPlayerProfile, setAppState]);
+
+    const handleNewGameWithMode = useCallback((mode: GameMode) => {
+        const base = officialProfile || getOfficialPresidentProfile(user?.id);
+        if (!base) {
+            setIsEditingProfile(false);
+            setAppState('PROFILE_CREATION');
+            return;
+        }
+        resetGameData();
+        resetSaveState();
+        setMatchPhase('PRE');
+        setPendingResults(null);
+        const nextProfile: PlayerProfile = { ...base, gameMode: mode };
+        setPlayerProfile(nextProfile);
+        setAppState('TEAM_SELECTION');
+        void preloadGameRuntime();
+    }, [officialProfile, user?.id, resetGameData, resetSaveState, setMatchPhase, setPendingResults, setPlayerProfile, setAppState]);
+
+    const handleOpenProfileSetup = useCallback(() => {
+        setIsEditingProfile(false);
+        setAppState('PROFILE_CREATION');
+    }, [setAppState]);
+
+    const handleEditProfile = useCallback(() => {
+        setIsEditingProfile(true);
+        setAppState('PROFILE_CREATION');
+    }, [setAppState]);
+
+    const handleCancelProfileEdit = useCallback(() => {
+        setIsEditingProfile(false);
+        setAppState('START_SCREEN');
+    }, [setAppState]);
 
     const handleLoadGame = useCallback(async (id: string, isCloud?: boolean) => {
         await preloadGameRuntime();
@@ -171,9 +233,12 @@ function AppLogic() {
     }, [performLoadGame, performLoadCloudGame, setPlayerProfile, setAppState]);
 
     const handleProfileCreate = useCallback((profile: PlayerProfile) => {
-        setPlayerProfile(profile);
-        setAppState('TEAM_SELECTION');
-    }, [setPlayerProfile, setAppState]);
+        const saved = saveOfficialPresidentProfile(profile, user?.id);
+        setOfficialProfile(saved);
+        setPlayerProfile(saved);
+        setIsEditingProfile(false);
+        setAppState('START_SCREEN');
+    }, [user?.id, setPlayerProfile, setAppState]);
 
     const handleTeamSelect = useCallback((team: Team) => {
         setSelectedTeam(team);
@@ -336,9 +401,15 @@ function AppLogic() {
             <AppRouter
                 appState={appState}
                 playerProfile={playerProfile}
+                officialProfile={officialProfile}
+                isEditingProfile={isEditingProfile}
                 selectedTeam={selectedTeam}
                 electionResult={electionResult}
+                onNewGameWithMode={handleNewGameWithMode}
                 onNewGame={handleNewGame}
+                onOpenProfileSetup={handleOpenProfileSetup}
+                onEditProfile={handleEditProfile}
+                onCancelProfileEdit={handleCancelProfileEdit}
                 onLoadGameScreen={() => setAppState('LOAD_GAME')}
                 onBackToStart={() => setAppState('START_SCREEN')}
                 onLoadGame={handleLoadGame}

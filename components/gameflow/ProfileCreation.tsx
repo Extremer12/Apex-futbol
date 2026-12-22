@@ -1,10 +1,17 @@
 import React, { useState, useRef } from 'react';
 import { GameMode, PlayerProfile } from '../../types';
-import { User, Calendar, Globe, ChevronDown, Camera } from 'lucide-react';
+import { User, Calendar, Globe, ChevronDown, Camera, ArrowLeft } from 'lucide-react';
+import { optimizePresidentPhotoDataUrl } from '../../services/accountProfileService';
+import { getPresidentialStyleModifiers } from '../../services/presidentialProgression';
 
 interface ProfileCreationProps {
     onProfileCreate: (profile: PlayerProfile) => void;
+    initialProfile?: PlayerProfile | null;
+    isEditing?: boolean;
+    onCancel?: () => void;
 }
+
+const PRESIDENTIAL_STYLES = ['Equilibrado', 'Canterano', 'Galáctico', 'Pragmático'] as const;
 
 const NATIONALITIES = [
     { name: 'Argentina', flag: '🇦🇷' },
@@ -33,22 +40,30 @@ const NATIONALITIES = [
     { name: 'Venezuela', flag: '🇻🇪' },
 ];
 
-export const ProfileCreation: React.FC<ProfileCreationProps> = ({ onProfileCreate }) => {
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
-    const [age, setAge] = useState<number | string>(38);
-    const [nationality, setNationality] = useState('Argentina');
-    const gameMode: GameMode = 'REALISTIC';
-    const [photo, setPhoto] = useState<string | null>(null);
+export const ProfileCreation: React.FC<ProfileCreationProps> = ({
+    onProfileCreate,
+    initialProfile,
+    isEditing = false,
+    onCancel,
+}) => {
+    const splitName = (initialProfile?.name || '').trim().split(/\s+/);
+    const [firstName, setFirstName] = useState(initialProfile?.firstName || splitName[0] || '');
+    const [lastName, setLastName] = useState(initialProfile?.lastName || splitName.slice(1).join(' ') || '');
+    const [age, setAge] = useState<number | string>(initialProfile?.age || 38);
+    const [nationality, setNationality] = useState(initialProfile?.nationality || 'Argentina');
+    const [style, setStyle] = useState<string>(initialProfile?.style || 'Equilibrado');
+    const gameMode: GameMode = initialProfile?.gameMode || 'REALISTIC';
+    const [photo, setPhoto] = useState<string | null>(initialProfile?.photo || null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
             const reader = new FileReader();
-            reader.onload = () => {
+            reader.onload = async () => {
                 if (typeof reader.result === 'string') {
-                    setPhoto(reader.result);
+                    const optimized = await optimizePresidentPhotoDataUrl(reader.result);
+                    setPhoto(optimized);
                 }
             };
             reader.readAsDataURL(file);
@@ -77,22 +92,19 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({ onProfileCreat
         const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
         if (fullName) {
             const parsedAge = parseInt(String(age), 10) || 38;
-            const profileData = { 
+            const profileData: PlayerProfile = {
+                ...(initialProfile || {}),
                 name: fullName,
                 firstName: firstName.trim(),
                 lastName: lastName.trim(),
                 age: Math.max(18, Math.min(85, parsedAge)),
                 nationality,
                 country: nationality,
+                style,
                 gameMode,
-                experience: 0,
-                photo: photo || undefined 
+                experience: initialProfile?.experience ?? 0,
+                photo: photo || undefined
             };
-            try {
-                localStorage.setItem('apex_last_player_profile', JSON.stringify(profileData));
-            } catch (e) {
-                // Quota fallback if base64 photo is large
-            }
             onProfileCreate(profileData);
         }
     };
@@ -117,18 +129,22 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({ onProfileCreat
             {/* Content */}
             <div className="relative z-10 flex flex-col min-h-screen">
                 {/* Header */}
-                <div className="text-center pt-8 pb-4 px-6">
-                    <h1 className="text-lg font-extrabold tracking-[0.2em] uppercase text-white mb-1">Crea Tu Perfil</h1>
-                    <p className="text-[10px] font-semibold tracking-[0.15em] uppercase" style={{ color: 'var(--apex-text-secondary)' }}>
-                        Construye tu legado. Lidera tu club.
+                <div className="text-center pt-8 pb-4 px-6 relative">
+                    {isEditing && onCancel && (
+                        <button
+                            type="button"
+                            onClick={onCancel}
+                            className="absolute left-5 top-8 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <ArrowLeft className="w-3.5 h-3.5" /> Volver
+                        </button>
+                    )}
+                    <h1 className="text-lg font-extrabold tracking-[0.2em] uppercase text-white mb-1">
+                        {isEditing ? 'Editar Perfil Presidencial' : 'Tu Perfil Presidencial Oficial'}
+                    </h1>
+                    <p className="text-xs font-semibold tracking-wider uppercase" style={{ color: 'var(--apex-text-secondary)' }}>
+                        {isEditing ? 'Actualizá tu identidad sin perder tu nivel ni historial.' : 'Crealo una sola vez para toda tu cuenta y carreras.'}
                     </p>
-                    {/* Step indicator */}
-                    <div className="flex items-center justify-center gap-2 mt-4">
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--apex-gold)' }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--apex-text-muted)', opacity: 0.3 }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--apex-text-muted)', opacity: 0.3 }} />
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--apex-text-muted)', opacity: 0.3 }} />
-                    </div>
                 </div>
 
                 {/* Main Card */}
@@ -136,14 +152,11 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({ onProfileCreat
                     <form onSubmit={handleSubmit} className="flex-1 flex flex-col">
                         <div className="apex-card p-6 flex-1 flex flex-col animate-scale-in">
                             {/* Card Header */}
-                            <div className="text-center mb-6">
-                                <p className="text-[10px] font-bold tracking-[0.2em] uppercase mb-1" style={{ color: 'var(--apex-gold)' }}>
-                                    Paso 1 de 4
+                            <div className="text-center mb-5">
+                                <p className="text-xs font-bold tracking-[0.18em] uppercase mb-1" style={{ color: 'var(--apex-gold)' }}>
+                                    {isEditing ? 'Perfil de Cuenta' : 'Registro Único de Presidente'}
                                 </p>
-                                <h2 className="text-xl font-extrabold text-white tracking-tight uppercase">Perfil de Presidente</h2>
-                                <p className="text-xs mt-1" style={{ color: 'var(--apex-text-secondary)' }}>
-                                    Define tu identidad. Comienza tu viaje.
-                                </p>
+                                <h2 className="text-xl font-extrabold text-white tracking-tight uppercase">Identidad Presidencial</h2>
                             </div>
 
                             {/* Avatar Picker */}
@@ -287,6 +300,35 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({ onProfileCreat
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Filosofía Presidencial */}
+                                <div>
+                                    <label className="block text-xs font-bold tracking-[0.12em] uppercase mb-1.5 text-white">
+                                        Filosofía de Gestión
+                                    </label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {PRESIDENTIAL_STYLES.map((s) => {
+                                            const active = style === s;
+                                            return (
+                                                <button
+                                                    key={s}
+                                                    type="button"
+                                                    onClick={() => setStyle(s)}
+                                                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                                        active
+                                                            ? 'bg-amber-500/15 border-amber-400/60 text-white'
+                                                            : 'bg-white/[0.03] border-white/10 text-slate-300 hover:border-white/25'
+                                                    }`}
+                                                >
+                                                    <div className="text-xs font-black uppercase tracking-wider">{s}</div>
+                                                    <div className="text-xs text-slate-300 mt-0.5 leading-snug">
+                                                        {getPresidentialStyleModifiers(s).perkSummary}
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Submit Button */}
@@ -295,7 +337,7 @@ export const ProfileCreation: React.FC<ProfileCreationProps> = ({ onProfileCreat
                                 disabled={!isFormValid}
                                 className="apex-btn-gold mt-6 disabled:opacity-30 disabled:cursor-not-allowed"
                             >
-                                CONTINUAR
+                                {isEditing ? 'GUARDAR CAMBIOS' : 'GUARDAR PERFIL OFICIAL'}
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
                                 </svg>

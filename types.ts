@@ -380,6 +380,17 @@ export interface PlayerProfile {
   careerWins?: number;
   careerDraws?: number;
   careerLosses?: number;
+  accountProfileId?: string;
+  totalMatches?: number;
+  trophiesTotal?: number;
+  leagueTitles?: number;
+  cupTitles?: number;
+  continentalTitles?: number;
+  worldTitles?: number;
+  promotions?: number;
+  mandatesCompleted?: number;
+  clubsManaged?: string[];
+  updatedAt?: string;
 }
 
 export type NewsCategory = 'standard' | 'match' | 'transfer' | 'achievement' | 'warning' | 'institutional';

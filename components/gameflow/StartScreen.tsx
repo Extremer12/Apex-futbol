@@ -6,6 +6,9 @@ import { supabase } from '../../services/supabase';
 import { UserBadge } from '../auth/UserBadge';
 import { useAuth } from '../../contexts/AuthContext';
 import { motion } from 'framer-motion';
+import { GameMode, PlayerProfile } from '../../types';
+import { getPresidentLevelInfo } from '../../services/presidentialProgression';
+import { BottomSheet } from '../screens/transfers/TransferUI';
 import {
     Play,
     FolderOpen,
@@ -13,7 +16,11 @@ import {
     Trophy,
     Settings,
     Award,
-    ChevronRight
+    ChevronRight,
+    User,
+    Pencil,
+    Shield,
+    Sparkles
 } from 'lucide-react';
 
 const AuthModal = React.lazy(() => import('../auth/AuthModal').then(m => ({ default: m.AuthModal })));
@@ -23,16 +30,25 @@ const LeaderboardModal = React.lazy(() => import('../leaderboard/LeaderboardModa
 const CommunityPacksSection = React.lazy(() => import('../screens/settings/CommunityPacksSection').then(m => ({ default: m.CommunityPacksSection })));
 
 interface StartScreenProps {
-    onNewGame: () => void;
+    officialProfile: PlayerProfile | null;
+    onNewGameWithMode: (mode: GameMode) => void;
+    onOpenProfileSetup: () => void;
+    onEditProfile: () => void;
     onLoadGameScreen: () => void;
 }
 
 const GUEST_GATE_SESSION_KEY = 'apex_auth_gate_dismissed';
 
-export const StartScreen: React.FC<StartScreenProps> = ({ onNewGame, onLoadGameScreen }) => {
+export const StartScreen: React.FC<StartScreenProps> = ({
+    officialProfile,
+    onNewGameWithMode,
+    onOpenProfileSetup,
+    onEditProfile,
+    onLoadGameScreen,
+}) => {
     const { user, loading: authLoading } = useAuth();
     const [currentView, setCurrentView] = useState<'MENU' | 'PACKS'>('MENU');
-    const [modal, setModal] = useState<'achievements' | 'about' | 'leaderboard' | null>(null);
+    const [modal, setModal] = useState<'achievements' | 'about' | 'leaderboard' | 'mode_picker' | null>(null);
     const [showWelcomeGate, setShowWelcomeGate] = useState(false);
     const [hasSaves, setHasSaves] = useState(false);
     const [isCheckingSaves, setIsCheckingSaves] = useState(true);
@@ -52,6 +68,16 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onNewGame, onLoadGameS
             // Ignore storage restrictions
         }
     }, [authLoading, user]);
+
+    // Auto-open one-time Official President Profile creator right after login (or guest dismiss) if missing
+    useEffect(() => {
+        if (authLoading || showWelcomeGate) return;
+        if (!officialProfile) {
+            onOpenProfileSetup();
+        }
+    }, [authLoading, showWelcomeGate, officialProfile, onOpenProfileSetup]);
+
+    const levelInfo = officialProfile ? getPresidentLevelInfo(officialProfile.experience || 0) : null;
 
     const handleDismissWelcomeGate = () => {
         try {
@@ -115,6 +141,60 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onNewGame, onLoadGameS
                     />
                 )}
                 {modal === 'leaderboard' && <LeaderboardModal onClose={() => setModal(null)} />}
+                {modal === 'mode_picker' && (
+                    <BottomSheet
+                        open
+                        onClose={() => setModal(null)}
+                        size="md"
+                        title="Elegir Modalidad de Carrera"
+                    >
+                        <div className="space-y-3">
+                            <p className="text-xs text-slate-300 leading-relaxed">
+                                Tu presidente <strong className="text-white">{officialProfile?.name}</strong> liderará el nuevo club. Elegí cómo querés jugar esta carrera:
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setModal(null);
+                                    onNewGameWithMode('REALISTIC');
+                                }}
+                                className="w-full p-4 rounded-2xl border border-amber-400/50 bg-amber-500/10 hover:bg-amber-500/15 text-left transition-all cursor-pointer flex items-start gap-3"
+                            >
+                                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center shrink-0">
+                                    <Shield className="w-5 h-5 text-amber-300" />
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-black text-white uppercase">Modo Realista Oficial</span>
+                                        <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-500/25 text-amber-200">Oficial</span>
+                                    </div>
+                                    <p className="text-xs text-slate-200 mt-1">
+                                        Reglas de presupuesto, FFP y prestigio. Suma XP, títulos históricos y puntaje en el Ranking Mundial APEX.
+                                    </p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setModal(null);
+                                    onNewGameWithMode('FREE');
+                                }}
+                                className="w-full p-4 rounded-2xl border border-white/15 bg-white/[0.03] hover:bg-white/[0.07] text-left transition-all cursor-pointer flex items-start gap-3"
+                            >
+                                <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+                                    <Sparkles className="w-5 h-5 text-sky-300" />
+                                </div>
+                                <div className="min-w-0">
+                                    <span className="text-sm font-black text-white uppercase block">Modo Libre (Sandbox)</span>
+                                    <p className="text-xs text-slate-300 mt-1">
+                                        Fichajes y gestión sin restricciones. No afecta el Nivel Presidencial ni el Ranking Oficial.
+                                    </p>
+                                </div>
+                            </button>
+                        </div>
+                    </BottomSheet>
+                )}
             </Suspense>
 
             {/* Full-bleed stadium art + spotlight + film grain */}
@@ -179,10 +259,79 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onNewGame, onLoadGameS
                     transition={{ duration: 0.4, delay: 0.1, ease: 'easeOut' }}
                     className="space-y-2.5 pb-2"
                 >
+                    {/* Tarjeta Presidencial Oficial de Cuenta */}
+                    {officialProfile && levelInfo ? (
+                        <div className="apex-card p-3.5 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-[#121829]/95 to-[#0B101B]/95 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <div className="w-12 h-12 rounded-full border-2 border-[var(--apex-gold)] bg-black/50 overflow-hidden flex items-center justify-center shrink-0">
+                                    {officialProfile.photo ? (
+                                        <img src={officialProfile.photo} alt={officialProfile.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                        <User className="w-6 h-6 text-[var(--apex-gold)]" />
+                                    )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs font-black text-white truncate">{officialProfile.name}</span>
+                                        <span className="text-xs font-black text-[var(--apex-gold)] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 shrink-0">
+                                            Nv. {levelInfo.level}
+                                        </span>
+                                    </div>
+                                    <div className="text-xs text-slate-300 truncate">
+                                        {levelInfo.title} · {officialProfile.trophiesTotal || 0} títulos · {officialProfile.style || 'Equilibrado'}
+                                    </div>
+                                    <div className="mt-1.5 flex items-center gap-2">
+                                        <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                            <div
+                                                className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all"
+                                                style={{ width: `${levelInfo.progress}%` }}
+                                            />
+                                        </div>
+                                        <span className="text-xs font-bold text-slate-300 tabular-nums shrink-0">
+                                            {levelInfo.currentXp} XP
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onEditProfile}
+                                title="Editar Perfil Presidencial"
+                                className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">Editar</span>
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={onOpenProfileSetup}
+                            className="apex-card w-full p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/15 flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                            <div className="flex items-center gap-3 text-left">
+                                <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center shrink-0">
+                                    <User className="w-5 h-5 text-[var(--apex-gold)]" />
+                                </div>
+                                <div>
+                                    <div className="text-xs font-black uppercase text-white">Crear Perfil Presidencial</div>
+                                    <div className="text-xs text-slate-200">Configurá tu identidad oficial una sola vez</div>
+                                </div>
+                            </div>
+                            <ChevronRight className="w-5 h-5 text-[var(--apex-gold)] shrink-0" />
+                        </button>
+                    )}
+
                     {/* Nueva Partida - Primary Gold CTA with Shine */}
                     <button
                         type="button"
-                        onClick={onNewGame}
+                        onClick={() => {
+                            if (!officialProfile) {
+                                onOpenProfileSetup();
+                                return;
+                            }
+                            setModal('mode_picker');
+                        }}
                         className="apex-btn-gold apex-shine w-full !p-4 !rounded-2xl !justify-between group"
                     >
                         <div className="flex items-center gap-3.5 text-left">
