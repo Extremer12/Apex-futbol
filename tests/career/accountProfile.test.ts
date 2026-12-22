@@ -183,3 +183,79 @@ test('BLOQUE 4: calculateOfficialProfileScore weights international/league title
     assert.equal(withMandate - base, 60);
     assert.ok(withIntl > withLeague && withLeague > withSupercup);
 });
+
+test('SECURITY: New career isolates XP from officialProfile and repairs inflated legacy snapshots', async () => {
+    const { TEAMS } = await import('../../constants');
+    const { initializeGame } = await import('../../services/gameFactory');
+    const { mergeOfficialProfiles } = await import('../../services/careerAccumulator');
+    const { PackManifestValidator } = await import('../../services/resources/PackManifest');
+    const { sanitizeSvgContent } = await import('../../services/resources/PackManager');
+
+    const boca = TEAMS.find(t => t.id === 701)!;
+    const newCareer = initializeGame({
+        selectedTeam: boca,
+        playerProfile: {
+            name: 'Tester',
+            gameMode: 'REALISTIC',
+            experience: 9322,
+            careerSnapshots: {
+                old_career: {
+                    careerId: 'old_career',
+                    clubName: 'Manchester Utd',
+                    lastSeason: 2040,
+                    matches: 570,
+                    wins: 556,
+                    draws: 10,
+                    losses: 4,
+                    trophiesTotal: 78,
+                    leagueTitles: 14,
+                    cupTitles: 27,
+                    continentalTitles: 14,
+                    worldTitles: 23,
+                    promotions: 0,
+                    mandatesCompleted: 3,
+                    electionsWon: 3,
+                    clubsManaged: ['Manchester Utd'],
+                    peakNetWorth: 1000,
+                    xpEarned: 4702,
+                    updatedAt: new Date().toISOString(),
+                },
+            },
+        },
+    });
+    assert.equal(newCareer.playerProfile?.experience, 0, 'New career must start with isolated 0 XP');
+    assert.equal(newCareer.playerProfile?.careerSnapshots, undefined, 'New career must not embed global careerSnapshots');
+
+    const repaired = mergeOfficialProfiles(null, {
+        name: 'J J',
+        experience: 401473,
+        careerSnapshots: {
+            inflated_atleti: {
+                careerId: 'inflated_atleti',
+                clubName: 'Atlético Madrid',
+                lastSeason: 2029,
+                matches: 116,
+                wins: 100,
+                draws: 10,
+                losses: 6,
+                trophiesTotal: 6,
+                leagueTitles: 3,
+                cupTitles: 3,
+                continentalTitles: 0,
+                worldTitles: 0,
+                promotions: 0,
+                mandatesCompleted: 0,
+                electionsWon: 0,
+                clubsManaged: ['Atlético Madrid'],
+                peakNetWorth: 2000,
+                xpEarned: 200982,
+                updatedAt: new Date().toISOString(),
+            },
+        },
+    })!;
+    assert.equal(repaired.experience, 345, 'Inflated legacy/duplicated snapshot XP must be auto-repaired to canonical 345 XP');
+
+    assert.throws(() => PackManifestValidator.sanitizePath('http://insecure.example.com/logo.png'), /Security Violation/);
+    const cleanSvg = sanitizeSvgContent('<svg><use href="javascript:alert(1)"/><rect onload="alert(1)"/></svg>');
+    assert.ok(!cleanSvg.includes('<use') && !cleanSvg.includes('onload'));
+});

@@ -204,6 +204,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      get_public_president_profile: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: Json
+      }
       increment_pack_downloads: {
         Args: {
           pack_id: string

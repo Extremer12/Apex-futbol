@@ -355,6 +355,8 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
         playerProfile: playerProfile
             ? {
                 ...playerProfile,
+                experience: 0,
+                careerSnapshots: undefined,
                 style: playerProfile.style || electionOutcome?.suggestedStyle,
             }
             : undefined,

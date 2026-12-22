@@ -238,3 +238,88 @@ export async function getGlobalLeaderboardWithUserRank(limit = 50): Promise<{
         userRank: { rank: (count || entries.length) + 1, entry: mapped },
     };
 }
+
+/**
+ * Builds a fallback PlayerProfile immediately from a LeaderboardEntry so the UI opens with zero delay.
+ */
+export function buildProfileFromLeaderboardEntry(entry: LeaderboardEntry): PlayerProfile {
+    const otherCups = Math.max(
+        0,
+        (entry.trophiesCount || 0) - (entry.leagueTitles || 0) - (entry.internationalTitles || 0)
+    );
+    return {
+        name: entry.managerName || 'Presidente',
+        nationality: entry.nationality || 'Argentina',
+        photo: entry.avatarUrl,
+        style: 'Equilibrado',
+        experience: entry.presidentXp || 0,
+        careerWins: entry.winsCount || 0,
+        totalMatches: entry.winsCount || 0,
+        trophiesTotal: entry.trophiesCount || 0,
+        leagueTitles: entry.leagueTitles || 0,
+        continentalTitles: entry.internationalTitles || 0,
+        worldTitles: 0,
+        cupTitles: otherCups,
+        promotions: 0,
+        mandatesCompleted: entry.mandatesCompleted || 0,
+        electionsWon: entry.mandatesCompleted || 0,
+        clubsManaged: entry.teamName ? [entry.teamName] : [],
+        peakNetWorth: entry.clubValue || 0,
+    };
+}
+
+/**
+ * Fetches another president's full non-PII public profile (trophies, career breakdown, clubs & prestige).
+ */
+export async function getPublicPresidentProfile(entry: LeaderboardEntry): Promise<PlayerProfile> {
+    const fallback = buildProfileFromLeaderboardEntry(entry);
+    if (!entry.userId) return fallback;
+
+    try {
+        const supabase = await getSupabase();
+        const { data, error } = await supabase.rpc('get_public_president_profile', {
+            p_user_id: entry.userId,
+        });
+
+        if (error || !data || typeof data !== 'object') {
+            return fallback;
+        }
+
+        const raw = data as Record<string, any>;
+        const wins = typeof raw.careerWins === 'number' ? raw.careerWins : (entry.winsCount || 0);
+        const draws = typeof raw.careerDraws === 'number' ? raw.careerDraws : 0;
+        const losses = typeof raw.careerLosses === 'number' ? raw.careerLosses : 0;
+        const totalMatches = typeof raw.totalMatches === 'number'
+            ? raw.totalMatches
+            : wins + draws + losses;
+
+        return {
+            ...fallback,
+            name: typeof raw.managerName === 'string' && raw.managerName ? raw.managerName : fallback.name,
+            nationality: typeof raw.nationality === 'string' && raw.nationality ? raw.nationality : fallback.nationality,
+            photo: typeof raw.avatarUrl === 'string' && raw.avatarUrl ? raw.avatarUrl : fallback.photo,
+            age: typeof raw.age === 'number' ? raw.age : undefined,
+            style: typeof raw.style === 'string' && raw.style ? raw.style : fallback.style,
+            experience: typeof raw.presidentXp === 'number' ? raw.presidentXp : fallback.experience,
+            totalMatches,
+            careerWins: wins,
+            careerDraws: draws,
+            careerLosses: losses,
+            trophiesTotal: typeof raw.trophiesCount === 'number' ? raw.trophiesCount : fallback.trophiesTotal,
+            leagueTitles: typeof raw.leagueTitles === 'number' ? raw.leagueTitles : fallback.leagueTitles,
+            continentalTitles: typeof raw.continentalTitles === 'number' ? raw.continentalTitles : fallback.continentalTitles,
+            worldTitles: typeof raw.worldTitles === 'number' ? raw.worldTitles : 0,
+            cupTitles: typeof raw.cupTitles === 'number' ? raw.cupTitles : fallback.cupTitles,
+            promotions: typeof raw.promotions === 'number' ? raw.promotions : 0,
+            mandatesCompleted: typeof raw.mandatesCompleted === 'number' ? raw.mandatesCompleted : fallback.mandatesCompleted,
+            electionsWon: typeof raw.electionsWon === 'number' ? raw.electionsWon : fallback.electionsWon,
+            peakNetWorth: typeof raw.peakNetWorth === 'number' ? raw.peakNetWorth : fallback.peakNetWorth,
+            clubsManaged: Array.isArray(raw.clubsManaged) ? raw.clubsManaged : fallback.clubsManaged,
+            careerSnapshots: raw.careerSnapshots && typeof raw.careerSnapshots === 'object'
+                ? raw.careerSnapshots
+                : undefined,
+        };
+    } catch {
+        return fallback;
+    }
+}

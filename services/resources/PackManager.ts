@@ -30,8 +30,9 @@ export function sanitizeSvgContent(rawSvg: string): string {
     return rawSvg
         .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
         .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, '')
+        .replace(/<(iframe|object|embed|use)[\s\S]*?(?:<\/\1>|\/?>)/gi, '')
         .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-        .replace(/(href|xlink:href)\s*=\s*["']\s*javascript:[^"']*["']/gi, '');
+        .replace(/(href|xlink:href)\s*=\s*["']\s*(?:javascript|data|vbscript):[^"']*["']/gi, '');
 }
 
 async function sanitizeImageBlob(blob: Blob, lowerPath: string): Promise<{ blob: Blob; mimeType: string }> {

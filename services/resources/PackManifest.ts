@@ -42,9 +42,12 @@ export class PackManifestValidator {
             throw new Error(`Security Violation: Disallowed scheme in asset path '${trimmed}'`);
         }
 
-        // 2. If it's a full valid HTTPS URL, allow standard CDN URLs
-        if (lower.startsWith('https://') || lower.startsWith('http://')) {
+        // 2. Only allow strict HTTPS URLs for remote CDN assets
+        if (lower.startsWith('https://')) {
             return trimmed;
+        }
+        if (lower.startsWith('http://')) {
+            throw new Error(`Security Violation: Insecure HTTP URL disallowed in asset path '${trimmed}'`);
         }
 
         // 3. For relative paths, block path traversal

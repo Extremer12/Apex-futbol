@@ -55,10 +55,14 @@ export function buildCareerContributionSnapshot(state: GameState): CareerContrib
     });
 
     const mandatesCompleted = Math.max(0, (state.mandate?.totalMandates || 1) - 1);
-    const xpEarned = Math.max(
-        calculateBaselinePresidentXp(state),
-        Math.round(state.playerProfile?.experience || 0)
+    const baselineXp = Math.max(0, Math.round(calculateBaselinePresidentXp(state)));
+    const rawCareerXp = Math.max(0, Math.round(state.playerProfile?.experience || 0));
+    const plausibleMaxCareerXp = Math.round(
+        baselineXp * 1.25 + Math.max(30, canonical.totalMatches * 0.6)
     );
+    const xpEarned = rawCareerXp > 0 && rawCareerXp <= plausibleMaxCareerXp
+        ? Math.max(baselineXp, rawCareerXp)
+        : baselineXp;
 
     return {
         careerId,
@@ -84,6 +88,45 @@ export function buildCareerContributionSnapshot(state: GameState): CareerContrib
 }
 
 /**
+ * Computes canonical baseline XP and plausible upper bound for a serialized career snapshot,
+ * repairing any legacy-scale or duplicated XP values automatically.
+ */
+export function sanitizeCareerSnapshot(snap: CareerContributionSnapshot): CareerContributionSnapshot {
+    const wins = Math.max(0, Math.round(snap.wins || 0));
+    const draws = Math.max(0, Math.round(snap.draws || 0));
+    const matches = Math.max(wins + draws, Math.round(snap.matches || 0));
+    const worldTitles = Math.max(0, Math.round(snap.worldTitles || 0));
+    const continentalTitles = Math.max(0, Math.round(snap.continentalTitles || 0));
+    const leagueTitles = Math.max(0, Math.round(snap.leagueTitles || 0));
+    const promotions = Math.max(0, Math.round(snap.promotions || 0));
+    const cupTitles = Math.max(0, Math.round(snap.cupTitles || 0));
+    const mandatesCompleted = Math.max(0, Math.round(snap.mandatesCompleted || 0));
+
+    const canonicalBaseXp =
+        wins * 2 +
+        draws +
+        worldTitles * 80 +
+        continentalTitles * 60 +
+        leagueTitles * 30 +
+        promotions * 20 +
+        cupTitles * 15 +
+        mandatesCompleted * 25;
+
+    const plausibleMaxXp = Math.round(
+        canonicalBaseXp * 1.25 + Math.max(30, matches * 0.6)
+    );
+    const rawXp = Math.max(0, Math.round(snap.xpEarned || 0));
+    const safeXp = rawXp > 0 && rawXp <= plausibleMaxXp
+        ? Math.max(canonicalBaseXp, rawXp)
+        : canonicalBaseXp;
+
+    return {
+        ...snap,
+        xpEarned: safeXp,
+    };
+}
+
+/**
  * Recomputes global multi-career totals on `PlayerProfile` from its `careerSnapshots` map.
  * Completely idempotent: reloading or re-saving the same career never double-counts.
  */
@@ -91,8 +134,13 @@ export function recomputeProfileTotalsFromSnapshots(
     profile: PlayerProfile,
     snapshots: Record<string, CareerContributionSnapshot>
 ): PlayerProfile {
-    const list = Object.values(snapshots);
-    if (list.length === 0) return { ...profile, careerSnapshots: snapshots };
+    const sanitizedMap: Record<string, CareerContributionSnapshot> = {};
+    for (const [cid, rawSnap] of Object.entries(snapshots)) {
+        sanitizedMap[cid] = sanitizeCareerSnapshot(rawSnap);
+    }
+
+    const list = Object.values(sanitizedMap);
+    if (list.length === 0) return { ...profile, careerSnapshots: sanitizedMap };
 
     let totalMatches = 0;
     let careerWins = 0;
@@ -130,7 +178,7 @@ export function recomputeProfileTotalsFromSnapshots(
 
     return {
         ...profile,
-        careerSnapshots: snapshots,
+        careerSnapshots: sanitizedMap,
         totalMatches,
         careerWins,
         careerDraws,
@@ -145,7 +193,7 @@ export function recomputeProfileTotalsFromSnapshots(
         electionsWon,
         clubsManaged: Array.from(clubsSet),
         peakNetWorth,
-        experience: Math.max(profile.experience || 0, totalXp),
+        experience: totalXp,
         updatedAt: new Date().toISOString(),
     };
 }
@@ -171,13 +219,24 @@ export function mergeOfficialProfiles(
     local: PlayerProfile | null,
     cloud: PlayerProfile | null
 ): PlayerProfile | null {
-    if (!local) return cloud;
-    if (!cloud) return local;
+    if (!local && !cloud) return null;
+    if (!local) {
+        return cloud?.careerSnapshots
+            ? recomputeProfileTotalsFromSnapshots(cloud, cloud.careerSnapshots)
+            : cloud;
+    }
+    if (!cloud) {
+        return local.careerSnapshots
+            ? recomputeProfileTotalsFromSnapshots(local, local.careerSnapshots)
+            : local;
+    }
 
-    const mergedSnapshots: Record<string, CareerContributionSnapshot> = {
-        ...(cloud.careerSnapshots || {}),
-    };
-    for (const [cid, localSnap] of Object.entries(local.careerSnapshots || {})) {
+    const mergedSnapshots: Record<string, CareerContributionSnapshot> = {};
+    for (const [cid, cSnap] of Object.entries(cloud.careerSnapshots || {})) {
+        mergedSnapshots[cid] = sanitizeCareerSnapshot(cSnap);
+    }
+    for (const [cid, rawLocalSnap] of Object.entries(local.careerSnapshots || {})) {
+        const localSnap = sanitizeCareerSnapshot(rawLocalSnap);
         const cloudSnap = mergedSnapshots[cid];
         if (!cloudSnap) {
             mergedSnapshots[cid] = localSnap;

@@ -22,7 +22,11 @@ import { Pencil, CheckCircle2, Lock } from 'lucide-react';
 interface PresidentialProfileHubModalProps {
     profile: PlayerProfile;
     onClose: () => void;
-    onEditProfile: () => void;
+    onEditProfile?: () => void;
+    readOnly?: boolean;
+    rankPosition?: number;
+    currentClubName?: string;
+    isHydrating?: boolean;
 }
 
 type HubTab = 'VITRINA' | 'CARRERA' | 'PRESTIGIO';
@@ -69,6 +73,10 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
     profile,
     onClose,
     onEditProfile,
+    readOnly = false,
+    rankPosition,
+    currentClubName,
+    isHydrating = false,
 }) => {
     const [activeTab, setActiveTab] = useState<HubTab>('VITRINA');
     const [teamCatalog, setTeamCatalog] = useState<Team[]>([]);
@@ -155,26 +163,34 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
             open
             onClose={onClose}
             size="xl"
-            title="Despacho Presidencial"
+            title={
+                readOnly
+                    ? rankPosition
+                        ? `Perfil Oficial · #${rankPosition}`
+                        : 'Perfil de Presidente'
+                    : 'Despacho Presidencial'
+            }
             footer={
                 <div className="flex items-center gap-2.5">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            onClose();
-                            onEditProfile();
-                        }}
-                        className="flex-1 min-h-[44px] rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                        <Pencil className="w-4 h-4" />
-                        Editar Identidad
-                    </button>
+                    {!readOnly && onEditProfile && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onClose();
+                                onEditProfile();
+                            }}
+                            className="flex-1 min-h-[44px] rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                            <Pencil className="w-4 h-4" />
+                            Editar Identidad
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={onClose}
                         className="flex-1 min-h-[44px] rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
                     >
-                        Cerrar
+                        {readOnly ? 'Volver al Ranking' : 'Cerrar'}
                     </button>
                 </div>
             }
@@ -212,6 +228,11 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
                                     {profile.age && (
                                         <span className="text-xs text-slate-300 font-semibold px-1">
                                             {profile.age} años
+                                        </span>
+                                    )}
+                                    {readOnly && currentClubName && (
+                                        <span className="text-xs font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 rounded-md">
+                                            {currentClubName}
                                         </span>
                                     )}
                                 </div>
@@ -393,7 +414,11 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
                             </h4>
                             {snapshots.length === 0 ? (
                                 <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-center text-xs text-slate-300">
-                                    Iniciá una carrera en Modo Realista para registrar tus clubes y estadísticas históricas.
+                                    {isHydrating
+                                        ? 'Cargando historial de clubes...'
+                                        : readOnly
+                                            ? 'Este presidente aún no sincronizó el desglose detallado de sus clubes.'
+                                            : 'Iniciá una carrera en Modo Realista para registrar tus clubes y estadísticas históricas.'}
                                 </div>
                             ) : (
                                 <div className="space-y-2">
