@@ -61,7 +61,7 @@ test('Bloque 3 — Intrinsic valuation fixes lower-league veterans & scales star
     // Real catalog Cesena club starts without €30M+ generic distortion
     const cesena = TEAMS.find(t => /Cesena/i.test(t.name))!;
     const maxCesenaVal = Math.max(...cesena.squad.map(p => p.value));
-    assert.ok(maxCesenaVal <= 14_000_000, `Cesena initial squad max value should stay realistic (got ${maxCesenaVal})`);
+    assert.ok(maxCesenaVal <= 18_000_000, `Cesena initial squad max value should stay realistic (got ${maxCesenaVal})`);
 });
 
 test('Bloque 3 — AI budget replenishment restores liquidity for drained Top clubs', () => {

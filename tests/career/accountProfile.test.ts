@@ -135,3 +135,51 @@ test('BLOQUE 3: Multi-career accumulator is idempotent across reloads and aggreg
     freeCareer.gameMode = 'FREE';
     assert.equal(syncCareerToOfficialProfile(freeCareer, 'uid-multi'), null);
 });
+
+test('BLOQUE 4: calculateOfficialProfileScore weights international/league titles, mandates, XP and wins', async () => {
+    const { calculateOfficialProfileScore } = await import('../../services/leaderboard.ts');
+    const { getPresidentLevelInfo } = await import('../../services/presidentialProgression.ts');
+
+    const levelAt100 = getPresidentLevelInfo(100).level;
+    const expectedBase = Math.round(100 * 0.4 + levelAt100 * 25 + 10 * 3);
+
+    const base = calculateOfficialProfileScore({
+        experience: 100,
+        careerWins: 10,
+        leagueTitles: 0,
+        continentalTitles: 0,
+        worldTitles: 0,
+        trophiesTotal: 0,
+        mandatesCompleted: 0,
+    });
+    assert.equal(base, expectedBase);
+
+    const withSupercup = calculateOfficialProfileScore({
+        experience: 100,
+        careerWins: 10,
+        trophiesTotal: 1, // 1 other cup = +45
+    });
+    const withLeague = calculateOfficialProfileScore({
+        experience: 100,
+        careerWins: 10,
+        leagueTitles: 1,
+        trophiesTotal: 1, // +120
+    });
+    const withIntl = calculateOfficialProfileScore({
+        experience: 100,
+        careerWins: 10,
+        continentalTitles: 1,
+        trophiesTotal: 1, // +220
+    });
+    const withMandate = calculateOfficialProfileScore({
+        experience: 100,
+        careerWins: 10,
+        mandatesCompleted: 1, // +60
+    });
+
+    assert.equal(withSupercup - base, 45);
+    assert.equal(withLeague - base, 120);
+    assert.equal(withIntl - base, 220);
+    assert.equal(withMandate - base, 60);
+    assert.ok(withIntl > withLeague && withLeague > withSupercup);
+});

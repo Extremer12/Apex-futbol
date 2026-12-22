@@ -98,46 +98,70 @@ export type Database = {
       }
       leaderboards: {
         Row: {
+          avatar_url: string | null
           board_confidence: number | null
-          career_id: string | null
           club_value: number | null
           created_at: string
           fan_approval: number | null
           id: string
+          international_titles: number | null
+          league_titles: number | null
           manager_name: string
+          mandates_completed: number | null
+          nationality: string | null
+          president_level: number | null
+          president_xp: number | null
           score: number
           season: number
           team_name: string
           trophies_count: number | null
+          updated_at: string | null
           user_id: string | null
+          wins_count: number | null
         }
         Insert: {
+          avatar_url?: string | null
           board_confidence?: number | null
-          career_id?: string | null
           club_value?: number | null
           created_at?: string
           fan_approval?: number | null
           id?: string
+          international_titles?: number | null
+          league_titles?: number | null
           manager_name: string
+          mandates_completed?: number | null
+          nationality?: string | null
+          president_level?: number | null
+          president_xp?: number | null
           score?: number
           season: number
           team_name: string
           trophies_count?: number | null
+          updated_at?: string | null
           user_id?: string | null
+          wins_count?: number | null
         }
         Update: {
+          avatar_url?: string | null
           board_confidence?: number | null
-          career_id?: string | null
           club_value?: number | null
           created_at?: string
           fan_approval?: number | null
           id?: string
+          international_titles?: number | null
+          league_titles?: number | null
           manager_name?: string
+          mandates_completed?: number | null
+          nationality?: string | null
+          president_level?: number | null
+          president_xp?: number | null
           score?: number
           season?: number
           team_name?: string
           trophies_count?: number | null
+          updated_at?: string | null
           user_id?: string | null
+          wins_count?: number | null
         }
         Relationships: []
       }
