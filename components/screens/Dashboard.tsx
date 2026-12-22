@@ -9,7 +9,6 @@ import { LeagueTableMini } from './dashboard/LeagueTableMini';
 import { StadiumRevenueCard } from './dashboard/StadiumRevenueCard';
 import { HeroSection, PendingSimulationResults } from './dashboard/HeroSection';
 import { DashboardNewsCard } from './dashboard/DashboardNewsCard';
-import { PresidentialDilemmaCard } from './dashboard/PresidentialDilemmaCard';
 import { NewsReaderModal } from './news/NewsReaderModal';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { Compass, Users, ShieldCheck } from 'lucide-react';
@@ -120,15 +119,7 @@ export const Dashboard: React.FC<DashboardProps> = React.memo(({
                 </div>
             </div>
 
-            {/* Row 2: Active Presidential Dilemma (if triggered) */}
-            {gameState.activeDilemma && (
-                <PresidentialDilemmaCard
-                    dilemma={gameState.activeDilemma}
-                    onChoose={(choiceId) => dispatch({ type: 'RESOLVE_PRESIDENTIAL_DILEMMA', payload: { choiceId } })}
-                />
-            )}
-
-            {/* Row 3: Executive Metrics */}
+            {/* Row 2: Executive Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <FinanceCard balance={gameState.finances.balance} budget={gameState.finances.transferBudget} />
                 <CircularProgress 

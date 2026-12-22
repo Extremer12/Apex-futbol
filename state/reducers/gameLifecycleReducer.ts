@@ -45,7 +45,6 @@ import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import { createInitialCwcCycleState } from '../../services/cwcCycleTracker';
 import { WORLD_CWC_GUEST_CLUBS } from '../../data/teams/worldCwcClubs';
 import { recordRivalryMatch, isCupFinalMatch } from '../../services/rivalryHistory';
-import { maybeGenerateWeeklyDilemma, resolvePresidentialDilemma } from '../../services/presidentialDilemmas';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -58,7 +57,6 @@ type GameLifecycleAction = Extract<GameAction,
     | { type: 'APPLY_NEW_SEASON_STATE' }
     | { type: 'UPDATE_PLAYER_PROFILE' }
     | { type: 'SWITCH_CLUB' }
-    | { type: 'RESOLVE_PRESIDENTIAL_DILEMMA' }
 >;
 
 export function handleGameLifecycleAction(state: GameState | null, action: GameLifecycleAction): GameState | null {
@@ -771,19 +769,13 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 rivalryHistory: updatedRivalryHistory
             };
 
-            const nextActiveDilemma = maybeGenerateWeeklyDilemma(stateWithFanApproval, matchOutcome);
             const { updatedAchievements } = evaluateAchievements(stateWithFanApproval);
 
             return {
                 ...stateWithFanApproval,
-                activeDilemma: nextActiveDilemma,
+                activeDilemma: null,
                 achievements: updatedAchievements
             };
-        }
-
-        case 'RESOLVE_PRESIDENTIAL_DILEMMA': {
-            if (!state) return null;
-            return resolvePresidentialDilemma(state, action.payload.choiceId);
         }
 
         case 'START_NEW_SEASON': {

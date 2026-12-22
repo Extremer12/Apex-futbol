@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TEAMS } from '../../constants';
 import { initializeGame } from '../../services/gameFactory';
-import { gameReducer } from '../../state/reducer';
 import { recordRivalryMatch, getOpponentContextSnapshot } from '../../services/rivalryHistory';
-import { maybeGenerateWeeklyDilemma, resolvePresidentialDilemma } from '../../services/presidentialDilemmas';
 
 test('FASE 4 (1): Rivalry H2H history records wins, goals, finals, streaks and opponent context', () => {
     const boca = TEAMS.find(t => t.id === 701)!;
@@ -60,36 +58,4 @@ test('FASE 4 (1): Rivalry H2H history records wins, goals, finals, streaks and o
     const ctx = getOpponentContextSnapshot({ ...state, rivalryHistory: history }, river);
     assert.equal(ctx.isDerby, true);
     assert.equal(ctx.h2h?.played, 2);
-});
-
-test('FASE 4 (2): Weekly presidential dilemmas generate contextually and RESOLVE_PRESIDENTIAL_DILEMMA applies real effects', () => {
-    const boca = TEAMS.find(t => t.id === 701)!;
-    let state = initializeGame({ selectedTeam: boca, playerProfile: { name: 'Presidente Test' } });
-
-    state = {
-        ...state,
-        currentTurn: 'weekend',
-        currentWeek: 5,
-        boardConfidence: 50,
-    };
-
-    const dilemma = maybeGenerateWeeklyDilemma(state, 'loss');
-    assert.ok(dilemma, 'Weekend turn week 5 must generate a presidential dilemma');
-    assert.ok(dilemma.choices.length >= 2);
-
-    const stateWithDilemma = { ...state, activeDilemma: dilemma };
-    const chosen = dilemma.choices[0];
-    const resolved = gameReducer(stateWithDilemma, {
-        type: 'RESOLVE_PRESIDENTIAL_DILEMMA',
-        payload: { choiceId: chosen.id },
-    })!;
-
-    assert.equal(resolved.activeDilemma, null, 'Dilemma cleared after resolution');
-    assert.ok(resolved.triggeredEventIds?.includes(dilemma.id), 'Dilemma ID recorded to prevent immediate repeat');
-    assert.equal(resolved.newsFeed[0].headline, chosen.newsHeadline, 'Presidential news logged');
-    assert.equal(
-        resolvePresidentialDilemma(resolved, chosen.id),
-        resolved,
-        'Resolving when no dilemma is active is a safe no-op'
-    );
 });

@@ -92,6 +92,7 @@ export interface CareerDossierData {
     };
     pastStints: PresidentialStint[];
     seasons: SeasonHistoryRecord[];
+    currentSeasonCupWinners: Array<{ cupName: string; winnerName: string; isUserClub: boolean }>;
     worldRecords: {
         topTransfersAllTime: WorldTransferRecord[];
         userBiggestSigning?: WorldTransferRecord;
@@ -342,6 +343,34 @@ export function buildCareerDossierData(
         (rec.cupWinners || []).forEach(cw => bumpDynasty(cw.winnerName, 'cup'));
     });
 
+    // Include cups already crowned in the current active season (e.g. when exporting before START_NEW_SEASON)
+    const currentSeasonCupWinners: Array<{ cupName: string; winnerName: string; isUserClub: boolean }> = [];
+    const seasonArchivedAlready = allSeasons.some(s => s.season === state.season);
+    Object.values(state.cups || {}).forEach(cup => {
+        if (!cup?.winnerId) return;
+        const winnerTeam = (state.allTeams || []).find(t => t.id === cup.winnerId);
+        if (!winnerTeam) return;
+        currentSeasonCupWinners.push({
+            cupName: cup.name,
+            winnerName: winnerTeam.name,
+            isUserClub: winnerTeam.id === state.team.id,
+        });
+        if (!seasonArchivedAlready) {
+            bumpDynasty(winnerTeam.name, 'cup');
+        }
+    });
+
+    const baseCabinet = [...(state.team.trophyCabinet || [])];
+    for (const cw of currentSeasonCupWinners) {
+        if (!cw.isUserClub) continue;
+        const alreadyInCabinet = baseCabinet.some(
+            t => t.season === state.season && t.name.toLowerCase() === cw.cupName.toLowerCase()
+        );
+        if (!alreadyInCabinet) {
+            baseCabinet.push({ id: `live_${state.season}_${cw.cupName.toLowerCase().replace(/\s+/g, '_')}`, name: cw.cupName, season: state.season, type: 'cup' });
+        }
+    }
+
     const dynastyLeaders = Array.from(dynastyMap.values())
         .sort((a, b) => b.totalTitles - a.totalTitles || b.leagueTitles - a.leagueTitles)
         .slice(0, 15);
@@ -413,7 +442,7 @@ export function buildCareerDossierData(
             membersMaxCap,
             keyPlayers,
             topProspects,
-            trophiesWonInCycle: state.team.trophyCabinet || [],
+            trophiesWonInCycle: baseCabinet,
             inheritedHonours,
             baseline,
             beforeAfterRows,
@@ -428,6 +457,7 @@ export function buildCareerDossierData(
         },
         pastStints,
         seasons: filteredSeasons,
+        currentSeasonCupWinners,
         worldRecords: {
             topTransfersAllTime,
             userBiggestSigning,
@@ -511,6 +541,11 @@ export function formatDossierForAiMarkdown(
     }
 
     lines.push(`## 3. HISTORIAL Y EVOLUCIÓN DEL MUNDO POR TEMPORADA (Mostrando ${dossier.seasons.length} de ${dossier.totalArchivedSeasonsCount} temporadas archivadas)`);
+    if (dossier.currentSeasonCupWinners.length > 0) {
+        lines.push(`### Copas Definidas en la Temporada en Curso (${dossier.season})`);
+        lines.push(`- **Campeones de Copas (${dossier.season})**: ${dossier.currentSeasonCupWinners.map(c => `${c.cupName}: ${c.winnerName}${c.isUserClub ? ' [TU CLUB]' : ''}`).join(' · ')}`);
+        lines.push('');
+    }
     if (dossier.seasons.length === 0) {
         lines.push(`- Temporada inaugural en curso (${dossier.season}). Posición actual: ${dossier.currentClub.liveStandingsPosition || '-'}º (${dossier.currentClub.liveStandingsPoints ?? 0} pts).`);
     } else {

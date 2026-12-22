@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { GameState } from '../../types';
 import { Modal } from './Modal';
 import {
@@ -43,6 +43,9 @@ export const DossierExportModal: React.FC<DossierExportModalProps> = ({
 }) => {
     const { showToast } = useToast();
     const [scope, setScope] = useState<DossierScope>(defaultScope);
+    useEffect(() => {
+        if (isOpen) setScope(defaultScope);
+    }, [isOpen, defaultScope]);
     const [persona, setPersona] = useState<DossierAiPersona>('ANALYST');
     const [isExportingPdf, setIsExportingPdf] = useState(false);
 
