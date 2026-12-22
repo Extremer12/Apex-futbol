@@ -1,8 +1,9 @@
-import { GameMode, Player, Team } from '../types';
+import { GameMode, GameState, Player, Team } from '../types';
 import { formatCurrency, normalizeMonetaryValue } from '../utils';
 import { isSouthAmericanClubLeague, getRegionalWageScale } from './economy';
 import { calculateIntrinsicPlayerValue } from './marketValuation';
 import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
+import { evaluateTransferAttractiveness } from './transferAttractiveness';
 
 export interface LoanTermsSuggestion {
     recommendedLoanFee: number;
@@ -113,19 +114,21 @@ export function evaluateLoanProposal(
         wageSharePct: number;
         optionToBuyFee?: number;
     },
-    gameMode: GameMode = 'REALISTIC'
+    gameMode: GameMode = 'REALISTIC',
+    gameState?: GameState
 ): LoanProposalDecision {
     const isFreeMode = gameMode === 'FREE';
-    if (!isFreeMode && player.rating >= 80 && borrowerTeam.tier === 'Lower') {
+    const attractiveness = evaluateTransferAttractiveness({
+        player,
+        buyingTeam: borrowerTeam,
+        sellingTeam: lenderTeam,
+        gameState,
+        gameMode,
+    });
+    if (attractiveness.status === 'rejected') {
         return {
             decision: 'rejected',
-            message: `${player.name} no desea marcharse cedido a un club de categoría inferior.`
-        };
-    }
-    if (!isFreeMode && isSouthAmericanClubLeague(borrowerTeam.leagueId) && player.rating >= 83 && !isSouthAmericanClubLeague(lenderTeam.leagueId)) {
-        return {
-            decision: 'rejected',
-            message: `${lenderTeam.name} prioriza mantener a ${player.name} en ligas europeas.`
+            message: attractiveness.reason
         };
     }
 

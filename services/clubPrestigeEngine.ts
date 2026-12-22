@@ -113,6 +113,8 @@ export function computeClubPrestigeScore(
         recentContinentalTitles: number;
         leaguePosition?: number;
         leagueSize?: number;
+        treasuryBalance?: number;
+        isContinentalParticipant?: boolean;
     }
 ): number {
     const hist = getClubHistoricalHonours(team.name);
@@ -138,8 +140,10 @@ export function computeClubPrestigeScore(
     const ovr = team.squadPower?.overall || 70;
     const ovrScore = Math.max(0, Math.min(24, (ovr - 62) * 1.05));
     const finScale = Math.max(0.15, getRegionalFinancialScale(team.leagueId));
-    const scaledBudget = (team.budget || 0) / finScale;
+    const effectiveBudget = Math.max(team.budget || 0, context.treasuryBalance ?? 0);
+    const scaledBudget = effectiveBudget / finScale;
     const econScore = scaledBudget >= 80_000_000 ? 10 : scaledBudget >= 35_000_000 ? 7 : scaledBudget >= 12_000_000 ? 4 : 1;
+    const continentalBonus = context.isContinentalParticipant ? 5 : 0;
 
     let standingAdj = 0;
     if (context.leaguePosition && context.leagueSize && context.leagueSize >= 10) {
@@ -148,7 +152,7 @@ export function computeClubPrestigeScore(
         else if (context.leaguePosition > Math.floor(context.leagueSize * 0.75)) standingAdj = -4;
     }
 
-    return Math.max(0, Math.min(100, Math.round(historyScore + recentEraScore + ovrScore + econScore + standingAdj)));
+    return Math.max(0, Math.min(100, Math.round(historyScore + recentEraScore + ovrScore + econScore + standingAdj + continentalBonus)));
 }
 
 /**
@@ -163,6 +167,7 @@ export function evolveDynamicClubTiers(
         leagueTables?: Record<LeagueId, LeagueTableRow[]>;
         cups?: GameState['cups'];
         userTeamId: number;
+        userTreasuryBalance?: number;
     }
 ): {
     updatedTeams: Team[];
@@ -205,6 +210,21 @@ export function evolveDynamicClubTiers(
         }
     });
 
+    // Include just-crowned first-division league champions from current season tables
+    const currentSeasonChampions = new Set<number>();
+    Object.entries(params.leagueTables || {}).forEach(([lid, rows]) => {
+        if (isSecondDivisionLeague(lid as LeagueId) || lid === LeagueId.LIGA_ARGENTINA) return;
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const sorted = [...rows].sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor);
+        const champId = sorted[0]?.teamId;
+        const champTeam = champId ? teams.find(t => t.id === champId) : undefined;
+        if (champTeam) {
+            currentSeasonChampions.add(champTeam.id);
+            const k = normClub(champTeam.name);
+            recentLeagueMap.set(k, (recentLeagueMap.get(k) || 0) + 1);
+        }
+    });
+
     // League standing lookup
     const standingMap = new Map<number, { position: number; size: number }>();
     Object.values(params.leagueTables || {}).forEach(rows => {
@@ -226,17 +246,21 @@ export function evolveDynamicClubTiers(
             recentContinentalTitles: recentContMap.get(key) || 0,
             leaguePosition: standing?.position,
             leagueSize: standing?.size,
+            treasuryBalance: team.id === params.userTeamId ? params.userTreasuryBalance : undefined,
         });
 
         let nextTier: Team['tier'] = team.tier;
+        const isCurrentChamp = currentSeasonChampions.has(team.id);
 
-        // Hysteresis thresholds prevent year-to-year flip-flopping
-        if (team.tier === 'Lower' && score >= 36) {
+        // Hysteresis thresholds prevent year-to-year flip-flopping,
+        // while a current league champion can jump directly to Mid or Top
+        if (score >= 58) {
+            nextTier = 'Top';
+        } else if (team.tier === 'Lower' && (score >= 36 || isCurrentChamp)) {
             nextTier = 'Mid';
         } else if (team.tier === 'Mid') {
-            if (score >= 58) nextTier = 'Top';
-            else if (score <= 22) nextTier = 'Lower';
-        } else if (team.tier === 'Top' && score <= 42) {
+            if (score <= 22 && !isCurrentChamp) nextTier = 'Lower';
+        } else if (team.tier === 'Top' && score <= 42 && !isCurrentChamp) {
             nextTier = 'Mid';
         }
 
@@ -460,8 +484,10 @@ export function getLiveClubPrestigeScore(params: {
     team: Team;
     seasonHistory?: SeasonHistoryRecord[];
     leagueTables?: Partial<Record<LeagueId, LeagueTableRow[]>>;
+    treasuryBalance?: number;
+    isContinentalParticipant?: boolean;
 }): number {
-    const { team, seasonHistory = [], leagueTables = {} } = params;
+    const { team, seasonHistory = [], leagueTables = {}, treasuryBalance, isContinentalParticipant } = params;
     const recentSeasons = seasonHistory.slice(-4);
     const clubKey = normClub(team.name);
     let recentLeagueTitles = 0;
@@ -491,6 +517,8 @@ export function getLiveClubPrestigeScore(params: {
         recentContinentalTitles,
         leaguePosition: row?.position,
         leagueSize: table.length,
+        treasuryBalance,
+        isContinentalParticipant,
     });
 }
 

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Player, Team, SquadRole, GameMode } from '../../../types';
+import { Player, Team, SquadRole, GameMode, GameState } from '../../../types';
 import { Modal } from '../../ui/Modal';
 import { 
     Check, 
@@ -28,11 +28,13 @@ import {
     getEstimatedClubDemand
 } from '../../../services/gameLogic';
 import { computeSuggestedLoanTerms, evaluateLoanProposal } from '../../../services/loanService';
+import { evaluateTransferAttractiveness } from '../../../services/transferAttractiveness';
 
 interface TransferNegotiationModalProps {
     negotiatingPlayer: Player;
     sellingTeam?: Team;
     myTeam: Team;
+    gameState?: GameState;
     gameMode?: GameMode;
     transferBudget: number;
     clubBalance: number;
@@ -66,6 +68,7 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     negotiatingPlayer,
     sellingTeam,
     myTeam,
+    gameState,
     gameMode = 'REALISTIC' as GameMode,
     transferBudget,
     clubBalance,
@@ -123,9 +126,18 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     const [agreedFee, setAgreedFee] = useState<number | null>(() => (isFreeAgent ? 0 : null));
 
     // Step 2: Contract State
+    const attractiveness = useMemo(() => evaluateTransferAttractiveness({
+        player: negotiatingPlayer,
+        buyingTeam: myTeam,
+        sellingTeam,
+        gameState,
+        gameMode,
+    }), [negotiatingPlayer, myTeam, sellingTeam, gameState, gameMode]);
+
     const expectedWage = useMemo(() => {
-        return getExpectedWage(negotiatingPlayer, myTeam.tier, 'FirstTeam', myTeam.leagueId);
-    }, [negotiatingPlayer, myTeam.tier, myTeam.leagueId]);
+        const base = getExpectedWage(negotiatingPlayer, myTeam.tier, 'FirstTeam', myTeam.leagueId);
+        return Math.round((base * attractiveness.wageMultiplier) / 500) * 500;
+    }, [negotiatingPlayer, myTeam.tier, myTeam.leagueId, attractiveness.wageMultiplier]);
 
     const [offeredWage, setOfferedWage] = useState<number>(() => expectedWage);
     const [offeredYears, setOfferedYears] = useState<number>(3);
@@ -154,7 +166,8 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
             myTeam,
             sellingTeam,
             newAttempts,
-            gameMode
+            gameMode,
+            gameState
         );
 
         setIsClubEvaluating(false);
@@ -198,7 +211,8 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
             offeredRole,
             offeredBonus,
             myTeam,
-            gameMode
+            gameMode,
+            { gameState }
         );
 
         setIsAgentEvaluating(false);
@@ -247,7 +261,8 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                 wageSharePct,
                 optionToBuyFee: includeOptionClause ? optionBuyFee : undefined
             },
-            gameMode
+            gameMode,
+            gameState
         );
         setLoanFeedback({
             status: res.decision,
@@ -382,6 +397,27 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
 
                 {/* 3. STEP CONTENT */}
                 <div className="p-4 sm:p-6 space-y-4">
+                    {/* Player Sporting Interest Banner */}
+                    <div className={`rounded-xl border px-3.5 py-2.5 flex items-start justify-between gap-3 ${
+                        attractiveness.status === 'interested'
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                            : attractiveness.status === 'convincible'
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                            : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                    }`}>
+                        <div className="space-y-0.5 min-w-0">
+                            <span className="text-xs font-black uppercase tracking-wider block">
+                                {attractiveness.badgeLabel}
+                            </span>
+                            <p className="text-xs text-slate-200 leading-relaxed">
+                                {attractiveness.reason}
+                            </p>
+                        </div>
+                        <span className="text-xs font-black px-2 py-0.5 rounded bg-black/30 border border-white/10 shrink-0 tabular-nums">
+                            Atractivo {attractiveness.projectAppeal}/100
+                        </span>
+                    </div>
+
                     {/* Deal Mode Switcher (Transfer vs 1-season Loan) */}
                     {!isFreeAgent && onFinalizeLoan && (
                         <fieldset className="p-1 rounded-xl bg-white/5 border border-white/10 grid grid-cols-2 gap-1">

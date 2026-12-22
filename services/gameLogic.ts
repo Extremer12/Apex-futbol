@@ -214,6 +214,7 @@ export const evaluateElectionPitch = async (pitch: string, team: Team, player: P
 }
 
 import { getSportingDirectorEffect } from './staffService';
+import { evaluateTransferAttractiveness } from './transferAttractiveness';
 
 export const getEstimatedClubDemand = (player: Player, buyingTeam: Team): number => {
     const value = normalizeMonetaryValue(player.value);
@@ -236,36 +237,21 @@ export const generateTransferNegotiationResponse = async (
     buyingTeam: Team,
     sellingTeam: Team,
     attempts: number = 0,
-    gameMode: GameMode = 'REALISTIC'
+    gameMode: GameMode = 'REALISTIC',
+    gameState?: GameState
 ): Promise<NegotiationResponse> => {
-    const isFreeMode = gameMode === 'FREE';
+    const attractiveness = evaluateTransferAttractiveness({
+        player,
+        buyingTeam,
+        sellingTeam,
+        gameState,
+        gameMode,
+    });
 
-    // 0. Prestigio Continental (solo en Modo Realista)
-    const isEuropeanEliteLeague = [
-        LeagueId.PREMIER_LEAGUE, LeagueId.LA_LIGA, LeagueId.BUNDESLIGA, LeagueId.SERIE_A, LeagueId.LIGUE_1,
-        'PREMIER_LEAGUE', 'LA_LIGA', 'BUNDESLIGA', 'SERIE_A', 'LIGUE_1'
-    ].includes(sellingTeam.leagueId as any);
-
-    const isSouthAmericanBuyer = isSouthAmericanClubLeague(buyingTeam.leagueId);
-
-    if (!isFreeMode && isEuropeanEliteLeague && isSouthAmericanBuyer && player.rating >= 83) {
+    if (attractiveness.status === 'rejected') {
         return {
             decision: 'rejected',
-            message: `El representante de ${player.name} nos ha comunicado que el jugador compite en la élite europea (UEFA Champions League) y no contempla marcharse a Sudamérica en esta etapa de su carrera.`
-        };
-    }
-
-    // 1. Validar Interés del Jugador (Estrellas rechazan divisiones inferiores en Modo Realista)
-    if (!isFreeMode && player.rating >= 80 && buyingTeam.tier === 'Lower') {
-        return {
-            decision: 'rejected',
-            message: `El agente de ${player.name} nos ha comunicado que el jugador no tiene intención de jugar en vuestra categoría en este momento de su carrera.`
-        };
-    }
-    if (!isFreeMode && player.rating >= 86 && buyingTeam.tier === 'Mid') {
-        return {
-            decision: 'rejected',
-            message: `Agradecemos el interés, pero ${player.name} busca competir al más alto nivel y no considera un traspaso a vuestro proyecto deportivo.`
+            message: attractiveness.reason
         };
     }
 
@@ -311,26 +297,37 @@ export const generatePlayerContractNegotiationResponse = async (
     signingBonus: number,
     buyingTeam: Team,
     gameMode: GameMode = 'REALISTIC',
-    options?: { isRenewal?: boolean }
+    options?: { isRenewal?: boolean; gameState?: GameState }
 ): Promise<ContractNegotiationResult> => {
-    const isFreeMode = gameMode === 'FREE';
+    const attractiveness = !options?.isRenewal
+        ? evaluateTransferAttractiveness({
+            player,
+            buyingTeam,
+            gameState: options?.gameState,
+            gameMode,
+        })
+        : null;
 
-    // 0. Prestigio Continental (solo en fichajes externos en Modo Realista)
-    const isSouthAmericanBuyer = isSouthAmericanClubLeague(buyingTeam.leagueId);
-
-    if (!isFreeMode && !options?.isRenewal && isSouthAmericanBuyer && player.rating >= 83) {
+    if (attractiveness?.status === 'rejected') {
         return {
             decision: 'rejected',
-            message: `Mi cliente (${player.name}) desea continuar disputando las mejores competiciones de Europa (Champions League). No aceptará un contrato fuera del continente europeo.`
+            message: attractiveness.reason
         };
     }
 
-    const expectedWage = getExpectedWage(player, buyingTeam.tier, role, buyingTeam.leagueId);
+    const baseExpectedWage = getExpectedWage(player, buyingTeam.tier, role, buyingTeam.leagueId);
+    const expectedWage = Math.round((baseExpectedWage * (attractiveness?.wageMultiplier ?? 1)) / 500) * 500;
     const normWage = Math.max(1, wageOffer);
     const normBonus = normalizeMonetaryValue(signingBonus, 0);
     const wageRatio = normWage / Math.max(1, expectedWage);
     
-    // Rol incompatible para jugadores de alta valoración
+    // Rol incompatible para jugadores de alta valoración o convencibles
+    if (attractiveness?.requiresKeyRole && role !== 'Key' && role !== 'FirstTeam') {
+        return {
+            decision: 'rejected',
+            message: `${player.name} solo aceptará este desafío si le garantizás un rol de Titular Habitual o Jugador Clave.`
+        };
+    }
     if (player.rating >= 82 && (role === 'Prospect' || (player.rating >= 86 && role === 'Rotation'))) {
         return {
             decision: 'rejected',
@@ -341,7 +338,8 @@ export const generatePlayerContractNegotiationResponse = async (
     // Evaluación económica
     const sportingDirector = buyingTeam.clubStaff?.sportingDirector;
     const directorWageHelp = sportingDirector && sportingDirector.power >= 75 ? 0.05 : 0;
-    const hasGoodBonus = normBonus >= (expectedWage * 10);
+    const requiredBonusWeeks = attractiveness?.signingBonusWeeks ? attractiveness.signingBonusWeeks : 10;
+    const hasGoodBonus = normBonus >= (expectedWage * requiredBonusWeeks);
 
     if (wageRatio >= (1.0 - directorWageHelp) || (wageRatio >= (0.90 - directorWageHelp) && hasGoodBonus)) {
         return {

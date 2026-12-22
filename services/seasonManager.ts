@@ -197,6 +197,7 @@ export function startNewSeason(currentState: GameState): GameState {
         leagueTables: workingLeagueTables,
         cups: workingCups,
         userTeamId: currentState.team.id,
+        userTreasuryBalance: currentState.finances?.balance,
     });
     const teamsAfterProRelRaw = handlePromotionRelegation(teamsAfterTierEvo, workingLeagueTables, workingCups);
     const teamsAfterProRel = applyAiClubsEconomicCycle({
@@ -208,6 +209,9 @@ export function startNewSeason(currentState: GameState): GameState {
     const evolvedUserTeam = teamsAfterProRel.find(t => t.id === currentState.team.id);
     if (evolvedUserTeam && evolvedUserTeam.tier !== updatedPlayerTeamWithTrophies.tier) {
         updatedPlayerTeamWithTrophies.tier = evolvedUserTeam.tier;
+    }
+    if ((currentState.finances?.balance || 0) > (updatedPlayerTeamWithTrophies.budget || 0)) {
+        updatedPlayerTeamWithTrophies.budget = Math.round(currentState.finances.balance);
     }
     const userLeagueId = currentState.team.leagueId;
     const {

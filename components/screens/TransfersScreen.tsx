@@ -459,6 +459,7 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     negotiatingPlayer={negotiatingPlayer}
                     sellingTeam={playerTeamMap.get(negotiatingPlayer.id) || allTeams.find(t => t.squad.some(p => p.id === negotiatingPlayer.id))}
                     myTeam={myTeam}
+                    gameState={gameState}
                     gameMode={gameState.gameMode}
                     transferBudget={normBudget}
                     clubBalance={normBalance}
