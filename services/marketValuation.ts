@@ -98,29 +98,60 @@ export function calculateIntrinsicPlayerValue(
     const headroom = Math.max(0, potential - rating);
     const contractYears = context?.contractYears ?? player.contractYears ?? 3;
 
-    const baseVal = getBaseOvrMarketValue(rating);
+    const presentVal = getBaseOvrMarketValue(rating);
+    const ceilingVal = getBaseOvrMarketValue(potential);
 
-    // 1. Age & upside multiplier
+    // 1. Dual Present + Discounted Future Ceiling for young talents (U23),
+    //    and realistic age depreciation curve for veterans (29+)
+    let blendedBase = presentVal;
     let ageMult = 1.0;
-    if (age <= 19) {
-        ageMult = Math.min(1.65, 1.15 + headroom * 0.035);
-    } else if (age <= 21) {
-        ageMult = Math.min(1.55, 1.12 + headroom * 0.030);
-    } else if (age <= 24) {
-        ageMult = Math.min(1.34, 1.08 + headroom * 0.022);
-    } else if (age <= 27) {
-        ageMult = 1.00 + Math.min(0.10, headroom * 0.012);
-    } else if (age <= 29) {
-        ageMult = 0.85;
-    } else if (age <= 31) {
-        ageMult = 0.58;
-    } else if (age <= 33) {
-        ageMult = 0.36;
-    } else if (age <= 35) {
-        ageMult = 0.21;
-    } else {
-        ageMult = 0.12;
+
+    if (age <= 23 && headroom > 0) {
+        let futureWeight = 0.16;
+        if (age <= 19) {
+            futureWeight = rating >= 80 ? 0.55 : rating >= 74 ? 0.40 : 0.24;
+        } else if (age <= 21) {
+            futureWeight = rating >= 80 ? 0.45 : rating >= 74 ? 0.32 : 0.18;
+        } else {
+            futureWeight = rating >= 80 ? 0.28 : 0.15;
+        }
+        blendedBase = Math.max(
+            presentVal,
+            presentVal * (1 - futureWeight * 0.30) + ceilingVal * futureWeight
+        );
     }
+
+    if (age <= 19) {
+        const eliteYouthBonus = rating >= 84 && potential >= 90 ? 1.32 : rating >= 79 && potential >= 86 ? 1.18 : 1.06;
+        ageMult = Math.min(1.48, eliteYouthBonus + headroom * 0.014);
+    } else if (age <= 21) {
+        const eliteYouthBonus = rating >= 84 && potential >= 90 ? 1.24 : rating >= 79 && potential >= 86 ? 1.14 : 1.04;
+        ageMult = Math.min(1.38, eliteYouthBonus + headroom * 0.012);
+    } else if (age <= 24) {
+        ageMult = Math.min(1.24, 1.05 + headroom * 0.012);
+    } else if (age <= 27) {
+        ageMult = 1.00 + Math.min(0.08, headroom * 0.008);
+    } else if (age === 28) {
+        ageMult = 0.90;
+    } else if (age === 29) {
+        ageMult = 0.78;
+    } else if (age === 30) {
+        ageMult = 0.60;
+    } else if (age === 31) {
+        ageMult = 0.48;
+    } else if (age === 32) {
+        ageMult = 0.35;
+    } else if (age === 33) {
+        ageMult = 0.26;
+    } else if (age === 34) {
+        ageMult = 0.18;
+    } else if (age === 35) {
+        ageMult = 0.12;
+    } else {
+        ageMult = 0.07;
+    }
+
+    const baseVal = blendedBase;
 
     // 2. Positional market premium
     const posMult = player.position === 'DEL'

@@ -10,14 +10,29 @@ export const getPlayerPotential = (player: Player): number => {
         return Math.min(99, Math.max(player.rating, player.potential));
     }
     const age = getPlayerAge(player);
-    const idSeed = (player.id * 17) % 9; // -4 to +4 pseudo-deterministic seed
-    
+    const idSeed = (player.id * 17) % 9; // 0..8 pseudo-deterministic seed
+    const isRareHiddenGem = (player.id * 37) % 50 === 0; // ~2% rare gem
+
     if (age <= 20) {
-        const boost = 8 + Math.round((21 - age) * 2.5) + (idSeed - 4);
-        return Math.min(96, Math.max(player.rating + 4, player.rating + boost));
+        // Real proven teenage prodigies (e.g. Yamal 87, Cubarsí 81, Endrick 80) project to elite ceilings
+        if (player.rating >= 82) {
+            return Math.min(96, Math.max(player.rating + 5, 91 + (idSeed % 5)));
+        }
+        if (player.rating >= 77) {
+            return Math.min(92, Math.max(player.rating + 6, 86 + (idSeed % 5)));
+        }
+        if (isRareHiddenGem) {
+            return Math.min(88, Math.max(player.rating + 8, 84 + (idSeed % 4)));
+        }
+        // Standard U20 squad filler projects realistically without mass 88-POT inflation
+        const boost = 4 + Math.min(6, Math.round((21 - age) * 1.5)) + (idSeed % 3);
+        return Math.min(82, Math.max(player.rating + 2, player.rating + boost));
     } else if (age <= 23) {
-        const boost = 4 + Math.round((24 - age) * 1.8) + (idSeed % 4);
-        return Math.min(94, Math.max(player.rating + 2, player.rating + boost));
+        if (player.rating >= 84) {
+            return Math.min(95, player.rating + 3 + (idSeed % 3));
+        }
+        const boost = 2 + Math.round((24 - age) * 1.2) + (idSeed % 3);
+        return Math.min(88, Math.max(player.rating + 1, player.rating + boost));
     } else if (age <= 26) {
         const boost = Math.max(0, Math.round((27 - age) * 0.8));
         return Math.min(92, Math.max(player.rating, player.rating + boost));

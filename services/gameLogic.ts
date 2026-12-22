@@ -221,13 +221,32 @@ export const getEstimatedClubDemand = (player: Player, buyingTeam: Team): number
     const { transferDiscountPct: discountPct } = getSportingDirectorEffect(buyingTeam.clubStaff?.sportingDirector);
     const discountMultiplier = 1 - (discountPct / 100);
 
-    let demandMultiplier = 1.15;
-    if (player.isTransferListed) demandMultiplier -= 0.15;
-    if (player.contractYears <= 1) demandMultiplier -= 0.20;
-    if (player.age >= 32) demandMultiplier -= 0.10;
-    if (player.age <= 21 && (player.potential ?? 75) >= 84) demandMultiplier += 0.15;
+    const age = player.age ?? 25;
+    const potential = Math.max(player.rating, player.potential ?? player.rating);
+    const contractYears = player.contractYears ?? 3;
 
-    demandMultiplier = Math.max(0.70, demandMultiplier * discountMultiplier);
+    let demandMultiplier = 1.15;
+    if (player.isTransferListed) demandMultiplier -= 0.18;
+    if (contractYears <= 1) demandMultiplier -= 0.22;
+
+    // Veteran flexibility (32+): clubs ask less for transfer fee; real barrier is wage
+    if (age >= 34) demandMultiplier -= 0.22;
+    else if (age >= 32) demandMultiplier -= 0.14;
+
+    // Wonderkid / Jewel Protection ("Blindaje de Joya") when under 2+ year contract
+    if (age <= 22 && potential >= 85 && contractYears >= 2 && !player.isTransferListed) {
+        if (player.rating >= 84 && potential >= 90) {
+            demandMultiplier += 0.45; // Generational star (e.g. Yamal / Bellingham) -> near release-clause
+        } else if (player.rating >= 80) {
+            demandMultiplier += 0.30;
+        } else if (player.rating >= 73) {
+            demandMultiplier += 0.20;
+        } else {
+            demandMultiplier += 0.12;
+        }
+    }
+
+    demandMultiplier = Math.max(0.65, demandMultiplier * discountMultiplier);
     return Math.round((value * demandMultiplier) / 100_000) * 100_000;
 };
 

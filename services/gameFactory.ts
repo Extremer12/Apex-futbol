@@ -23,6 +23,8 @@ import type { ElectionResponse } from './gameLogic';
 import { createClubBaselineSnapshot } from './presidentialProgression';
 import { getClubHistoricalHonours } from '../data/historicalHonours';
 import { createInitialCwcCycleState } from './cwcCycleTracker';
+import { calculateIntrinsicPlayerValue } from './marketValuation';
+import { getPlayerPotential } from '../utils/playerUtils';
 
 interface InitializeGameParams {
     selectedTeam: Team;
@@ -83,12 +85,25 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
                 });
             }
         }
+        // Normalize market value & potential from day 1 using dual present+future & age depreciation curve
+        const valuedSquad = preparedSquad.map(p => {
+            const resolvedPot = getPlayerPotential(p);
+            const resolvedVal = calculateIntrinsicPlayerValue(
+                { ...p, potential: resolvedPot },
+                { leagueId: t.leagueId, teamTier: t.tier, contractYears: p.contractYears ?? 3 }
+            );
+            return {
+                ...p,
+                potential: resolvedPot,
+                value: resolvedVal,
+            };
+        });
         const teamObj: Team = {
             ...t,
             stadiumName: s.name,
             stadiumCapacity: s.capacity,
             city: s.city,
-            squad: preparedSquad,
+            squad: valuedSquad,
             coach: t.coach ? { ...t.coach } : generateRandomCoach(t.tier, t.leagueId, clubCountry),
             clubStaff: t.clubStaff ? { ...t.clubStaff } : generateInitialClubStaff(t.tier, t.leagueId, clubCountry),
             facilities: t.facilities ? { ...t.facilities } : computeInitialClubFacilities(t, s.capacity),

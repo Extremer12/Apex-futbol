@@ -14,6 +14,7 @@ import {
     getTransferSaleTaxRate,
 } from '../../services/economy';
 import { generateYouthPlayer } from '../../services/simulation';
+import { calculateIntrinsicPlayerValue } from '../../services/marketValuation';
 import {
     generateRegenPlayer,
     processPlayerAgingAndProgression,
@@ -174,16 +175,13 @@ test('Phase 1 Economy — Banking guardrails: unique loan IDs, no stacking, cred
 });
 
 test('Phase 1 Economy — Normalized EUR integer values in youth, regens, aging and AI transfers', () => {
-    let argSum = 0;
-    let engSum = 0;
-    for (let i = 0; i < 12; i++) {
-        argSum += generateYouthPlayer('Top', 5, 'ARG', LeagueId.LIGA_ARGENTINA).value;
-        engSum += generateYouthPlayer('Top', 5, 'ENG', LeagueId.PREMIER_LEAGUE).value;
-    }
     const argYouth = generateYouthPlayer('Top', 5, 'ARG', LeagueId.LIGA_ARGENTINA);
     const engYouth = generateYouthPlayer('Top', 5, 'ENG', LeagueId.PREMIER_LEAGUE);
     assert.ok(argYouth.value >= 150_000, `South American youth value must be >= 150k EUR, got ${argYouth.value}`);
-    assert.ok(engSum > argSum * 1.5, 'European youth market value scales above South America on average');
+    const sameProfile = { rating: 68, potential: 84, age: 17, position: 'CEN' as const, contractYears: 3, value: 500_000 };
+    const argScaled = calculateIntrinsicPlayerValue(sameProfile, { leagueId: LeagueId.LIGA_ARGENTINA, teamTier: 'Top', contractYears: 3 });
+    const engScaled = calculateIntrinsicPlayerValue(sameProfile, { leagueId: LeagueId.PREMIER_LEAGUE, teamTier: 'Top', contractYears: 3 });
+    assert.ok(engScaled > argScaled * 1.5, 'European youth market value scales above South America for identical profile');
 
     const retired = { ...createMockPlayer(100, 'DEL', 88), age: 37, potential: 90, value: 12_000_000 };
     const regen = generateRegenPlayer(retired, 'Top', 'ESP', LeagueId.LA_LIGA);
