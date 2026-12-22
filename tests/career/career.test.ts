@@ -671,7 +671,7 @@ test('54. Staff System: regional scout market, severance/weeklyWages sync, coach
     assert.ok(Array.isArray(state.availableScouts) && state.availableScouts.length > 0, 'availableScouts initialized');
 
     // Hire & fire doctor synchronizes weeklyWages and 2-week severance
-    const candidateDoctor = state.availableStaff!.find(s => s.role === 'doctor')!;
+    const candidateDoctor = state.availableStaff!.filter(s => s.role === 'doctor').sort((a, b) => a.power - b.power)[0]!;
     const oldDoctorSalary = state.clubStaff?.doctor?.salary ?? 0;
     const beforeHireWages = state.finances.weeklyWages;
     const beforeHireBalance = state.finances.balance;
@@ -685,7 +685,8 @@ test('54. Staff System: regional scout market, severance/weeklyWages sync, coach
     const preFireWages = state.finances.weeklyWages;
     state = gameReducer(state, { type: 'FIRE_STAFF', payload: { role: 'doctor' } })!;
     assert.equal(state.clubStaff?.doctor, undefined);
-    assert.equal(state.finances.balance, preFireBalance - candidateDoctor.salary * 2);
+    const expectedSeverance = candidateDoctor.salary * (1 + Math.max(1, candidateDoctor.contractYears ?? 2));
+    assert.equal(state.finances.balance, preFireBalance - expectedSeverance);
     assert.equal(state.finances.weeklyWages, Math.max(0, preFireWages - candidateDoctor.salary));
 
     // Coach meeting request + bonus idempotency (prevents infinite reopen exploit)

@@ -12,6 +12,9 @@ export interface StaffRoleCardProps {
     salary?: number;
     specialty?: string;
     impactChip: string;
+    synergyLabel?: string;
+    contractYears?: number;
+    onRenew?: () => void;
     isVacant: boolean;
     onSelectMarket: () => void;
     onFire?: () => void;
@@ -44,6 +47,9 @@ export const StaffRoleCard: React.FC<StaffRoleCardProps> = React.memo(({
     salary = 0,
     specialty,
     impactChip,
+    synergyLabel,
+    contractYears,
+    onRenew,
     isVacant,
     onSelectMarket,
     onFire,
@@ -99,23 +105,46 @@ export const StaffRoleCard: React.FC<StaffRoleCardProps> = React.memo(({
                     />
                 </div>
 
-                {/* Direct Impact Chip */}
-                <div className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-semibold text-slate-200 mb-3">
-                    {impactChip}
+                {/* Direct Impact & Synergy Chips */}
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                    <div className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs font-semibold text-slate-200">
+                        {impactChip}
+                    </div>
+                    {synergyLabel && (
+                        <div className="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-xs font-bold text-emerald-300">
+                            Sinergia: {synergyLabel}
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Footer: Salary + Actions */}
+            {/* Footer: Salary + Contract + Actions */}
             <div className="flex items-center justify-between pt-3 border-t border-white/10 gap-2">
                 <div className="text-xs text-slate-400">
                     {isVacant ? (
                         <span className="text-slate-500">Sin salario</span>
                     ) : (
-                        <span className="font-semibold text-slate-200">{formatCurrencyShort(salary)}<span className="text-slate-500 font-normal">/sem</span></span>
+                        <div>
+                            <span className="font-semibold text-slate-200">{formatCurrencyShort(salary)}<span className="text-slate-500 font-normal">/sem</span></span>
+                            {contractYears !== undefined && (
+                                <span className={`ml-1.5 font-bold ${contractYears <= 1 ? 'text-amber-300' : 'text-slate-400'}`}>
+                                    · {contractYears === 0 ? 'Vencido' : `${contractYears}a`}
+                                </span>
+                            )}
+                        </div>
                     )}
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                    {!isVacant && contractYears !== undefined && contractYears <= 1 && onRenew && (
+                        <button
+                            type="button"
+                            onClick={onRenew}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 transition-colors cursor-pointer"
+                        >
+                            Renovar
+                        </button>
+                    )}
                     {extraAction}
                     {!isVacant && onFire && (
                         <button

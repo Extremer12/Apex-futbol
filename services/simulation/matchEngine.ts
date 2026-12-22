@@ -1,4 +1,4 @@
-import { Team, Match, LeagueTableRow, Morale, Player, MatchLiveStats, PlayerNationality, CwcCardEvent } from '../../types';
+import { Team, Match, LeagueTableRow, Morale, Player, MatchLiveStats, PlayerNationality, CwcCardEvent, AcademyFocus } from '../../types';
 import { getCwcFairPlayPenalty } from './cwcFairPlayHelper';
 import { simulateFifaPenaltyShootout } from './penaltyShootoutEngine';
 import { getTacticalMatchup } from '../coaching';
@@ -52,9 +52,16 @@ export const generateYouthPlayer = (
     youthCoachBonus: number = 0,
     nationality?: PlayerNationality,
     leagueId?: string,
-    academyFacilityLevel: number = 2
+    academyFacilityLevel: number = 2,
+    academyFocus: AcademyFocus = 'BALANCED'
 ): Player => {
-    const positions: Player['position'][] = ['POR', 'DEF', 'CEN', 'DEL'];
+    const focusPools: Record<AcademyFocus, Player['position'][]> = {
+        BALANCED: ['POR', 'DEF', 'CEN', 'DEL'],
+        DEFENSE_GK: ['POR', 'DEF', 'DEF', 'DEF', 'CEN'],
+        CREATIVE_MID: ['CEN', 'CEN', 'CEN', 'DEL', 'DEF'],
+        FORWARDS: ['DEL', 'DEL', 'DEL', 'CEN'],
+    };
+    const positions = focusPools[academyFocus] || focusPools.BALANCED;
     const position = positions[Math.floor(Math.random() * positions.length)];
 
     let baseRating = 53;
@@ -410,7 +417,7 @@ export const simulateMatch = (
         squad: { starters: Player[]; subs: Player[]; slots: FormationSlot[] },
         team: Team
     ) => {
-        const { fatigueResistancePct } = getFitnessEffect(team.clubStaff?.fitnessCoach);
+        const { fatigueResistancePct } = getFitnessEffect(team.clubStaff?.fitnessCoach, team.facilities?.trainingCenter?.level ?? 1);
         const fatigueMitigation = fatigueResistancePct / 100;
 
         // Pick up to 5 outfield starters to be substituted around 68' (prioritizing lowest condition / highest streak)
@@ -553,6 +560,12 @@ export const simulateMatch = (
     if (awayStyle === 'Possession') { awayChances += 0.7; homeChances -= 0.7; }
     if (awayStyle === 'Counter') { awayChances += 0.6; homeChances += 0.5; }
 
+    // Coach riskTolerance subtly opens or tightens match tempo
+    const homeRisk = ((homeTeam.coach?.riskTolerance ?? 50) - 50) / 50;
+    const awayRisk = ((awayTeam.coach?.riskTolerance ?? 50) - 50) / 50;
+    homeChances += homeRisk * 0.40 + awayRisk * 0.25;
+    awayChances += awayRisk * 0.40 + homeRisk * 0.25;
+
     homeChances = Math.max(1, Math.min(12, homeChances + (Math.random() * 2.2) - 1.1));
     awayChances = Math.max(1, Math.min(12, awayChances + (Math.random() * 2.2) - 1.1));
 
@@ -604,9 +617,9 @@ export const simulateMatch = (
         side: 'home' | 'away'
     ) => {
         const doctor = team.clubStaff?.doctor;
-        const { injuryFactor: doctorFactor } = getDoctorEffect(doctor);
-        const doctorPower = doctor?.power ?? 40;
         const medicalLevel = team.facilities?.medicalCenter?.level ?? 2;
+        const { injuryFactor: doctorFactor } = getDoctorEffect(doctor, medicalLevel);
+        const doctorPower = doctor?.power ?? 40;
         const medicalFacilityFactor = Math.max(0.65, 1 - Math.max(0, medicalLevel - 1) * 0.038);
 
         squad.starters.forEach(p => {

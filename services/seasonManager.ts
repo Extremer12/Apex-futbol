@@ -27,7 +27,7 @@ import {
 } from './economy';
 import { generateClubMembership, applyMembershipEventBoost } from './membership';
 import { generateCoachMarket } from './coaching';
-import { generateStaffMarket, generateScoutMarket, getGlobalScoutDirectorEffect } from './staffService';
+import { generateStaffMarket, generateScoutMarket, getGlobalScoutDirectorEffect, advanceStaffContractsForNewSeason } from './staffService';
 import { awardPresidentXp, getPresidentialStyleModifiers, getTrophyXpReward } from './presidentialProgression';
 import { formatDate, formatCurrency } from '../utils';
 import { evaluateAchievements } from './achievementService';
@@ -159,7 +159,16 @@ export function startNewSeason(currentState: GameState): GameState {
     } else {
         for (let i = 0; i < desiredProspects; i++) {
             if (updatedAcademy.length >= genericSoftCap || updatedAcademy.length >= MAX_RESERVE_SIZE) break;
-            updatedAcademy.push(generateYouthPlayer(updatedPlayerTeam.tier, totalYouthBonus, homeCountry, updatedPlayerTeam.leagueId, academyLevel));
+            updatedAcademy.push(
+                generateYouthPlayer(
+                    updatedPlayerTeam.tier,
+                    totalYouthBonus,
+                    homeCountry,
+                    updatedPlayerTeam.leagueId,
+                    academyLevel,
+                    currentState.academyFocus || 'BALANCED'
+                )
+            );
         }
     }
 
@@ -521,7 +530,29 @@ export function startNewSeason(currentState: GameState): GameState {
         }] : []),
     ];
 
-    const finalNewsFeed = [...prestigeNewsItems, ...trimmedNewsFeed].slice(0, 20);
+    const staffSeasonResult = advanceStaffContractsForNewSeason(
+        updatedPlayerTeamWithTrophies.coach,
+        currentState.clubStaff || updatedPlayerTeamWithTrophies.clubStaff,
+        currentState.scouts || []
+    );
+    const updatedPlayerTeamFinal = {
+        ...updatedPlayerTeamWithTrophies,
+        coach: staffSeasonResult.nextCoach,
+        clubStaff: staffSeasonResult.nextClubStaff,
+    };
+
+    const staffRenewalNews = staffSeasonResult.expiringNames.length > 0
+        ? [{
+            id: `staff_contract_alert_${newSeasonYear}`,
+            headline: 'Contratos del Cuerpo Técnico por Vencer',
+            body: `Revisá las renovaciones pendientes en Personal: ${staffSeasonResult.expiringNames.join(', ')}.`,
+            date: formatDate(newDate),
+            type: 'institutional' as const,
+            sourceName: 'Recursos Humanos',
+        }]
+        : [];
+
+    const finalNewsFeed = [...staffRenewalNews, ...prestigeNewsItems, ...trimmedNewsFeed].slice(0, 20);
 
     const newRating = Math.max(0, Math.min(100, currentState.fanApproval.rating + approvalDelta));
     const newBoardConfidence = Math.max(0, Math.min(100, (currentState.boardConfidence ?? 70) + boardConfidenceDelta));
@@ -531,7 +562,9 @@ export function startNewSeason(currentState: GameState): GameState {
     return {
         ...currentState,
         playerProfile: updatedProfileWithXp || currentState.playerProfile,
-        team: updatedPlayerTeamWithTrophies,
+        team: updatedPlayerTeamFinal,
+        clubStaff: staffSeasonResult.nextClubStaff,
+        scouts: staffSeasonResult.nextScouts,
         allTeams: teamsAfterProRel,
         youthAcademy: updatedAcademy,
         freeAgents: updatedFreeAgents,

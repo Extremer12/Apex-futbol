@@ -483,10 +483,17 @@ export const generateCoachReport = (gameState: GameState): CoachReport => {
     const playerTeamRow = gameState.leagueTables[gameState.team.leagueId]?.find(row => row.teamId === gameState.team.id);
     const position = playerTeamRow?.position || 10;
     
-    // Simple logic: lower position = lower satisfaction (expectations)
+    // Simple logic: league standing, board confidence & promise fulfillment affect DT satisfaction
     let satisfaction = coach.satisfactionLevel;
     if (position <= 3) satisfaction += 2;
-    if (position >= 15) satisfaction -= 3;
+    else if (position >= 15) satisfaction -= 3;
+
+    const prevAnswered = gameState.coachReport?.answeredRequests || {};
+    const promisedCount = Object.values(prevAnswered).filter(v => v === 'PROMISE').length;
+    const delegatedCount = Object.values(prevAnswered).filter(v => v === 'DELEGATE').length;
+    if (promisedCount > 0) satisfaction += 1;
+    if (delegatedCount > 0 && position > 10) satisfaction -= 2;
+    if ((gameState.boardConfidence ?? 70) < 40) satisfaction -= 3;
     
     // 2. Tactical update based on style
     const tacticalUpdate = `Estamos implementando un sistema de ${coach.style} con formación ${coach.preferredFormation}. El equipo se está adaptando a la intensidad solicitada.`;

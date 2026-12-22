@@ -214,7 +214,8 @@ export const calculateFinancialBreakdown = (
         matchdayRevenue = Math.max(0, Math.floor(matchdayRevenue * (1 + eventFx.matchdayRevenuePct)));
     }
 
-    const commercialBoostPct = getCommercialDirectorEffect(team.clubStaff?.commercialDirector).revenueBoostPct;
+    const commFacilityLevel = team.facilities?.commercialComplex?.level ?? stadium?.facilityLevel ?? 1;
+    const commercialBoostPct = getCommercialDirectorEffect(team.clubStaff?.commercialDirector, commFacilityLevel).revenueBoostPct;
     const commercialDirectorMult = 1 + (commercialBoostPct / 100);
 
     let sponsorshipRevenue = Math.round(sponsors.reduce((sum, s) => sum + s.weeklyIncome, 0) * commercialDirectorMult);

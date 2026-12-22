@@ -59,6 +59,7 @@ export const generateRandomCoach = (
         prestige,
         salary,
         signingBonus,
+        contractYears: 2 + Math.floor(Math.random() * 3),
         preferredFormation: FORMATIONS[Math.floor(Math.random() * FORMATIONS.length)],
         youthDevelopment: Math.floor(Math.random() * 40) + 55,
         riskTolerance: Math.floor(Math.random() * 50) + 30,

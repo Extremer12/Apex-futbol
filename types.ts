@@ -73,6 +73,8 @@ export interface Player {
   consecutiveMatches?: number; // Partidos oficiales consecutivos como titular sin descanso
   isInjured?: boolean;
   injuryWeeksRemaining?: number;
+  infiltratedRelapseRisk?: number;
+  medicalTreatmentWeek?: number;
   isSuspended?: boolean;
   suspensionWeeksRemaining?: number;
 }
@@ -251,6 +253,7 @@ export interface Coach {
   prestige: number; // 1-100, affects signing cost and team morale
   salary: number; // Weekly salary
   signingBonus: number; // Cost to hire
+  contractYears?: number; // Remaining contract duration (1-4 years)
 
   // Tactical Profile
   preferredFormation: '4-3-3' | '4-4-2' | '3-5-2' | '4-2-3-1' | '5-3-2';
@@ -271,14 +274,35 @@ export interface CoachRequest {
   priority: 'critical' | 'important' | 'nice_to_have';
 }
 
+export type ScoutMissionType = 'WONDERKIDS' | 'EXPIRING_CONTRACTS' | 'FIRST_TEAM' | 'UNDERVALUED';
+
+export type AcademyFocus = 'BALANCED' | 'DEFENSE_GK' | 'CREATIVE_MID' | 'FORWARDS';
+
+export type TrainingRegime = 'BALANCED' | 'REGENERATIVE' | 'INTENSIVE_DEV' | 'TACTICAL_PREP';
+
+export interface ScoutRecommendation {
+  id: string;
+  playerId: number;
+  teamId: number;
+  scoutId: string;
+  scoutName: string;
+  mission: ScoutMissionType;
+  accuracy: number;
+  estimatedPotentialRange: [number, number];
+  foundWeek: number;
+}
+
 export interface Scout {
   id: string;
   name: string;
   efficiency: number; // 1-100, how fast they scout
   accuracy: number;   // 1-100, how narrow the rating range is
   specialty?: 'POR' | 'DEF' | 'CEN' | 'DEL' | 'Youth';
+  mission?: ScoutMissionType;
+  targetPosition?: 'POR' | 'DEF' | 'CEN' | 'DEL';
   salary: number;
   hiringFee: number;
+  contractYears?: number;
 }
 
 export type StaffRole =
@@ -299,6 +323,7 @@ export interface StaffMember {
   specialty?: string;
   age?: number;
   nationality?: string;
+  contractYears?: number;
 }
 
 export interface ClubStaff {
@@ -1114,6 +1139,9 @@ export interface GameState {
   // Scouting System
   scouts: Scout[];
   scoutedPlayerIds: Record<number, number>; // playerId -> scoutingLevel (0-100)
+  scoutRecommendations?: ScoutRecommendation[];
+  academyFocus?: AcademyFocus;
+  trainingRegime?: TrainingRegime;
   cinematicQueue: CinematicEvent[];
   preferredCurrency: 'EUR' | 'USD';
   preferredLanguage: 'en' | 'es'; // Added for Phase 7: i18n

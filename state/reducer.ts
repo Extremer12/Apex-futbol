@@ -52,12 +52,20 @@ export type GameAction =
     | { type: 'AWARD_TEAM_BONUS'; payload: { bonusPerPlayer: number } }
     | { type: 'HIRE_COACH'; payload: { coachId: string } }
     | { type: 'FIRE_COACH' }
+    | { type: 'RENEW_COACH'; payload: { years: number } }
     | { type: 'HIRE_STAFF'; payload: { staffId: string } }
     | { type: 'FIRE_STAFF'; payload: { role: import('../types').StaffRole } }
+    | { type: 'RENEW_STAFF'; payload: { role: import('../types').StaffRole; years: number } }
     | { type: 'HIRE_SCOUT'; payload: Scout }
     | { type: 'FIRE_SCOUT'; payload: { scoutId: string } }
     | { type: 'REFRESH_STAFF_MARKET' }
     | { type: 'SCOUT_PLAYER'; payload: { playerId: number } }
+    | { type: 'SET_SCOUT_MISSION'; payload: { scoutId: string; mission: import('../types').ScoutMissionType; targetPosition?: 'POR' | 'DEF' | 'CEN' | 'DEL' } }
+    | { type: 'SET_ACADEMY_FOCUS'; payload: { focus: import('../types').AcademyFocus } }
+    | { type: 'RELEASE_YOUTH_PLAYER'; payload: { playerId: number } }
+    | { type: 'SET_TRAINING_REGIME'; payload: { regime: import('../types').TrainingRegime } }
+    | { type: 'APPLY_MEDICAL_TREATMENT'; payload: { playerId: number } }
+    | { type: 'INFILTRATE_PLAYER'; payload: { playerId: number } }
     | { type: 'ACCEPT_SPONSOR'; payload: { sponsorId: string; negotiatedIncome?: number; customSigningBonus?: number; fanImpact?: number; bonus?: import('../types').Sponsor['bonus']; clauses?: string[]; performanceCommitment?: boolean } }
     | { type: 'TERMINATE_SPONSOR'; payload: { sponsorId: string; indemnityCost: number } }
     | { type: 'TAKE_LOAN'; payload: { loan: import('../types').BankLoan } }
@@ -145,12 +153,20 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 // Staff actions
                 case 'HIRE_COACH':
                 case 'FIRE_COACH':
+                case 'RENEW_COACH':
                 case 'HIRE_STAFF':
                 case 'FIRE_STAFF':
+                case 'RENEW_STAFF':
                 case 'HIRE_SCOUT':
                 case 'FIRE_SCOUT':
                 case 'REFRESH_STAFF_MARKET':
                 case 'SCOUT_PLAYER':
+                case 'SET_SCOUT_MISSION':
+                case 'SET_ACADEMY_FOCUS':
+                case 'RELEASE_YOUTH_PLAYER':
+                case 'SET_TRAINING_REGIME':
+                case 'APPLY_MEDICAL_TREATMENT':
+                case 'INFILTRATE_PLAYER':
                     return handleStaffAction(state, action);
 
                 // Economy actions

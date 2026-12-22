@@ -25,6 +25,8 @@ import { generateClubMembership, calculateMembershipRevenue, processWeeklyMember
 import { checkDerbyMatch } from '../../services/simulation/derbyRegistry';
 import { initializeGame } from '../../services/gameFactory';
 import { generateInitialClubStaff, generateStaffMarket, generateScoutMarket } from '../../services/staffService';
+import { generateScoutRecommendations } from '../../services/scoutingMissionEngine';
+import { getTrainingRegimeMeta } from '../../services/trainingRegimeEngine';
 import { generateYouthPlayer } from '../../services/simulation';
 import { startNewSeason } from '../../services/seasonManager';
 import { evaluateAchievements } from '../../services/achievementService';
@@ -294,6 +296,31 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             // Update player team from newAllTeams
             let updatedPlayerTeam = newAllTeams.find(t => t.id === state.team.id)!;
             let updatedAllTeams = newAllTeams;
+
+            // Apply weekly training regime recovery & infiltration relapse check
+            const regimeMeta = getTrainingRegimeMeta(state.trainingRegime);
+            if (updatedPlayerTeam && (regimeMeta.recoveryDelta !== 0 || updatedPlayerTeam.squad.some(p => (p.infiltratedRelapseRisk || 0) > 0))) {
+                const nextSquad = updatedPlayerTeam.squad.map((p) => {
+                    let nextPlayer = p;
+                    if (!p.isInjured && regimeMeta.recoveryDelta !== 0) {
+                        nextPlayer = {
+                            ...nextPlayer,
+                            condition: Math.max(25, Math.min(100, Math.round((p.condition ?? 100) + regimeMeta.recoveryDelta))),
+                        };
+                    }
+                    if ((p.infiltratedRelapseRisk || 0) > 0) {
+                        const relapsed = Math.random() * 100 < (p.infiltratedRelapseRisk || 0);
+                        nextPlayer = {
+                            ...nextPlayer,
+                            infiltratedRelapseRisk: undefined,
+                            ...(relapsed ? { isInjured: true, injuryWeeksRemaining: 2 } : {}),
+                        };
+                    }
+                    return nextPlayer;
+                });
+                updatedPlayerTeam = { ...updatedPlayerTeam, squad: nextSquad };
+                updatedAllTeams = updatedAllTeams.map((t) => (t.id === updatedPlayerTeam.id ? updatedPlayerTeam : t));
+            }
 
             // Calculate financial breakdown for the week
             const playerLeagueId = state.team.leagueId;
@@ -710,6 +737,14 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 sponsors: updatedSponsors,
                 availableSponsors: updatedAvailableSponsors,
                 scoutedPlayerIds: newScoutedPlayerIds || state.scoutedPlayerIds,
+                scoutRecommendations: generateScoutRecommendations({
+                    scouts: state.scouts || [],
+                    allTeams: updatedAllTeams,
+                    userTeam: updatedPlayerTeam,
+                    globalScoutDirector: state.clubStaff?.globalScoutDirector,
+                    currentWeek: state.currentWeek + 1,
+                    existingRecommendations: state.scoutRecommendations,
+                }),
                 coachReport: action.payload.coachReport || state.coachReport,
                 cinematicQueue: action.payload.cinematicEvents && action.payload.cinematicEvents.length > 0
                     ? [...state.cinematicQueue, ...action.payload.cinematicEvents]

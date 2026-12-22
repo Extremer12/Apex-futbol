@@ -116,7 +116,8 @@ export const generateStaffMember = (
         hiringFee,
         specialty,
         age: Math.floor(36 + Math.random() * 26),
-        nationality
+        nationality,
+        contractYears: 2 + Math.floor(Math.random() * 3),
     };
 };
 
@@ -161,7 +162,8 @@ export const generateScout = (
         accuracy,
         specialty,
         salary,
-        hiringFee
+        hiringFee,
+        contractYears: 2 + Math.floor(Math.random() * 3),
     };
 };
 
@@ -209,6 +211,64 @@ export const generateInitialClubStaff = (
         globalScoutDirector: tier === 'Top' ? generateStaffMember('global_scout_director', tier, leagueId, clubCountry) : undefined,
     };
 };
+
+export function advanceStaffContractsForNewSeason(
+    coach: Coach | undefined,
+    clubStaff: ClubStaff | undefined,
+    scouts: Scout[]
+): {
+    nextCoach: Coach | undefined;
+    nextClubStaff: ClubStaff;
+    nextScouts: Scout[];
+    expiringNames: string[];
+} {
+    const expiringNames: string[] = [];
+
+    let nextCoach = coach;
+    if (coach) {
+        const nextAge = coach.age + 1;
+        const nextYears = Math.max(0, (coach.contractYears ?? 2) - 1);
+        const prestigeDelta = nextAge <= 52 && Math.random() < 0.25 ? 1 : nextAge >= 66 && Math.random() < 0.35 ? -1 : 0;
+        nextCoach = {
+            ...coach,
+            age: nextAge,
+            contractYears: nextYears,
+            prestige: Math.max(35, Math.min(99, coach.prestige + prestigeDelta)),
+        };
+        if (nextYears <= 1) expiringNames.push(`DT ${coach.name} (${nextYears === 0 ? 'vencido' : '1 año'})`);
+    }
+
+    const evolveMember = (m?: StaffMember, label?: string): StaffMember | undefined => {
+        if (!m) return undefined;
+        const nextAge = (m.age ?? 44) + 1;
+        const nextYears = Math.max(0, (m.contractYears ?? 2) - 1);
+        const powerDelta = nextAge <= 52 && Math.random() < 0.25 ? 1 : nextAge >= 66 && Math.random() < 0.35 ? -1 : 0;
+        if (nextYears <= 1 && label) expiringNames.push(`${label} ${m.name} (${nextYears === 0 ? 'vencido' : '1 año'})`);
+        return {
+            ...m,
+            age: nextAge,
+            contractYears: nextYears,
+            power: Math.max(40, Math.min(99, m.power + powerDelta)),
+        };
+    };
+
+    const cs = clubStaff || {};
+    const nextClubStaff: ClubStaff = {
+        doctor: evolveMember(cs.doctor, 'Jefe Médico'),
+        fitnessCoach: evolveMember(cs.fitnessCoach, 'Prep. Físico'),
+        sportingDirector: evolveMember(cs.sportingDirector, 'Dir. Deportivo'),
+        youthCoach: evolveMember(cs.youthCoach, 'Dir. Cantera'),
+        commercialDirector: evolveMember(cs.commercialDirector, 'Dir. Comercial'),
+        globalScoutDirector: evolveMember(cs.globalScoutDirector, 'Jefe Captación'),
+    };
+
+    const nextScouts = (scouts || []).map((s) => ({
+        ...s,
+        contractYears: Math.max(0, (s.contractYears ?? 2) - 1),
+    }));
+
+    return { nextCoach, nextClubStaff, nextScouts, expiringNames };
+}
 
 export {
     VACANT_STAFF_POWER,

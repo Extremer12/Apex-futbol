@@ -1,5 +1,6 @@
-import { LeagueId, Player, Team } from '../types';
+import { LeagueId, Player, Team, TrainingRegime } from '../types';
 import { calculateIntrinsicPlayerValue } from './marketValuation';
+import { getTrainingRegimeMeta } from './trainingRegimeEngine';
 
 export interface PlayerProgressionContext {
     teamTier?: Team['tier'];
@@ -419,7 +420,8 @@ export interface MonthlyBreakoutNotice {
 export function processMonthlySquadDevelopment(
     teams: Team[],
     userTeamId: number,
-    currentWeek: number
+    currentWeek: number,
+    userTrainingRegime?: TrainingRegime
 ): {
     updatedTeams: Team[];
     userBreakouts: MonthlyBreakoutNotice[];
@@ -427,11 +429,13 @@ export function processMonthlySquadDevelopment(
 } {
     const userBreakouts: MonthlyBreakoutNotice[] = [];
     const modifiedTeamIds: number[] = [];
+    const userRegimeBonus = getTrainingRegimeMeta(userTrainingRegime).ovrGrowthBonus;
 
     const updatedTeams = teams.map(team => {
         const isLowerDiv = LOWER_DIVISION_LEAGUES.has(team.leagueId);
         const compSoftCeiling = isLowerDiv ? 80 : 99;
-        const youthCoachBonus = ((team.clubStaff?.youthCoach?.power ?? 60) - 55) / 250;
+        const coachYouthDevBonus = ((team.coach?.youthDevelopment ?? 60) - 55) / 300;
+        const youthCoachBonus = (((team.clubStaff?.youthCoach?.power ?? 60) - 55) / 250) + coachYouthDevBonus;
         const trainingLevel = team.facilities?.trainingCenter?.level ?? (team.tier === 'Top' ? 6 : team.tier === 'Mid' ? 4 : 2);
         const trainingBreakoutBonus = Math.max(0, (trainingLevel - 2) * 0.025);
         let teamChanged = false;
@@ -462,7 +466,8 @@ export function processMonthlySquadDevelopment(
                     : ((stats?.cleanSheets ?? 0) / Math.max(4, apps));
                 const formBoost = contrib >= 0.45 ? 0.22 : contrib >= 0.22 ? 0.12 : 0;
                 const ageBoost = age <= 19 ? 0.22 : age <= 20 ? 0.16 : age <= 22 ? 0.08 : 0.03;
-                const chance = Math.min(0.75, 0.18 + ageBoost + formBoost + Math.max(0, youthCoachBonus) + trainingBreakoutBonus);
+                const regimeAdj = team.id === userTeamId ? userRegimeBonus : 0;
+                const chance = Math.min(0.80, Math.max(0.05, 0.18 + ageBoost + formBoost + Math.max(0, youthCoachBonus) + trainingBreakoutBonus + regimeAdj));
 
                 if (Math.random() < chance) {
                     nextRating = Math.min(effectiveCap, nextRating + 1);
