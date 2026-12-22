@@ -389,8 +389,33 @@ export interface PlayerProfile {
   worldTitles?: number;
   promotions?: number;
   mandatesCompleted?: number;
+  electionsWon?: number;
   clubsManaged?: string[];
+  peakNetWorth?: number;
+  careerSnapshots?: Record<string, CareerContributionSnapshot>;
   updatedAt?: string;
+}
+
+export interface CareerContributionSnapshot {
+  careerId: string;
+  clubName: string;
+  lastSeason: number;
+  matches: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  trophiesTotal: number;
+  leagueTitles: number;
+  cupTitles: number;
+  continentalTitles: number;
+  worldTitles: number;
+  promotions: number;
+  mandatesCompleted: number;
+  electionsWon: number;
+  clubsManaged: string[];
+  peakNetWorth: number;
+  xpEarned: number;
+  updatedAt: string;
 }
 
 export type NewsCategory = 'standard' | 'match' | 'transfer' | 'achievement' | 'warning' | 'institutional';

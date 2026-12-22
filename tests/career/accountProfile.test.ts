@@ -67,3 +67,71 @@ test('BLOQUE 2: 100 presidential levels slow curve, all clubs unlocked, and FREE
     assert.equal(freeProfile.experience, 50, 'FREE mode never awards official XP');
     assert.equal(getPresidentLevelInfo(0).level, 1);
 });
+
+test('BLOQUE 3: Multi-career accumulator is idempotent across reloads and aggregates separate careers', async () => {
+    const { TEAMS } = await import('../../constants');
+    const { initializeGame } = await import('../../services/gameFactory');
+    const { syncCareerToOfficialProfile } = await import('../../services/accountProfileService');
+
+    const store = new Map<string, string>();
+    (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, String(v)); },
+        removeItem: (k: string) => { store.delete(k); },
+    };
+
+    const boca = TEAMS.find(t => t.id === 701)!;
+    const depor = TEAMS.find(t => t.id === 909)!;
+
+    const career1 = initializeGame({ selectedTeam: boca, playerProfile: { name: 'Multi Presi', gameMode: 'REALISTIC' } });
+    career1.careerId = 'career_boca_1';
+    career1.team.trophyCabinet = [
+        { id: 't1', name: 'Copa Libertadores', season: 2026, type: 'cup' },
+        { id: 't2', name: 'Copa Argentina', season: 2026, type: 'cup' },
+    ];
+    career1.seasonHistory = [
+        {
+            season: 2026,
+            leagueId: boca.leagueId,
+            leagueName: 'Liga Argentina',
+            userTeamId: boca.id,
+            userTeamName: boca.name,
+            userPosition: 1,
+            userPoints: 70,
+            userWon: 21,
+            userDrawn: 7,
+            userLost: 4,
+            leagueChampion: boca.name,
+            cupWinners: [],
+            promotedTeams: [],
+            relegatedTeams: [],
+            endBalance: 50_000_000,
+        },
+    ];
+
+    // Syncing same career twice must NOT duplicate matches or trophies
+    const afterFirstSync = syncCareerToOfficialProfile(career1, 'uid-multi')!;
+    const afterDuplicateSync = syncCareerToOfficialProfile(career1, 'uid-multi')!;
+    assert.equal(afterDuplicateSync.totalMatches, afterFirstSync.totalMatches);
+    assert.equal(afterDuplicateSync.trophiesTotal, 2);
+    assert.equal(afterDuplicateSync.continentalTitles, 1);
+    assert.equal(afterDuplicateSync.cupTitles, 1);
+
+    // Adding a second Realistic career adds its trophies and distinct club cleanly
+    const career2 = initializeGame({ selectedTeam: depor, playerProfile: { name: 'Multi Presi', gameMode: 'REALISTIC' } });
+    career2.careerId = 'career_depor_2';
+    career2.team.trophyCabinet = [
+        { id: 't3', name: 'LaLiga EA Sports', season: 2027, type: 'league' },
+    ];
+    const combined = syncCareerToOfficialProfile(career2, 'uid-multi')!;
+    assert.equal(combined.trophiesTotal, 3);
+    assert.equal(combined.leagueTitles, 1);
+    assert.equal(combined.continentalTitles, 1);
+    assert.equal(combined.cupTitles, 1);
+    assert.equal(combined.clubsManaged?.length, 2);
+
+    // FREE mode career must NOT touch official profile
+    const freeCareer = initializeGame({ selectedTeam: depor, playerProfile: { name: 'Multi Presi', gameMode: 'FREE' } });
+    freeCareer.gameMode = 'FREE';
+    assert.equal(syncCareerToOfficialProfile(freeCareer, 'uid-multi'), null);
+});

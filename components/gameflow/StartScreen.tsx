@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { motion } from 'framer-motion';
 import { GameMode, PlayerProfile } from '../../types';
 import { getPresidentLevelInfo } from '../../services/presidentialProgression';
+import { formatCurrencyShort } from '../../utils';
 import { BottomSheet } from '../screens/transfers/TransferUI';
 import {
     Play,
@@ -48,7 +49,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 }) => {
     const { user, loading: authLoading } = useAuth();
     const [currentView, setCurrentView] = useState<'MENU' | 'PACKS'>('MENU');
-    const [modal, setModal] = useState<'achievements' | 'about' | 'leaderboard' | 'mode_picker' | null>(null);
+    const [modal, setModal] = useState<'achievements' | 'about' | 'leaderboard' | 'mode_picker' | 'legacy' | null>(null);
     const [showWelcomeGate, setShowWelcomeGate] = useState(false);
     const [hasSaves, setHasSaves] = useState(false);
     const [isCheckingSaves, setIsCheckingSaves] = useState(true);
@@ -141,6 +142,94 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                     />
                 )}
                 {modal === 'leaderboard' && <LeaderboardModal onClose={() => setModal(null)} />}
+                {modal === 'legacy' && officialProfile && levelInfo && (
+                    <BottomSheet
+                        open
+                        onClose={() => setModal(null)}
+                        size="lg"
+                        title={`Legado de ${officialProfile.name}`}
+                    >
+                        <div className="space-y-4">
+                            <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
+                                <div className="w-14 h-14 rounded-full border-2 border-[var(--apex-gold)] bg-black/50 overflow-hidden flex items-center justify-center shrink-0">
+                                    {officialProfile.photo ? (
+                                        <img src={officialProfile.photo} alt={officialProfile.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                        <User className="w-7 h-7 text-[var(--apex-gold)]" />
+                                    )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-sm font-black text-white truncate">{officialProfile.name}</span>
+                                        <span className="text-xs font-black text-[var(--apex-gold)] bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+                                            Nv. {levelInfo.level}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-300">{levelInfo.title} · {levelInfo.currentXp} XP</p>
+                                    <p className="text-xs text-slate-400">{officialProfile.nationality || 'Argentina'} · Estilo {officialProfile.style || 'Equilibrado'}</p>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Partidos (PJ)</span>
+                                    <span className="text-base font-black text-white tabular-nums">{officialProfile.totalMatches || 0}</span>
+                                    <span className="text-xs text-slate-300 block">
+                                        {officialProfile.careerWins || 0}G · {officialProfile.careerDraws || 0}E · {officialProfile.careerLosses || 0}P
+                                    </span>
+                                </div>
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">% Victorias</span>
+                                    <span className="text-base font-black text-emerald-300 tabular-nums">
+                                        {(officialProfile.totalMatches || 0) > 0
+                                            ? `${Math.round(((officialProfile.careerWins || 0) / (officialProfile.totalMatches || 1)) * 100)}%`
+                                            : '0%'}
+                                    </span>
+                                </div>
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Mandatos / Clubes</span>
+                                    <span className="text-base font-black text-white tabular-nums">
+                                        {officialProfile.mandatesCompleted || 0} / {officialProfile.clubsManaged?.length || 0}
+                                    </span>
+                                </div>
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Mayor Patrimonio</span>
+                                    <span className="text-base font-black text-[var(--apex-gold)] tabular-nums">
+                                        {formatCurrencyShort(officialProfile.peakNetWorth || 0)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
+                                <span className="text-xs font-black uppercase tracking-wider text-slate-200 block">
+                                    Palmarés Global por Jerarquía ({officialProfile.trophiesTotal || 0} títulos)
+                                </span>
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
+                                        <span className="text-slate-400 block">Mundiales</span>
+                                        <strong className="text-amber-300 text-sm">{officialProfile.worldTitles || 0}</strong>
+                                    </div>
+                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
+                                        <span className="text-slate-400 block">Cont. (Lib/UCL)</span>
+                                        <strong className="text-amber-300 text-sm">{officialProfile.continentalTitles || 0}</strong>
+                                    </div>
+                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
+                                        <span className="text-slate-400 block">Ligas 1.ª</span>
+                                        <strong className="text-white text-sm">{officialProfile.leagueTitles || 0}</strong>
+                                    </div>
+                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
+                                        <span className="text-slate-400 block">Copas Nac.</span>
+                                        <strong className="text-white text-sm">{officialProfile.cupTitles || 0}</strong>
+                                    </div>
+                                    <div className="p-2 rounded-lg bg-black/30 border border-white/5">
+                                        <span className="text-slate-400 block">Ascensos</span>
+                                        <strong className="text-emerald-300 text-sm">{officialProfile.promotions || 0}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </BottomSheet>
+                )}
                 {modal === 'mode_picker' && (
                     <BottomSheet
                         open
@@ -293,15 +382,25 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                                     </div>
                                 </div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={onEditProfile}
-                                title="Editar Perfil Presidencial"
-                                className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
-                            >
-                                <Pencil className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">Editar</span>
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setModal('legacy')}
+                                    title="Ver Legado Presidencial"
+                                    className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-xs font-bold text-amber-200 cursor-pointer"
+                                >
+                                    Legado
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={onEditProfile}
+                                    title="Editar Perfil Presidencial"
+                                    className="px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span className="hidden sm:inline">Editar</span>
+                                </button>
+                            </div>
                         </div>
                     ) : (
                         <button

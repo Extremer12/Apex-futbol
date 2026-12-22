@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Team, PlayerProfile, NewsItem, ElectoralPromise, GameMode } from './types';
-import { getOfficialPresidentProfile, saveOfficialPresidentProfile } from './services/accountProfileService';
+import { getOfficialPresidentProfile, saveOfficialPresidentProfile, hydrateOfficialProfileFromCloud, syncCareerToOfficialProfile } from './services/accountProfileService';
 import { useGameStore, ensureGameReducerLoaded } from './state/gameStore';
 import { useTeamSlice, useFinancesSlice, useCalendarSlice } from './state/selectors';
 import { loadTeamCatalog } from './services/teamCatalogRegistry';
@@ -75,23 +75,11 @@ function AppLogic() {
     const [isEditingProfile, setIsEditingProfile] = useState(false);
 
     useEffect(() => {
-        const stored = getOfficialPresidentProfile(user?.id);
-        if (stored) {
-            setOfficialProfile(stored);
-            return;
+        const merged = hydrateOfficialProfileFromCloud(cloudAuthProfile, user?.id);
+        if (merged) {
+            setOfficialProfile(merged);
         }
-        if (user && cloudAuthProfile?.full_name) {
-            const hydrated = saveOfficialPresidentProfile({
-                name: cloudAuthProfile.full_name,
-                nationality: 'Argentina',
-                age: 38,
-                style: 'Equilibrado',
-                experience: 0,
-                photo: cloudAuthProfile.avatar_url || undefined,
-            }, user.id);
-            setOfficialProfile(hydrated);
-        }
-    }, [user?.id, cloudAuthProfile?.full_name, cloudAuthProfile?.avatar_url]);
+    }, [user?.id, cloudAuthProfile]);
 
     // Atomic Zustand selectors (AppLogic NEVER subscribes to full `s => s.gameState`)
     const appState = useGameStore(s => s.appState);
@@ -116,7 +104,18 @@ function AppLogic() {
     // Atomic domain slices for shell metadata
     const { teamName } = useTeamSlice();
     const { preferredCurrency } = useFinancesSlice();
-    const { season } = useCalendarSlice();
+    const { season, currentWeek } = useCalendarSlice();
+
+    // Idempotently sync active Realistic career stats/trophies/XP into Official President Profile
+    useEffect(() => {
+        if (!hasGameState || (appState !== 'GAME_ACTIVE' && appState !== 'GAME_OVER')) return;
+        const gs = useGameStore.getState().gameState;
+        if (!gs) return;
+        const synced = syncCareerToOfficialProfile(gs, user?.id);
+        if (synced) {
+            setOfficialProfile(synced);
+        }
+    }, [hasGameState, appState, season, currentWeek, newsFeedLength, user?.id]);
 
     // Sync global currency formatters and defer player-face dictionary preload until gameplay is active
     useEffect(() => {
