@@ -2,6 +2,7 @@ import {
     ClubBaselineSnapshot,
     FinancialLedgerEntry,
     GameState,
+    LeagueId,
     PresidentialStint,
     SeasonHistoryRecord,
     WorldTransferRecord,
@@ -12,6 +13,13 @@ import { calculateBaselinePresidentXp, getPresidentLevelInfo } from './president
 import { computeClubNetWorth, evaluateClubFfpSnapshot, isSouthAmericanClubLeague } from './economy';
 import { computeCanonicalCareerSummary } from './careerAnalytics';
 import { computeClubPrestigeScore } from './clubPrestigeEngine';
+import { getCareerReputationLabel, getInitialCareerReputation } from './careerReputationEngine';
+import { INITIAL_PERSONAL_WEALTH } from './presidentialContractEngine';
+import { LEAGUE_TROPHY_NAMES } from './season/seasonMatchFinalizer';
+import { resolveOfficialCupWinner } from './simulation/cupGenerator';
+import { isTeamEliminatedFromCup } from './seasonUtils';
+import { UEFA_EXTRA_TEAMS } from '../data/teams/uefaExtraClubs';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../data/teams/southAmericanClubs';
 
 export type DossierScope = 'LATEST_SEASON' | 'CURRENT_STINT' | 'FULL_CAREER';
 export type DossierAiPersona = 'ANALYST' | 'JOURNALIST' | 'HISTORIAN';
@@ -28,6 +36,113 @@ export interface DynastyLeaderRow {
     leagueTitles: number;
     cupTitles: number;
     totalTitles: number;
+}
+
+export type CompetitionPrestigeTier = 'S' | 'A' | 'B' | 'C' | 'D';
+
+export function getCompetitionPrestigeInfo(
+    compName: string,
+    type?: string
+): { tier: CompetitionPrestigeTier; label: string; weightNote: string } {
+    const lower = (compName || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
+    if (
+        lower.includes('mundial de clubes') ||
+        lower.includes('club world cup') ||
+        lower.includes('intercontinental')
+    ) {
+        return { tier: 'S', label: 'Tier S · Cumbre Mundial', weightNote: 'Máximo prestigio planetario' };
+    }
+    if (
+        lower.includes('champions league') ||
+        lower.includes('libertadores')
+    ) {
+        return { tier: 'A', label: 'Tier A · Gloria Continental Mayor', weightNote: 'Máximo título de clubes del continente' };
+    }
+    if (
+        lower.includes('supercopa') ||
+        lower.includes('supercoppa') ||
+        lower.includes('supertaca') ||
+        lower.includes('superliga') ||
+        lower.includes('community shield') ||
+        lower.includes('dfl-supercup') ||
+        lower.includes('dfl supercup') ||
+        lower.includes('trophee des champions') ||
+        lower.includes('johan cruyff') ||
+        lower.includes('trofeo de campeones') ||
+        lower.includes('campeon de campeones') ||
+        lower.includes('carabao') ||
+        lower.includes('championship') ||
+        lower.includes('hypermotion') ||
+        lower.includes('2. bundesliga') ||
+        lower.includes('serie b') ||
+        lower.includes('ligue 2') ||
+        lower.includes('primera nacional') ||
+        lower.includes('primera b') ||
+        lower.includes('liga portugal 2') ||
+        lower.includes('eerste') ||
+        lower.includes('segunda division') ||
+        lower.includes('expansion') ||
+        lower.includes('intermedia') ||
+        lower.includes('playoff') ||
+        lower.includes('promocion') ||
+        lower.includes('reducido') ||
+        lower.includes('ascenso')
+    ) {
+        if (lower.includes('uefa super cup') || lower.includes('recopa')) {
+            return { tier: 'C', label: 'Tier C · Supercopa Continental', weightNote: 'Final entre campeones continentales' };
+        }
+        return { tier: 'D', label: 'Tier D · Supercopa Nacional / Copa de Liga / 2ª Div.', weightNote: 'Título menor o de ascenso' };
+    }
+    if (
+        lower.includes('uefa super cup') ||
+        lower.includes('recopa') ||
+        lower.includes('tabla anual') ||
+        lower.includes('fa cup') ||
+        lower.includes('copa del rey') ||
+        lower.includes('dfb-pokal') ||
+        lower.includes('dfb pokal') ||
+        lower.includes('coppa italia') ||
+        lower.includes('coupe de france') ||
+        lower.includes('copa do brasil') ||
+        lower.includes('copa argentina') ||
+        lower.includes('taca de portugal') ||
+        lower.includes('knvb beker') ||
+        lower.includes('copa colombia') ||
+        lower.includes('copa chile') ||
+        lower.includes('copa paraguay') ||
+        lower.includes('copa auf uruguay') ||
+        lower.includes('copa uruguay') ||
+        lower.includes('copa ecuador') ||
+        lower.includes('open cup') ||
+        lower.includes('copa mx') ||
+        type === 'cup'
+    ) {
+        return { tier: 'C', label: 'Tier C · Copa Nacional Principal / Supercopa Cont.', weightNote: 'Copa nacional tradicional o supercopa continental' };
+    }
+    return { tier: 'B', label: 'Tier B · Liga 1.ª División / Continental Secundaria', weightNote: 'Liga oficial de primera división o copa continental secundaria' };
+}
+
+export interface LiveSeasonSnapshot {
+    careerReputation: number;
+    careerReputationLabel: string;
+    personalWealth: number;
+    contractRegimeLabel: string;
+    contractWeeklySalary: number;
+    contractTitleBonus: number;
+    userLeagueName: string;
+    userLeaguePosition: number;
+    userLeaguePoints: number;
+    userLeaguePlayed: number;
+    userLeagueGoalDiff: number;
+    userLeagueClinched: boolean;
+    liveStandingsTop5: Array<{ position: number; teamName: string; played: number; points: number; goalDifference: number; isUser: boolean }>;
+    currentSeasonLeagueChampions: Array<{ leagueName: string; championName: string; points: number; isUserClub: boolean; prestigeTier: CompetitionPrestigeTier }>;
+    userLiveWonTitles: Array<{ name: string; type: 'league' | 'cup'; prestigeTier: CompetitionPrestigeTier }>;
+    userCupStatuses: Array<{ cupName: string; status: string; prestigeTier: CompetitionPrestigeTier }>;
 }
 
 export interface CareerDossierData {
@@ -93,6 +208,7 @@ export interface CareerDossierData {
     pastStints: PresidentialStint[];
     seasons: SeasonHistoryRecord[];
     currentSeasonCupWinners: Array<{ cupName: string; winnerName: string; isUserClub: boolean }>;
+    liveSnapshot?: LiveSeasonSnapshot;
     worldRecords: {
         topTransfersAllTime: WorldTransferRecord[];
         userBiggestSigning?: WorldTransferRecord;
@@ -157,7 +273,111 @@ export function buildCareerDossierData(
         baseline?.historicalTitlesBefore && baseline.historicalTitlesBefore > 0
             ? baseline.historicalTitlesBefore
             : (inheritedHonours?.totalOfficialTitles || 0);
-    const wonTitlesCount = (state.team.trophyCabinet || []).length;
+    const allTeamsPool = [
+        ...(state.allTeams || []),
+        ...UEFA_EXTRA_TEAMS,
+        ...SOUTH_AMERICAN_EXTRA_TEAMS,
+    ];
+    const teamById = new Map(allTeamsPool.map(t => [t.id, t]));
+
+    // Detect in-real-time any league already finished or mathematically clinched in the current season
+    const currentSeasonLeagueChampions: LiveSeasonSnapshot['currentSeasonLeagueChampions'] = [];
+    const schedule = state.schedule || [];
+    Object.entries(state.leagueTables || {}).forEach(([lid, rows]) => {
+        if (!rows || rows.length === 0 || lid === LeagueId.PRIMERA_NACIONAL) return;
+        const sorted = [...rows].sort(
+            (a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+        );
+        const top1 = sorted[0];
+        const top2 = sorted[1];
+        if (!top1 || top1.played <= 0) return;
+
+        const unplayedInLeague = schedule.filter(
+            m => !m.isCupMatch && !m.result && rows.some(r => r.teamId === m.homeTeamId)
+        ).length;
+        const remainingForSecond = top2
+            ? schedule.filter(m => !m.isCupMatch && !m.result && (m.homeTeamId === top2.teamId || m.awayTeamId === top2.teamId)).length
+            : 0;
+
+        const clinched =
+            unplayedInLeague === 0 ||
+            (top2 ? (top1.points - top2.points > remainingForSecond * 3) : false);
+
+        if (clinched) {
+            const champTeam = teamById.get(top1.teamId);
+            if (champTeam) {
+                const leagueName = LEAGUE_TROPHY_NAMES[lid] || lid.replace(/_/g, ' ');
+                const prestigeTier = getCompetitionPrestigeInfo(leagueName, 'league').tier;
+                currentSeasonLeagueChampions.push({
+                    leagueName,
+                    championName: champTeam.name,
+                    points: top1.points,
+                    isUserClub: champTeam.id === state.team.id,
+                    prestigeTier,
+                });
+            }
+        }
+    });
+
+    // Live cups already crowned in the current active season (even before START_NEW_SEASON)
+    const currentSeasonCupWinners: Array<{ cupName: string; winnerName: string; isUserClub: boolean }> = [];
+    Object.values(state.cups || {}).forEach(cup => {
+        if (!cup || cup.phase === 'qualifying') return;
+        const winnerId = resolveOfficialCupWinner(cup);
+        if (!winnerId) return;
+        const winnerTeam = teamById.get(winnerId);
+        if (!winnerTeam) return;
+        currentSeasonCupWinners.push({
+            cupName: cup.name,
+            winnerName: winnerTeam.name,
+            isUserClub: winnerTeam.id === state.team.id,
+        });
+    });
+
+    // Merge trophyCabinet + newly won live titles (not yet archived in cabinet)
+    const baseCabinet = [...(state.team.trophyCabinet || [])];
+    const userLiveWonTitles: LiveSeasonSnapshot['userLiveWonTitles'] = [];
+    const seasonArchivedAlready = allSeasons.some(s => s.season === state.season);
+
+    for (const cw of currentSeasonCupWinners) {
+        if (!cw.isUserClub) continue;
+        const pInfo = getCompetitionPrestigeInfo(cw.cupName, 'cup');
+        userLiveWonTitles.push({ name: cw.cupName, type: 'cup', prestigeTier: pInfo.tier });
+        const alreadyInCabinet = baseCabinet.some(
+            t => t.season === state.season && t.name.toLowerCase() === cw.cupName.toLowerCase()
+        );
+        if (!alreadyInCabinet) {
+            baseCabinet.push({
+                id: `live_cup_${state.season}_${cw.cupName.toLowerCase().replace(/\s+/g, '_')}`,
+                name: cw.cupName,
+                season: state.season,
+                type: 'cup',
+            });
+        }
+    }
+
+    for (const lc of currentSeasonLeagueChampions) {
+        if (!lc.isUserClub) continue;
+        userLiveWonTitles.push({ name: lc.leagueName, type: 'league', prestigeTier: lc.prestigeTier });
+        const alreadyInCabinet = baseCabinet.some(
+            t => t.season === state.season && (
+                t.name.toLowerCase() === lc.leagueName.toLowerCase() ||
+                (t.type === 'league' && lc.leagueName.toLowerCase().includes('tabla anual') && t.name.toLowerCase().includes('tabla anual'))
+            )
+        );
+        if (!alreadyInCabinet) {
+            baseCabinet.push({
+                id: `live_league_${state.season}_${lc.leagueName.toLowerCase().replace(/\s+/g, '_')}`,
+                name: lc.leagueName,
+                season: state.season,
+                type: 'league',
+            });
+        }
+    }
+
+    const wonTitlesCount = baseCabinet.length;
+    const liveNewTrophiesCount = Math.max(0, wonTitlesCount - (state.team.trophyCabinet || []).length);
+    const effectiveCareerTrophiesTotal = trophiesTotal + liveNewTrophiesCount;
 
     const netWorth = computeClubNetWorth({
         balance: state.finances.balance,
@@ -343,33 +563,92 @@ export function buildCareerDossierData(
         (rec.cupWinners || []).forEach(cw => bumpDynasty(cw.winnerName, 'cup'));
     });
 
-    // Include cups already crowned in the current active season (e.g. when exporting before START_NEW_SEASON)
-    const currentSeasonCupWinners: Array<{ cupName: string; winnerName: string; isUserClub: boolean }> = [];
-    const seasonArchivedAlready = allSeasons.some(s => s.season === state.season);
+    // Include cups & clinched leagues already crowned in the current active season (e.g. before START_NEW_SEASON)
+    if (!seasonArchivedAlready) {
+        currentSeasonCupWinners.forEach(cw => bumpDynasty(cw.winnerName, 'cup'));
+        currentSeasonLeagueChampions.forEach(lc => bumpDynasty(lc.championName, 'league'));
+    }
+
+    const sortedLiveLeague = [...liveTable].sort(
+        (a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor
+    );
+    const liveUserIdx = sortedLiveLeague.findIndex(r => r.teamId === state.team.id);
+    const liveUserRow = liveUserIdx >= 0 ? sortedLiveLeague[liveUserIdx] : liveRow;
+    const userLeagueClinched = currentSeasonLeagueChampions.some(
+        lc => lc.isUserClub && (lc.leagueName === (LEAGUE_TROPHY_NAMES[state.team.leagueId] || state.team.leagueId.replace(/_/g, ' ')))
+    );
+    const liveStandingsTop5 = sortedLiveLeague.slice(0, 5).map((r, idx) => ({
+        position: idx + 1,
+        teamName: teamById.get(r.teamId)?.name || 'Club',
+        played: r.played,
+        points: r.points,
+        goalDifference: r.goalDifference,
+        isUser: r.teamId === state.team.id,
+    }));
+
+    const userCupStatuses: LiveSeasonSnapshot['userCupStatuses'] = [];
     Object.values(state.cups || {}).forEach(cup => {
-        if (!cup?.winnerId) return;
-        const winnerTeam = (state.allTeams || []).find(t => t.id === cup.winnerId);
-        if (!winnerTeam) return;
-        currentSeasonCupWinners.push({
-            cupName: cup.name,
-            winnerName: winnerTeam.name,
-            isUserClub: winnerTeam.id === state.team.id,
-        });
-        if (!seasonArchivedAlready) {
-            bumpDynasty(winnerTeam.name, 'cup');
+        if (!cup || cup.phase === 'qualifying') return;
+        const winnerId = resolveOfficialCupWinner(cup);
+        const userInCup =
+            winnerId === state.team.id ||
+            cup.swissTable?.some(r => r.teamId === state.team.id) ||
+            cup.groups?.some(g => g.teams.includes(state.team.id)) ||
+            cup.rounds?.some(r =>
+                r.fixtures?.some(f => f.homeTeamId === state.team.id || f.awayTeamId === state.team.id) ||
+                r.secondLegFixtures?.some(f => f.homeTeamId === state.team.id || f.awayTeamId === state.team.id)
+            );
+        if (!userInCup) return;
+
+        let status = 'En disputa';
+        if (winnerId === state.team.id) {
+            status = 'CAMPEÓN';
+        } else if (winnerId) {
+            const champName = teamById.get(winnerId)?.name || 'Otro club';
+            status = `Finalizada (Campeón: ${champName})`;
+        } else if (isTeamEliminatedFromCup(cup, state.team.id)) {
+            status = 'Eliminado';
+        } else if (cup.phase === 'groups') {
+            status = 'En Fase de Grupos';
+        } else if (cup.phase === 'swiss') {
+            status = 'En Fase de Liga';
+        } else if (cup.rounds?.length) {
+            const rName = cup.rounds[cup.currentRoundIndex]?.name || cup.rounds[cup.rounds.length - 1]?.name || 'Eliminatoria';
+            status = `En carrera (${rName})`;
         }
+        userCupStatuses.push({
+            cupName: cup.name,
+            status,
+            prestigeTier: getCompetitionPrestigeInfo(cup.name, 'cup').tier,
+        });
     });
 
-    const baseCabinet = [...(state.team.trophyCabinet || [])];
-    for (const cw of currentSeasonCupWinners) {
-        if (!cw.isUserClub) continue;
-        const alreadyInCabinet = baseCabinet.some(
-            t => t.season === state.season && t.name.toLowerCase() === cw.cupName.toLowerCase()
-        );
-        if (!alreadyInCabinet) {
-            baseCabinet.push({ id: `live_${state.season}_${cw.cupName.toLowerCase().replace(/\s+/g, '_')}`, name: cw.cupName, season: state.season, type: 'cup' });
-        }
-    }
+    const contract = state.presidentialContract;
+    const contractRegimeLabel = contract?.regime === 'HIGH_BONUS'
+        ? 'Alto + Bono por Títulos'
+        : contract?.regime === 'AD_HONOREM'
+            ? 'Ad-Honorem (€0)'
+            : 'Ejecutivo Estándar';
+    const careerRep = state.careerReputation ?? getInitialCareerReputation(state.team);
+
+    const liveSnapshot: LiveSeasonSnapshot = {
+        careerReputation: careerRep,
+        careerReputationLabel: getCareerReputationLabel(careerRep),
+        personalWealth: state.personalWealth ?? INITIAL_PERSONAL_WEALTH,
+        contractRegimeLabel,
+        contractWeeklySalary: contract?.weeklySalary ?? 0,
+        contractTitleBonus: contract?.titleBonus ?? 0,
+        userLeagueName: LEAGUE_TROPHY_NAMES[state.team.leagueId] || state.team.leagueId.replace(/_/g, ' '),
+        userLeaguePosition: liveUserIdx >= 0 ? liveUserIdx + 1 : (liveUserRow?.position || 0),
+        userLeaguePoints: liveUserRow?.points || 0,
+        userLeaguePlayed: liveUserRow?.played || 0,
+        userLeagueGoalDiff: liveUserRow?.goalDifference || 0,
+        userLeagueClinched,
+        liveStandingsTop5,
+        currentSeasonLeagueChampions,
+        userLiveWonTitles,
+        userCupStatuses,
+    };
 
     const dynastyLeaders = Array.from(dynastyMap.values())
         .sort((a, b) => b.totalTitles - a.totalTitles || b.leagueTitles - a.leagueTitles)
@@ -415,7 +694,7 @@ export function buildCareerDossierData(
             losses,
             winRate,
             pointsEfficiency,
-            careerTrophiesCount: trophiesTotal,
+            careerTrophiesCount: effectiveCareerTrophiesTotal,
         },
         currentClub: {
             id: state.team.id,
@@ -458,6 +737,7 @@ export function buildCareerDossierData(
         pastStints,
         seasons: filteredSeasons,
         currentSeasonCupWinners,
+        liveSnapshot,
         worldRecords: {
             topTransfersAllTime,
             userBiggestSigning,
@@ -513,10 +793,21 @@ export function formatDossierForAiMarkdown(
     if (dossier.currentClub.trophiesWonInCycle.length > 0) {
         const cycleLeagueCount = dossier.currentClub.trophiesWonInCycle.filter(t => t.type === 'league').length;
         const cycleCupCount = dossier.currentClub.trophiesWonInCycle.length - cycleLeagueCount;
-        lines.push(`- **Trofeos Oficiales Ganados en este Ciclo (${dossier.currentClub.trophiesWonInCycle.length} total: ${cycleLeagueCount} ligas/torneos · ${cycleCupCount} copas/supercopas)**: ${dossier.currentClub.trophiesWonInCycle.map(t => `${t.name} (${t.season})`).join(' · ')}`);
+        const byTier: Record<CompetitionPrestigeTier, string[]> = { S: [], A: [], B: [], C: [], D: [] };
+        dossier.currentClub.trophiesWonInCycle.forEach(t => {
+            const p = getCompetitionPrestigeInfo(t.name, t.type);
+            byTier[p.tier].push(`${t.name} (${t.season})`);
+        });
+        lines.push(`- **Trofeos Oficiales Ganados en este Ciclo (${dossier.currentClub.trophiesWonInCycle.length} total: ${cycleLeagueCount} ligas/torneos · ${cycleCupCount} copas/supercopas)**:`);
+        if (byTier.S.length) lines.push(`  - **Tier S (Cumbre Mundial)**: ${byTier.S.join(' · ')}`);
+        if (byTier.A.length) lines.push(`  - **Tier A (Gloria Continental Mayor)**: ${byTier.A.join(' · ')}`);
+        if (byTier.B.length) lines.push(`  - **Tier B (Ligas 1.ª Div. / Cont. Secundarias)**: ${byTier.B.join(' · ')}`);
+        if (byTier.C.length) lines.push(`  - **Tier C (Copas Nac. / Supercopas Cont. / Tabla Anual)**: ${byTier.C.join(' · ')}`);
+        if (byTier.D.length) lines.push(`  - **Tier D (Supercopas Nac. / Copas de Liga / 2.ª Div.)**: ${byTier.D.join(' · ')}`);
     } else {
         lines.push(`- **Trofeos Ganados en este Ciclo**: Ninguno aún.`);
     }
+    lines.push(`- **Escala de Prestigio para Evaluación IA**: Tier S (Mundial de Clubes, Intercontinental) > Tier A (Champions League, Libertadores) > Tier B (Ligas 1.ª Div., Apertura/Clausura, Europa League, Sudamericana) > Tier C (Copas Nacionales principales, UEFA Super Cup, Recopa, Tabla Anual) > Tier D (Supercopas Nacionales, Copas de Liga, Ascensos/2.ª Div.).`);
     lines.push(`- **Radiografía del Plantel**: ${dossier.currentClub.squadSize} jugadores en Primera (${dossier.currentClub.squadAvgAge} años prom.) · ${dossier.currentClub.reserveSize} en Reserva/Cantera`);
     if (dossier.currentClub.keyPlayers.length > 0) {
         lines.push(`  - **Figuras Actuales**: ${dossier.currentClub.keyPlayers.map(p => `${p.name} (${p.position}, ${p.age} años, ${p.rating} OVR${p.potential ? `/Pot ${p.potential}` : ''}, ${p.contractYears}a contr., ${p.goals}G/${p.assists}A)`).join(' · ')}`);
@@ -540,10 +831,30 @@ export function formatDossierForAiMarkdown(
         lines.push('');
     }
 
+    if (dossier.liveSnapshot) {
+        const snap = dossier.liveSnapshot;
+        lines.push(`## 2B. ESTADO EN VIVO AL MOMENTO DE COPIAR (Temporada ${dossier.season}, Semana ${dossier.currentWeek})`);
+        lines.push(`- **Reputación Dirigencial**: ${snap.careerReputation}/100 (${snap.careerReputationLabel}) | **Patrimonio Personal**: ${formatCurrencyShort(snap.personalWealth)} | **Contrato**: ${snap.contractRegimeLabel} (${snap.contractWeeklySalary === 0 ? '€0/sem' : `${formatCurrencyShort(snap.contractWeeklySalary)}/sem`}${snap.contractTitleBonus > 0 ? `, bono +${formatCurrencyShort(snap.contractTitleBonus)}` : ''})`);
+        lines.push(`- **Liga Actual (${snap.userLeagueName})**: ${snap.userLeaguePosition}º puesto · ${snap.userLeaguePoints} pts (${snap.userLeaguePlayed} PJ, DG ${snap.userLeagueGoalDiff >= 0 ? `+${snap.userLeagueGoalDiff}` : snap.userLeagueGoalDiff})${snap.userLeagueClinched ? ' — **[CAMPEÓN CONSAGRADO EN CURSO]**' : ''}`);
+        if (snap.liveStandingsTop5.length > 0) {
+            lines.push(`  - **Top 5 Tabla en Vivo**: ${snap.liveStandingsTop5.map(r => `${r.position}º ${r.teamName} (${r.points} pts${r.isUser ? ' [TU CLUB]' : ''})`).join(' | ')}`);
+        }
+        if (snap.userLiveWonTitles.length > 0) {
+            lines.push(`- **Títulos Ya Ganados en Temporada ${dossier.season} (sin archivar aún)**: ${snap.userLiveWonTitles.map(t => `[Tier ${t.prestigeTier}] ${t.name}`).join(' · ')}`);
+        }
+        if (snap.userCupStatuses.length > 0) {
+            lines.push(`- **Situación en Copas (${dossier.season})**: ${snap.userCupStatuses.map(c => `[Tier ${c.prestigeTier}] ${c.cupName}: ${c.status}`).join(' | ')}`);
+        }
+        if (snap.currentSeasonLeagueChampions.length > 0) {
+            lines.push(`- **Ligas Ya Definidas en Temporada ${dossier.season}**: ${snap.currentSeasonLeagueChampions.map(l => `[Tier ${l.prestigeTier}] ${l.leagueName}: ${l.championName} (${l.points} pts)${l.isUserClub ? ' [TU CLUB]' : ''}`).join(' | ')}`);
+        }
+        lines.push('');
+    }
+
     lines.push(`## 3. HISTORIAL Y EVOLUCIÓN DEL MUNDO POR TEMPORADA (Mostrando ${dossier.seasons.length} de ${dossier.totalArchivedSeasonsCount} temporadas archivadas)`);
     if (dossier.currentSeasonCupWinners.length > 0) {
         lines.push(`### Copas Definidas en la Temporada en Curso (${dossier.season})`);
-        lines.push(`- **Campeones de Copas (${dossier.season})**: ${dossier.currentSeasonCupWinners.map(c => `${c.cupName}: ${c.winnerName}${c.isUserClub ? ' [TU CLUB]' : ''}`).join(' · ')}`);
+        lines.push(`- **Campeones de Copas (${dossier.season})**: ${dossier.currentSeasonCupWinners.map(c => `[Tier ${getCompetitionPrestigeInfo(c.cupName, 'cup').tier}] ${c.cupName}: ${c.winnerName}${c.isUserClub ? ' [TU CLUB]' : ''}`).join(' · ')}`);
         lines.push('');
     }
     if (dossier.seasons.length === 0) {

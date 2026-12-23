@@ -11,6 +11,8 @@ import { CUP_LOGOS, CUP_THEMES } from './constants';
 import { customPacksService } from '../../../services/customPacks/packService';
 import { ResourceFallback } from '../../../services/resources/ResourceFallback';
 import { TeamLogo, usePacksVersion } from '../../../data/teams/helpers';
+import { UEFA_EXTRA_TEAMS } from '../../../data/teams/uefaExtraClubs';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../../../data/teams/southAmericanClubs';
 import { Trophy, Calendar, Table as TableIcon, Layers, Shield, ChevronRight } from 'lucide-react';
 
 interface CupViewProps {
@@ -35,6 +37,8 @@ export const CupView: React.FC<CupViewProps> = React.memo(({
 
     const teamsMap = useMemo(() => {
         const map = new Map<number, typeof gameState.allTeams[0]>();
+        for (const t of UEFA_EXTRA_TEAMS) map.set(t.id, t);
+        for (const t of SOUTH_AMERICAN_EXTRA_TEAMS) map.set(t.id, t);
         for (const t of gameState.allTeams) {
             map.set(t.id, t);
         }

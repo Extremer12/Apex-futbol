@@ -575,9 +575,16 @@ export function handleCupProgression(
         const seeded = updatedCups.supercopaInternacional.seededTeamIds || [];
         const anualTop1 = seeded[0];
         const anualTop2 = seeded[1];
+        const anualTop3 = seeded[2];
         const trofeoWinner = updatedCups.trofeoCampeones.winnerId;
         const teamAId = anualTop1 || trofeoWinner;
-        const teamBId = trofeoWinner !== teamAId ? trofeoWinner : anualTop2;
+        const teamBId = trofeoWinner !== teamAId
+            ? trofeoWinner
+            : (anualTop2 && anualTop2 !== teamAId)
+                ? anualTop2
+                : (anualTop3 && anualTop3 !== teamAId)
+                    ? anualTop3
+                    : teams.find(t => t.leagueId === LeagueId.LIGA_ARGENTINA && t.id !== teamAId)?.id;
         if (teamAId && teamBId && teamAId !== teamBId) {
             const supIntFixture: Match = {
                 week: Math.max(11, newWeek + 2),

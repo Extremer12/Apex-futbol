@@ -299,31 +299,57 @@ export const getSeasonSummaryData = (gameState: GameState): SeasonSummaryData =>
         if (cup.rounds && cup.rounds.length > 0) {
             const lastRound = cup.rounds[cup.rounds.length - 1];
             if (lastRound.fixtures?.length === 1 && lastRound.fixtures[0].result) {
-                const finalMatch = lastRound.fixtures[0];
-                const hScore = finalMatch.result.homeScore;
-                const aScore = finalMatch.result.awayScore;
-                const pens = finalMatch.penalties || finalMatch.result.penalties;
-                let champId = cup.winnerId || 0;
-                if (!champId) {
-                    if (hScore > aScore) champId = finalMatch.homeTeamId;
-                    else if (aScore > hScore) champId = finalMatch.awayTeamId;
-                    else if (pens) {
-                        champId = pens.home > pens.away ? finalMatch.homeTeamId : finalMatch.awayTeamId;
+                const leg1 = lastRound.fixtures[0];
+                const leg2 = lastRound.secondLegFixtures?.[0];
+
+                if (leg2 && leg2.result) {
+                    const champId = cup.winnerId || determineTwoLeggedTieWinner(leg1, leg2) || 0;
+                    if (champId) {
+                        if (!cup.winnerId) cup.winnerId = champId;
+                        championTeam = championTeam || findTeam(champId);
+                        const runnerId = champId === leg1.homeTeamId ? leg1.awayTeamId : leg1.homeTeamId;
+                        runnerUp = findTeam(runnerId);
+
+                        const champAgg = (leg1.homeTeamId === champId ? leg1.result.homeScore : leg1.result.awayScore)
+                            + (leg2.homeTeamId === champId ? leg2.result.homeScore : leg2.result.awayScore);
+                        const runnerAgg = (leg1.homeTeamId === runnerId ? leg1.result.homeScore : leg1.result.awayScore)
+                            + (leg2.homeTeamId === runnerId ? leg2.result.homeScore : leg2.result.awayScore);
+                        const pens = leg2.penalties || leg2.result.penalties;
+                        if (pens && champAgg === runnerAgg) {
+                            const champPens = leg2.homeTeamId === champId ? pens.home : pens.away;
+                            const runnerPens = leg2.homeTeamId === runnerId ? pens.home : pens.away;
+                            detailText = `Global ${champAgg}-${runnerAgg} (${champPens}-${runnerPens} pen.)`;
+                        } else {
+                            detailText = `Global ${champAgg}-${runnerAgg}`;
+                        }
                     }
-                    if (champId) cup.winnerId = champId;
-                }
-                if (champId) {
-                    championTeam = championTeam || findTeam(champId);
-                    const runnerId = champId === finalMatch.homeTeamId ? finalMatch.awayTeamId : finalMatch.homeTeamId;
-                    runnerUp = findTeam(runnerId);
-                    const champGoals = champId === finalMatch.homeTeamId ? hScore : aScore;
-                    const runnerGoals = champId === finalMatch.homeTeamId ? aScore : hScore;
-                    if (pens && hScore === aScore) {
-                        const champPens = champId === finalMatch.homeTeamId ? pens.home : pens.away;
-                        const runnerPens = champId === finalMatch.homeTeamId ? pens.away : pens.home;
-                        detailText = `Final ${champGoals}-${runnerGoals} (${champPens}-${runnerPens} pen.)`;
-                    } else {
-                        detailText = `Final ${champGoals}-${runnerGoals}`;
+                } else {
+                    const finalMatch = leg1;
+                    const hScore = finalMatch.result.homeScore;
+                    const aScore = finalMatch.result.awayScore;
+                    const pens = finalMatch.penalties || finalMatch.result.penalties;
+                    let champId = cup.winnerId || 0;
+                    if (!champId) {
+                        if (hScore > aScore) champId = finalMatch.homeTeamId;
+                        else if (aScore > hScore) champId = finalMatch.awayTeamId;
+                        else if (pens) {
+                            champId = pens.home > pens.away ? finalMatch.homeTeamId : finalMatch.awayTeamId;
+                        }
+                        if (champId) cup.winnerId = champId;
+                    }
+                    if (champId) {
+                        championTeam = championTeam || findTeam(champId);
+                        const runnerId = champId === finalMatch.homeTeamId ? finalMatch.awayTeamId : finalMatch.homeTeamId;
+                        runnerUp = findTeam(runnerId);
+                        const champGoals = champId === finalMatch.homeTeamId ? hScore : aScore;
+                        const runnerGoals = champId === finalMatch.homeTeamId ? aScore : hScore;
+                        if (pens && hScore === aScore) {
+                            const champPens = champId === finalMatch.homeTeamId ? pens.home : pens.away;
+                            const runnerPens = champId === finalMatch.homeTeamId ? pens.away : pens.home;
+                            detailText = `Final ${champGoals}-${runnerGoals} (${champPens}-${runnerPens} pen.)`;
+                        } else {
+                            detailText = `Final ${champGoals}-${runnerGoals}`;
+                        }
                     }
                 }
             }

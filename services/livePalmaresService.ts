@@ -420,11 +420,12 @@ export function buildCompetitionLivePalmares(params: {
         : [];
 
     const inGameCupEditions: Array<{ season: number | string; winnerName: string }> = [];
-    const seenCup = new Set<string>();
+    const seenCupSeasons = new Set<string>();
+    // Strictly 1 official champion per season (championsHistory first, then seasonHistory fallback)
     [...cupChampions, ...cupSeasonRecords].forEach(c => {
-        const key = `${c.season}-${normalizeClubKey(c.winnerName)}`;
-        if (!seenCup.has(key)) {
-            seenCup.add(key);
+        const seasonKey = String(c.season);
+        if (!seenCupSeasons.has(seasonKey)) {
+            seenCupSeasons.add(seasonKey);
             inGameCupEditions.push({ season: c.season, winnerName: c.winnerName });
         }
     });

@@ -213,7 +213,7 @@ export function startNewSeason(currentState: GameState): GameState {
     });
     const teamsAfterProRelRaw = handlePromotionRelegation(teamsAfterTierEvo, workingLeagueTables, workingCups);
     const teamsAfterProRel = applyAiClubsEconomicCycle({
-        teams: teamsAfterTierEvo,
+        teams: teamsAfterProRelRaw,
         userTeamId: currentState.team.id,
         leagueTables: workingLeagueTables,
         workingCups,

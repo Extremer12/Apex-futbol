@@ -16,7 +16,7 @@ import {
     getRegionalFinancialScale,
 } from '../../services/economy';
 
-test('AUDIT STAGE 1: Argentina & Primera Nacional do not duplicate annual trophies in startNewSeason', () => {
+test('AUDIT STAGE 1: Argentina awards Tabla Anual LPF + Apertura/Clausura without duplicating Primera Nacional', () => {
     const argTeam = TEAMS.find(t => t.leagueId === LeagueId.LIGA_ARGENTINA) || TEAMS[0];
     const pnLeader = TEAMS.find(t => t.leagueId === LeagueId.PRIMERA_NACIONAL);
     const gs = initializeGame({ selectedTeam: argTeam });
@@ -27,8 +27,8 @@ test('AUDIT STAGE 1: Argentina & Primera Nacional do not duplicate annual trophi
 
     assert.equal(
         allAwardedTrophyNames.includes('Liga Argentina (Tabla Anual)'),
-        false,
-        'Debe evitar otorgar trofeo duplicado por Tabla Anual en Liga Argentina'
+        true,
+        'Tabla Anual LPF debe otorgar su trofeo oficial en Liga Argentina'
     );
     assert.equal(
         allAwardedTrophyNames.includes('Primera Nacional'),

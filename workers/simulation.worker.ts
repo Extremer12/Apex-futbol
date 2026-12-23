@@ -15,6 +15,8 @@ import { processMonthlySquadDevelopment } from '../services/playerProgressionEng
 import { startNewSeason } from '../services/seasonManager';
 import { calculateCupProgressRewards } from '../services/cupPrizes';
 import { formatDate, formatCurrency } from '../utils';
+import { UEFA_EXTRA_TEAMS } from '../data/teams/uefaExtraClubs';
+import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../data/teams/southAmericanClubs';
 
 export interface CompactPlayerDelta {
     id: number;
@@ -306,8 +308,12 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
 
         let playerMatchResult: PlayerMatchResult | null = null;
 
-        // Pre-index teams for O(1) instant lookups
-        const teamMap = new Map<number, Team>(updatedAllTeams.map(t => [t.id, t]));
+        // Pre-index teams for O(1) instant lookups (including UEFA/CONMEBOL extra continental clubs)
+        const teamMap = new Map<number, Team>([
+            ...UEFA_EXTRA_TEAMS.map(t => [t.id, t] as [number, Team]),
+            ...SOUTH_AMERICAN_EXTRA_TEAMS.map(t => [t.id, t] as [number, Team]),
+            ...updatedAllTeams.map(t => [t.id, t] as [number, Team]),
+        ]);
 
         if (activeIndexedMatches.length > 0) {
             activeIndexedMatches.forEach(({ match: rawMatch, scheduleIndex }) => {
@@ -421,24 +427,11 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                 // First legs always end at 90'
                 // Second legs only allow extra time/penalties if aggregateContext exists and aggregate is tied
                 const compKey = match.competition?.toLowerCase();
+                const cupKeyForMatch = match.competition ? COMPETITION_TO_CUP_KEY[match.competition] : undefined;
+                const cupObjForMatch = cupKeyForMatch ? updatedCups[cupKeyForMatch] : undefined;
                 const isCupComp = !!match.isCupMatch && (
-                    compKey === 'fa_cup' ||
-                    compKey === 'carabao_cup' ||
-                    compKey === 'copa_del_rey' ||
-                    compKey === 'dfb_pokal' ||
-                    compKey === 'coppa_italia' ||
-                    compKey === 'copa_argentina' ||
-                    compKey === 'copa_mx' ||
-                    compKey === 'playoffs_apertura' ||
-                    compKey === 'playoffs_clausura' ||
-                    compKey === 'nacional_primer_ascenso' ||
-                    compKey === 'nacional_reducido' ||
-                    compKey === 'copa_intercontinental' ||
-                    compKey === 'recopa_sudamericana' ||
-                    (compKey === 'club_world_cup' && updatedCups['clubWorldCup']?.phase !== 'groups') ||
-                    ((compKey === 'champions_league' || compKey === 'europa_league') && updatedCups[compKey === 'champions_league' ? 'championsLeague' : 'europaLeague']?.phase !== 'swiss') ||
-                    (compKey === 'copa_libertadores' && updatedCups['copaLibertadores']?.phase !== 'groups') ||
-                    (compKey === 'copa_sudamericana' && updatedCups['copaSudamericana']?.phase !== 'groups')
+                    !cupObjForMatch ||
+                    (cupObjForMatch.phase !== 'groups' && cupObjForMatch.phase !== 'swiss')
                 );
 
                 const isKnockoutMatch = !isKnownFirstLeg && isCupComp && (!isKnownSecondLeg || !!aggregateContext);

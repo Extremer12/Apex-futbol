@@ -8,7 +8,7 @@ import {
     LeagueTableRow,
     GameState
 } from '../types';
-import { generateCupDraw, generateSwissPhase, determineCupWinner } from './simulation/cupGenerator';
+import { generateCupDraw, generateSwissPhase, resolveOfficialCupWinner } from './simulation/cupGenerator';
 import { computeArgentineInternationalQualification } from './argentinaRegulations';
 import { initializeLibertadoresSeason } from './libertadoresEngine';
 import { initializeSudamericanaSeason } from './sudamericanaEngine';
@@ -40,17 +40,8 @@ export interface SeasonCompetitionsResult {
     competitionFixtures: Match[];
 }
 
-const getTeamCupWinnerId = (cup?: CupCompetition): number | undefined => {
-    if (!cup) return undefined;
-    if (cup.winnerId) return cup.winnerId;
-    if (cup.rounds && cup.rounds.length > 0) {
-        const lastRound = cup.rounds[cup.rounds.length - 1];
-        if (lastRound.fixtures?.length === 1 && lastRound.fixtures[0].result) {
-            return determineCupWinner(lastRound.fixtures[0]) ?? undefined;
-        }
-    }
-    return undefined;
-};
+const getTeamCupWinnerId = (cup?: CupCompetition): number | undefined =>
+    resolveOfficialCupWinner(cup) ?? undefined;
 
 const buildArchiveHistory = (
     cup: CupCompetition | undefined,
@@ -446,6 +437,7 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
 
     const anualTop1Id = argAnualOrder[0]?.id;
     const anualTop2Id = argAnualOrder[1]?.id;
+    const anualTop3Id = argAnualOrder[2]?.id;
 
     // 4d. Supercopas Oficiales Europa Top 5
     const getOrderedLeagueTeams = (leagueId: LeagueId): Team[] => {
@@ -658,7 +650,7 @@ export function buildSeasonCompetitions(params: SeasonCompetitionsParams): Seaso
                 [],
                 hist(previousCups?.supercopaInternacional)
             ),
-            seededTeamIds: [anualTop1Id, anualTop2Id].filter((id): id is number => Boolean(id)),
+            seededTeamIds: [anualTop1Id, anualTop2Id, anualTop3Id].filter((id): id is number => Boolean(id)),
         },
         clubWorldCup: cwcInit
             ? {

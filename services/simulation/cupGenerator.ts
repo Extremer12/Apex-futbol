@@ -226,6 +226,33 @@ export const determineTwoLeggedTieWinner = (leg1: Match, leg2: Match): number | 
 };
 
 /**
+ * Single source of truth for resolving any cup's official champion,
+ * supporting both single-leg finals and two-legged finals (e.g. Recopa Sudamericana).
+ */
+export const resolveOfficialCupWinner = (cup?: CupCompetition | null): number | null => {
+    if (!cup) return null;
+    if (cup.winnerId) return cup.winnerId;
+
+    if (cup.rounds && cup.rounds.length > 0) {
+        const lastRound = cup.rounds[cup.rounds.length - 1];
+        if (lastRound.fixtures?.length === 1) {
+            const leg1 = lastRound.fixtures[0];
+            const leg2 = lastRound.secondLegFixtures?.[0];
+            if (leg2 && leg1?.result && leg2?.result) {
+                return determineTwoLeggedTieWinner(leg1, leg2);
+            }
+            if (leg1?.result) {
+                return determineCupWinner(leg1);
+            }
+        }
+    }
+
+    const histWinner = cup.statistics?.championsHistory?.[0];
+    if (histWinner?.winnerId) return histWinner.winnerId;
+    return null;
+};
+
+/**
  * Advances international cups (Champions League, Europa League, Libertadores) across Swiss/Group/Knockout phases.
  */
 export const progressInternationalCup = (
@@ -1169,8 +1196,12 @@ export const finalizeSingleCupCompetition = (
                 const round = cup.rounds[r];
                 if (round && round.fixtures && round.fixtures.length > 0) {
                     const firstFixture = round.fixtures[0];
+                    const secondFixture = round.secondLegFixtures?.[0];
                     if (!firstFixture.result) resolveUnplayedCupMatch(firstFixture, allTeams);
-                    fallbackWinnerId = determineCupWinner(firstFixture) || firstFixture.homeTeamId;
+                    if (secondFixture && !secondFixture.result) resolveUnplayedCupMatch(secondFixture, allTeams);
+                    fallbackWinnerId = secondFixture
+                        ? (determineTwoLeggedTieWinner(firstFixture, secondFixture) || firstFixture.homeTeamId)
+                        : (determineCupWinner(firstFixture) || firstFixture.homeTeamId);
                     if (fallbackWinnerId) break;
                 }
             }

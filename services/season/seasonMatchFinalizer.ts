@@ -9,6 +9,7 @@ import {
 } from '../../types';
 import { normalizeMonetaryValue } from '../../utils';
 import { finalizeSeasonCompetitions, simulateMacroMatch } from '../simulation';
+import { resolveOfficialCupWinner } from '../simulation/cupGenerator';
 import { computeSeasonIndividualAwards } from '../seasonAwardsEngine';
 
 export const LEAGUE_TROPHY_NAMES: Record<string, string> = {
@@ -51,29 +52,8 @@ export interface AwardedTrophy {
     type: 'league' | 'cup';
 }
 
-export const getCupWinnerId = (cup?: CupCompetition): number | null => {
-    if (!cup) return null;
-    if (cup.winnerId) return cup.winnerId;
-    if (cup.rounds && cup.rounds.length > 0) {
-        const lastRound = cup.rounds[cup.rounds.length - 1];
-        if (lastRound.fixtures?.length === 1 && lastRound.fixtures[0].result) {
-            const finalMatch = lastRound.fixtures[0];
-            const hScore = finalMatch.result.homeScore;
-            const aScore = finalMatch.result.awayScore;
-            if (hScore > aScore) return finalMatch.homeTeamId;
-            if (aScore > hScore) return finalMatch.awayTeamId;
-            if (finalMatch.penalties) {
-                return finalMatch.penalties.home > finalMatch.penalties.away ? finalMatch.homeTeamId : finalMatch.awayTeamId;
-            }
-            if (finalMatch.result.penalties) {
-                return finalMatch.result.penalties.home > finalMatch.result.penalties.away ? finalMatch.homeTeamId : finalMatch.awayTeamId;
-            }
-        }
-    }
-    const histWinner = cup.statistics?.championsHistory?.[0];
-    if (histWinner?.winnerId) return histWinner.winnerId;
-    return null;
-};
+export const getCupWinnerId = (cup?: CupCompetition): number | null =>
+    resolveOfficialCupWinner(cup);
 
 function mulberry32(seed: number): () => number {
     let a = seed >>> 0;
@@ -254,9 +234,8 @@ export const finalizeTablesAndCups = (params: {
     const trophiesToAward: AwardedTrophy[] = [];
 
     Object.entries(workingLeagueTables).forEach(([leagueId, table]) => {
-        // Argentina awards official Liga Profesional titles via Apertura & Clausura playoffs,
-        // and Primera Nacional crowns 1º Ascenso + Torneo Reducido instead of duplicate annual trophies.
-        if (leagueId === LeagueId.LIGA_ARGENTINA || leagueId === LeagueId.PRIMERA_NACIONAL) {
+        // Primera Nacional crowns 1º Ascenso + Torneo Reducido instead of duplicate annual trophies.
+        if (leagueId === LeagueId.PRIMERA_NACIONAL) {
             return;
         }
         if (table.length > 0) {

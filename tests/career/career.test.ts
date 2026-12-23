@@ -1151,6 +1151,84 @@ test('57. Squad 31+15 Reserve, Real 2026 Ages & Nationalities, Open Registration
     assert.equal(rescuedCurrent.finances.balance, -250_000);
     assert.ok(rescuedCurrent.boardConfidence > 40, 'Personal rescue must boost boardConfidence');
 
+    // Competitions Audit Fixes: Recopa 2-legged winner, LOAD_GAME preserving supercups, Tabla Anual & Live Dossier
+    const { resolveOfficialCupWinner } = await import('../../services/simulation/cupGenerator');
+    const { buildCompetitionLivePalmares } = await import('../../services/livePalmaresService');
+    const { buildCareerDossierData, formatDossierForAiMarkdown } = await import('../../services/dossierReportService');
+
+    const bocaTeam = TEAMS.find(t => t.name.toLowerCase().includes('boca')) || state.team;
+    const riverTeam = TEAMS.find(t => t.name.toLowerCase().includes('river') && t.id !== bocaTeam.id) || TEAMS[1];
+    const twoLegRecopa: any = {
+        id: 'recopa_sudamericana',
+        name: 'Recopa Sudamericana',
+        type: 'knockout',
+        phase: 'finished',
+        currentRoundIndex: 0,
+        rounds: [{
+            name: 'Final',
+            fixtures: [{ week: 3, homeTeamId: riverTeam.id, awayTeamId: bocaTeam.id, competition: 'Recopa_Sudamericana', isCupMatch: true, result: { homeScore: 2, awayScore: 0, events: [], scorers: [] } }],
+            secondLegFixtures: [{ week: 5, homeTeamId: bocaTeam.id, awayTeamId: riverTeam.id, competition: 'Recopa_Sudamericana', isCupMatch: true, result: { homeScore: 3, awayScore: 0, events: [], scorers: [] } }],
+            completed: true,
+        }],
+        statistics: {
+            topScorers: [],
+            championsHistory: [{ season: 2026, winnerId: bocaTeam.id, winnerName: bocaTeam.name }],
+        },
+    };
+    assert.equal(resolveOfficialCupWinner(twoLegRecopa), bocaTeam.id, 'Recopa must crown aggregate winner from both legs');
+
+    const palmaresRecopa = buildCompetitionLivePalmares({
+        competition: { id: 'RECOPA_SUDAMERICANA', name: 'Recopa Sudamericana', type: 'CUP', logo: '', category: 'INTERNATIONAL', cupKey: 'recopaSudamericana' },
+        gameState: {
+            ...state,
+            cups: { ...state.cups, recopaSudamericana: twoLegRecopa },
+            seasonHistory: [{
+                season: 2026,
+                leagueId: state.team.leagueId,
+                leagueName: 'Liga',
+                userTeamId: state.team.id,
+                userTeamName: state.team.name,
+                userPosition: 1,
+                userPoints: 70,
+                userWon: 22,
+                userDrawn: 4,
+                userLost: 4,
+                leagueChampion: state.team.name,
+                cupWinners: [{ cupName: 'Recopa Sudamericana', winnerName: riverTeam.name }],
+                promotedTeams: [],
+                relegatedTeams: [],
+                endBalance: 10_000_000,
+            }],
+        },
+        historicalData: null,
+    });
+    assert.equal(palmaresRecopa.inGameCupEditions.length, 1, 'Recopa must never crown two clubs in the same season');
+    assert.equal(palmaresRecopa.inGameCupEditions[0].winnerName, bocaTeam.name);
+
+    const reloaded = gameReducer(null, { type: 'LOAD_GAME', payload: state })!;
+    assert.ok(reloaded.cups.uefaSuperCup, 'LOAD_GAME must preserve uefaSuperCup');
+    assert.ok(reloaded.cups.trofeoCampeones, 'LOAD_GAME must preserve trofeoCampeones');
+    assert.ok(reloaded.cups.supercopaInternacional, 'LOAD_GAME must preserve supercopaInternacional');
+
+    // Live Dossier detects clinched league before START_NEW_SEASON
+    const clinchedTable = (state.leagueTables[state.team.leagueId] || []).map((r, idx) =>
+        r.teamId === state.team.id
+            ? { ...r, played: 38, points: 95, position: 1 }
+            : { ...r, played: 38, points: Math.max(20, 70 - idx), position: idx + 2 }
+    );
+    const clinchedSchedule = state.schedule.map(m =>
+        !m.isCupMatch && m.homeTeamId ? { ...m, result: m.result || { homeScore: 1, awayScore: 0, events: [], scorers: [] } } : m
+    );
+    const liveDossier = buildCareerDossierData({
+        ...state,
+        schedule: clinchedSchedule,
+        leagueTables: { ...state.leagueTables, [state.team.leagueId]: clinchedTable },
+    }, { scope: 'LATEST_SEASON' });
+    assert.equal(liveDossier.liveSnapshot?.userLeagueClinched, true, 'Dossier must detect clinched league in real time');
+    assert.ok(liveDossier.currentClub.trophiesWonInCycle.some(t => t.season === state.season), 'Clinched league must appear in cycle trophies immediately');
+    const liveMd = formatDossierForAiMarkdown(liveDossier, 'ANALYST');
+    assert.ok(liveMd.includes('CAMPEÓN CONSAGRADO EN CURSO'), 'Markdown prompt must explicitly include clinched league');
+
     // 5. Offer Hygiene: deduplicate clubs, cap at 3 per player, clear on sale & reject spontaneous
     const pTarget = state.team.squad[0];
     const noisyOffers = [

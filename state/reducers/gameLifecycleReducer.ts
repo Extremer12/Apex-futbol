@@ -196,27 +196,20 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 }
             });
 
-            // 5. Cups Migration
+            // 5. Cups Migration (preserve all ~40+ domestic & international cups/supercups!)
             const cups = loadedState.cups || {} as any;
             const fullCups: GameState['cups'] = {
+                ...cups,
                 faCup: cups.faCup || { id: 'fa_cup', name: 'FA Cup', type: 'knockout', phase: 'knockout', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 carabaoCup: cups.carabaoCup || { id: 'carabao_cup', name: 'Carabao Cup', type: 'knockout', phase: 'knockout', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 copaDelRey: cups.copaDelRey || { id: 'copa_del_rey', name: 'Copa del Rey', type: 'knockout', phase: 'knockout', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 dfbPokal: cups.dfbPokal || { id: 'dfb_pokal', name: 'DFB-Pokal', type: 'knockout', phase: 'knockout', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 coppaItalia: cups.coppaItalia || { id: 'coppa_italia', name: 'Coppa Italia', type: 'knockout', phase: 'knockout', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
-                copaArgentina: cups.copaArgentina,
-                copaMx: cups.copaMx,
-                aperturaPlayoffs: cups.aperturaPlayoffs,
-                clausuraPlayoffs: cups.clausuraPlayoffs,
-                nacionalPrimerAscenso: cups.nacionalPrimerAscenso,
-                nacionalReducido: cups.nacionalReducido,
                 championsLeague: cups.championsLeague || { id: 'champions_league', name: 'Champions League', type: 'swiss', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 europaLeague: cups.europaLeague || { id: 'europa_league', name: 'Europa League', type: 'swiss', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 copaLibertadores: cups.copaLibertadores || { id: 'copa_libertadores', name: 'Copa Libertadores', type: 'groups', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
                 copaSudamericana: cups.copaSudamericana || { id: 'copa_sudamericana', name: 'Copa Sudamericana', type: 'groups', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
-                recopaSudamericana: cups.recopaSudamericana,
                 copaIntercontinental: cups.copaIntercontinental || { id: 'copa_intercontinental', name: 'Copa Intercontinental', type: 'knockout', phase: 'finished', rounds: [], currentRoundIndex: 0, statistics: { topScorers: [], championsHistory: [] } },
-                clubWorldCup: cups.clubWorldCup,
             };
 
             const cinematicQueue = loadedState.cinematicQueue || [];
