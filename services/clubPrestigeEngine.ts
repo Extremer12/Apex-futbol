@@ -465,6 +465,29 @@ export function evaluateSeasonPoliticalAndContinentalImpact(params: {
         }
     }
 
+    // 4. Dynasty Pressure: After chaining 3+ recent titles, expectations skyrocket
+    const recentSeasonsForDynasty = (seasonHistory || []).slice(-3);
+    const clubNorm = normClub(team.name);
+    let recentTitlesWon = 0;
+    for (const rec of recentSeasonsForDynasty) {
+        if (rec.leagueChampion && normClub(rec.leagueChampion) === clubNorm) recentTitlesWon++;
+        for (const cw of rec.cupWinners || []) {
+            if (normClub(cw.winnerName) === clubNorm) recentTitlesWon++;
+        }
+    }
+    if (recentTitlesWon >= 3 && tier === 'Top') {
+        if (playerPosition >= 3) {
+            fanApprovalDelta -= 5;
+            boardConfidenceDelta -= 7;
+            headlineNotes.push('Exigencia de Dinastía: la hinchada y la Junta esperaban defender el título de liga.');
+        }
+        if (continentalCampaign && (continentalCampaign.stage === 'GROUP_EXIT' || continentalCampaign.stage === 'ROUND_16')) {
+            fanApprovalDelta -= 4;
+            boardConfidenceDelta -= 6;
+            headlineNotes.push(`Presión de Dinastía: la eliminación temprana en ${continentalCampaign.competitionName} desgasta el crédito político.`);
+        }
+    }
+
     return {
         fanApprovalDelta,
         boardConfidenceDelta,
@@ -606,10 +629,38 @@ export function applyAiClubsEconomicCycle(params: {
             }
         }
 
+        // Prosperous AI clubs reinvest surplus into upgrading their infrastructure (up to tier cap)
+        let nextFacilities = team.facilities;
+        let finalBudget = nextBudget;
+        const maxAiFacLevel = team.tier === 'Top' ? 10 : team.tier === 'Mid' ? 8 : 6;
+        if (growthMultiplier >= 1.05 && nextFacilities && finalBudget >= minFloor * 4) {
+            const facKeys = ['trainingCenter', 'youthAcademy', 'medicalCenter', 'commercialComplex'] as const;
+            const mutableFac = { ...nextFacilities };
+            let upgradedCount = 0;
+            const sortedKeys = [...facKeys].sort(
+                (a, b) => (mutableFac[a]?.level ?? 2) - (mutableFac[b]?.level ?? 2)
+            );
+            for (const fk of sortedKeys) {
+                if (upgradedCount >= 2) break;
+                const cur = mutableFac[fk];
+                if (!cur || cur.level >= maxAiFacLevel) continue;
+                const upgradeCost = Math.round(2_400_000 * (cur.level + 1) * scale);
+                if (finalBudget - upgradeCost >= minFloor * 2) {
+                    mutableFac[fk] = { ...cur, level: cur.level + 1 };
+                    finalBudget -= upgradeCost;
+                    upgradedCount++;
+                }
+            }
+            if (upgradedCount > 0) {
+                nextFacilities = mutableFac;
+            }
+        }
+
         return {
             ...team,
-            budget: nextBudget,
+            budget: finalBudget,
             transferBudget: nextTransferBudget,
+            facilities: nextFacilities,
             squad: nextSquad,
         };
     });

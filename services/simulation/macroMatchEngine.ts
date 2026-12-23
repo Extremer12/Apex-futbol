@@ -103,12 +103,14 @@ export const simulateMacroMatch = (
     const baseLambda = isNeutral ? 1.15 : 1.24;
     const awayBaseLambda = isNeutral ? 1.15 : 0.98;
 
-    const midWeight = isCupMatch ? 0.40 : 0.34;
-    const homePowerDiff = (homeRatings.att - awayRatings.def) + (homeRatings.mid - awayRatings.mid) * midWeight + (homePrestige - awayPrestige) + homeBias;
-    const awayPowerDiff = (awayRatings.att - homeRatings.def) + (awayRatings.mid - homeRatings.mid) * midWeight + (awayPrestige - homePrestige) + awayBias;
+    const midWeight = isCupMatch ? 0.36 : 0.32;
+    const rawHomeDiff = (homeRatings.att - awayRatings.def) + (homeRatings.mid - awayRatings.mid) * midWeight + (homePrestige - awayPrestige) + homeBias;
+    const rawAwayDiff = (awayRatings.att - homeRatings.def) + (awayRatings.mid - homeRatings.mid) * midWeight + (awayPrestige - homePrestige) + awayBias;
+    const homePowerDiff = 9.0 * Math.tanh(rawHomeDiff / 12.0);
+    const awayPowerDiff = 9.0 * Math.tanh(rawAwayDiff / 12.0);
 
-    const homeLambda = Math.max(0.20, Math.min(3.15, baseLambda * Math.exp(homePowerDiff * cupSlope) + getFormDelta(homeTableRow)));
-    const awayLambda = Math.max(0.16, Math.min(2.90, awayBaseLambda * Math.exp(awayPowerDiff * cupSlope) + getFormDelta(awayTableRow)));
+    const homeLambda = Math.max(0.42, Math.min(2.65, baseLambda * Math.exp(homePowerDiff * cupSlope) + getFormDelta(homeTableRow)));
+    const awayLambda = Math.max(0.38, Math.min(2.45, awayBaseLambda * Math.exp(awayPowerDiff * cupSlope) + getFormDelta(awayTableRow)));
 
     // Knuth's algorithm for Poisson random variable
     const samplePoisson = (lambda: number): number => {

@@ -417,6 +417,27 @@ export interface MonthlyBreakoutNotice {
  * - Veterans (>=32) sitting unused for months can dip -1 OVR mid-season.
  * - Recomputes intrinsic market value (`player.value`) from current OVR, age, potential, contract & stats.
  */
+export interface MonthlyBreakoutNotice {
+    playerId: number;
+    playerName: string;
+    teamId: number;
+    teamName: string;
+    oldRating: number;
+    newRating: number;
+    newValue: number;
+    delta: number;
+}
+
+export interface MonthlyBenchComplaintNotice {
+    playerId: number;
+    playerName: string;
+    rating: number;
+    morale: Player['morale'];
+    requestedTransfer: boolean;
+}
+
+const MORALE_STEPS: Player['morale'][] = ['Enojado', 'Descontento', 'Normal', 'Contento', 'Feliz'];
+
 export function processMonthlySquadDevelopment(
     teams: Team[],
     userTeamId: number,
@@ -425,9 +446,11 @@ export function processMonthlySquadDevelopment(
 ): {
     updatedTeams: Team[];
     userBreakouts: MonthlyBreakoutNotice[];
+    userBenchComplaints: MonthlyBenchComplaintNotice[];
     modifiedTeamIds: number[];
 } {
     const userBreakouts: MonthlyBreakoutNotice[] = [];
+    const userBenchComplaints: MonthlyBenchComplaintNotice[] = [];
     const modifiedTeamIds: number[] = [];
     const userRegimeBonus = getTrainingRegimeMeta(userTrainingRegime).ovrGrowthBonus;
 
@@ -508,7 +531,45 @@ export function processMonthlySquadDevelopment(
                 }
             );
 
-            if (nextRating !== player.rating || nextValue !== player.value || nextInSeasonGain !== inSeasonGain) {
+            let nextMorale = player.morale;
+            let nextTransferListed = player.isTransferListed;
+
+            // Squad Ego & Playing-Time Pressure: high-OVR / Key players benched regularly lose morale & request a move
+            if (team.id === userTeamId && currentWeek >= 12 && !player.isInjured && !player.isSuspended && age <= 32) {
+                const isKeyEgo = player.preferredRole === 'Key' || player.rating >= 83;
+                const isStarterEgo = player.preferredRole === 'FirstTeam' || player.rating >= 79;
+                if (isKeyEgo || isStarterEgo) {
+                    const expectedMins = currentWeek * (isKeyEgo ? 46 : 34);
+                    const curIdx = Math.max(0, MORALE_STEPS.indexOf(player.morale));
+                    if (mins < expectedMins * 0.55) {
+                        const dropSteps = mins < expectedMins * 0.30 ? 2 : 1;
+                        nextMorale = MORALE_STEPS[Math.max(0, curIdx - dropSteps)];
+                        const wantsOut = (nextMorale === 'Enojado' || nextMorale === 'Descontento') && mins < expectedMins * 0.40;
+                        if (wantsOut && !player.isTransferListed) {
+                            nextTransferListed = true;
+                        }
+                        if (nextMorale === 'Descontento' || nextMorale === 'Enojado') {
+                            userBenchComplaints.push({
+                                playerId: player.id,
+                                playerName: player.name,
+                                rating: nextRating,
+                                morale: nextMorale,
+                                requestedTransfer: Boolean(wantsOut && !player.isTransferListed),
+                            });
+                        }
+                    } else if (mins >= expectedMins * 0.85 && curIdx < 3) {
+                        nextMorale = MORALE_STEPS[Math.min(3, curIdx + 1)];
+                    }
+                }
+            }
+
+            if (
+                nextRating !== player.rating ||
+                nextValue !== player.value ||
+                nextInSeasonGain !== inSeasonGain ||
+                nextMorale !== player.morale ||
+                nextTransferListed !== player.isTransferListed
+            ) {
                 teamChanged = true;
                 if (team.id === userTeamId && nextRating > player.rating) {
                     userBreakouts.push({
@@ -527,6 +588,8 @@ export function processMonthlySquadDevelopment(
                     rating: nextRating,
                     value: nextValue,
                     inSeasonOvrGain: nextInSeasonGain,
+                    morale: nextMorale,
+                    isTransferListed: nextTransferListed,
                     peakRating: Math.max(player.peakRating ?? 0, nextRating),
                 };
             }
@@ -540,5 +603,5 @@ export function processMonthlySquadDevelopment(
         return team;
     });
 
-    return { updatedTeams, userBreakouts, modifiedTeamIds };
+    return { updatedTeams, userBreakouts, userBenchComplaints, modifiedTeamIds };
 }

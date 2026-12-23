@@ -967,6 +967,25 @@ async function runWeekSimulation(payload: TurnSimulationContext): Promise<{
                     playerName: topBreakout.playerName,
                 });
             }
+            if (devResult.userBenchComplaints.length > 0) {
+                const topComplaint = devResult.userBenchComplaints[0];
+                newsToAdd.push({
+                    id: `ego_complaint_${Date.now()}_${topComplaint.playerId}`,
+                    headline: topComplaint.requestedTransfer
+                        ? `Vestuario tenso: ${topComplaint.playerName} (${topComplaint.rating} OVR) pide salir por falta de minutos`
+                        : `Malestar en el plantel: ${topComplaint.playerName} reclama más protagonismo`,
+                    subheadline: 'Las figuras relegadas al banco pierden moral y rendimiento.',
+                    body: devResult.userBenchComplaints
+                        .slice(0, 3)
+                        .map(c => `• ${c.playerName} (${c.rating} OVR): ${c.morale}${c.requestedTransfer ? ' — declaró su deseo de ser transferido' : ''}`)
+                        .join('\n'),
+                    date: formatDate(newsDate),
+                    type: 'warning',
+                    sourceName: 'Vestuario Oficial',
+                    playerId: topComplaint.playerId,
+                    playerName: topComplaint.playerName,
+                });
+            }
         }
 
         // 1. Process Cup & Playoff Progression (Off-Main-Thread)

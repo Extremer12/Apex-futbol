@@ -6,6 +6,7 @@ import { StatCell, EmptyState } from '../transfers/TransferUI';
 
 interface CareerStintsTabProps {
     team: Team;
+    allTeams?: Team[];
     season: number;
     mandateTotal: number;
     careerStats: {
@@ -26,6 +27,7 @@ const STINT_STATUS_LABEL: Record<PresidentialStint['status'], { label: string; s
 
 export const CareerStintsTab: React.FC<CareerStintsTabProps> = React.memo(({
     team,
+    allTeams,
     season,
     mandateTotal,
     careerStats,
@@ -72,9 +74,16 @@ export const CareerStintsTab: React.FC<CareerStintsTabProps> = React.memo(({
                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block">Etapas anteriores</span>
                         {pastStints.map((stint, idx) => {
                             const statusMeta = STINT_STATUS_LABEL[stint.status] || STINT_STATUS_LABEL.RESIGNED;
+                            const stintTeam = allTeams?.find(t => t.id === stint.clubId || t.name.toLowerCase() === stint.clubName.toLowerCase());
                             return (
-                                <div key={`${stint.clubId}_${idx}`} className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.02] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                                    <div className="min-w-0">
+                                <div key={`${stint.clubId}_${idx}`} className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.02] flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center justify-center shrink-0">
+                                        <TeamLogo
+                                            team={stintTeam || { id: stint.clubId, name: stint.clubName }}
+                                            className="w-full h-full object-contain"
+                                        />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <h5 className="text-sm font-black text-white truncate">{stint.clubName}</h5>
                                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusMeta.style}`}>

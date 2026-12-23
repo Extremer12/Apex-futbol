@@ -242,6 +242,8 @@ export interface Team {
   city?: string;
   squadPower?: SquadPower; // Dynamic squad power calculated from active players
   customLineup?: CustomLineup; // User tactical lineup preference
+  lastTacticalSignature?: string;
+  tacticalStaleCount?: number;
 }
 
 export interface Coach {
@@ -423,6 +425,7 @@ export interface PlayerProfile {
 
 export interface CareerContributionSnapshot {
   careerId: string;
+  clubId?: number;
   clubName: string;
   lastSeason: number;
   matches: number;

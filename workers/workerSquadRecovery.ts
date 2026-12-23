@@ -64,16 +64,20 @@ export function applyTurnSquadRecovery(
                 }
             }
 
-            // Recover condition proportionally to rest days between turns (harder to recover for veterans)
+            // Recover condition proportionally to rest days between turns (harder to recover in midweek congestion)
             if (!newP.condition || newP.condition < 100) {
                 const age = newP.age ?? 25;
-                const agePenalty = age >= 34 ? 2.5 : age >= 31 ? 1.2 : 0;
-                const restBonus = (newP.consecutiveMatches ?? 0) === 0 ? 5 : 0;
-                const minGain = isMidweek ? 5 : 7;
-                const gain = Math.max(
+                const agePenalty = age >= 34 ? 2.8 : age >= 31 ? 1.4 : 0;
+                const consecutive = newP.consecutiveMatches ?? 0;
+                const restBonus = consecutive === 0 ? 6 : 0;
+                const effectiveBonus = consecutive >= 1 ? Math.min(7, recoveryBonus) : recoveryBonus;
+                const minGain = isMidweek ? 4 : 7;
+                const rawGain = Math.max(
                     minGain,
-                    Math.round((22 + recoveryBonus - agePenalty) * turnRecoveryShare) + restBonus
+                    Math.round((20 + effectiveBonus - agePenalty) * turnRecoveryShare) + restBonus
                 );
+                // Midweek congestion ceiling: starters playing every 3 days cannot fully recover overnight
+                const gain = isMidweek && consecutive >= 1 ? Math.min(11, rawGain) : rawGain;
                 newP.condition = Math.round(Math.min(100, (newP.condition || 100) + gain));
             }
 

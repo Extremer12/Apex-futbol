@@ -15,7 +15,7 @@ import {
 } from '../../services/presidentialProgression';
 import { calculateOfficialProfileScore } from '../../services/leaderboard';
 import { formatCurrencyShort } from '../../utils';
-import { TeamLogo, GenericTeamShield } from '../../data/teams/helpers';
+import { TeamLogo } from '../../data/teams/helpers';
 import { loadTeamCatalog } from '../../services/teamCatalogRegistry';
 import { Pencil, CheckCircle2, Lock } from 'lucide-react';
 
@@ -112,13 +112,37 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
         return list.sort((a, b) => (b.lastSeason || 0) - (a.lastSeason || 0) || (b.trophiesTotal || 0) - (a.trophiesTotal || 0));
     }, [profile.careerSnapshots]);
 
-    const teamsByName = useMemo(() => {
-        const map = new Map<string, Team>();
+    const { teamsById, teamsByNormName } = useMemo(() => {
+        const byId = new Map<number, Team>();
+        const byName = new Map<string, Team>();
+        const norm = (s: string) =>
+            s
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9]/g, '');
         for (const t of teamCatalog) {
-            map.set(t.name.toLowerCase(), t);
+            byId.set(t.id, t);
+            byName.set(norm(t.name), t);
+            if (t.shortName) {
+                const sn = norm(t.shortName);
+                if (sn.length >= 3 && !byName.has(sn)) byName.set(sn, t);
+            }
         }
-        return map;
+        return { teamsById: byId, teamsByNormName: byName };
     }, [teamCatalog]);
+
+    const resolveSnapshotTeam = (snap: CareerContributionSnapshot): Team | undefined => {
+        if (snap.clubId && teamsById.has(snap.clubId)) {
+            return teamsById.get(snap.clubId);
+        }
+        const key = snap.clubName
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]/g, '');
+        return teamsByNormName.get(key);
+    };
 
     const trophyCategories = [
         {
@@ -423,7 +447,7 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
                             ) : (
                                 <div className="space-y-2">
                                     {snapshots.map((snap) => {
-                                        const matchedTeam = teamsByName.get(snap.clubName.toLowerCase());
+                                        const matchedTeam = resolveSnapshotTeam(snap);
                                         return (
                                             <div
                                                 key={snap.careerId}
@@ -431,18 +455,10 @@ export const PresidentialProfileHubModal: React.FC<PresidentialProfileHubModalPr
                                             >
                                                 <div className="flex items-center gap-3 min-w-0">
                                                     <div className="w-10 h-10 rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center justify-center shrink-0">
-                                                        {matchedTeam ? (
-                                                            <TeamLogo
-                                                                teamId={matchedTeam.id}
-                                                                logoUrl={matchedTeam.logo}
-                                                                name={matchedTeam.name}
-                                                                primaryColor={matchedTeam.primaryColor}
-                                                                secondaryColor={matchedTeam.secondaryColor}
-                                                                className="w-full h-full object-contain"
-                                                            />
-                                                        ) : (
-                                                            <GenericTeamShield name={snap.clubName} className="w-full h-full" />
-                                                        )}
+                                                        <TeamLogo
+                                                            team={matchedTeam || { id: snap.clubId, name: snap.clubName }}
+                                                            className="w-full h-full object-contain"
+                                                        />
                                                     </div>
                                                     <div className="min-w-0">
                                                         <span className="text-sm font-bold text-white block truncate">{snap.clubName}</span>

@@ -91,23 +91,29 @@ export const getExpectedWage = (
     proposedRole: SquadRole = 'FirstTeam',
     leagueId?: string
 ): number => {
-    // Base wage computation based on rating
+    // Base wage computation based on rating & elite status
     let base = 5000;
-    const r = player.rating;
+    const r = Math.max(player.rating, Math.round((player.peakRating ?? player.rating) * 0.96));
 
-    if (r >= 90) base = 250000 + (r - 90) * 45000;
-    else if (r >= 85) base = 120000 + (r - 85) * 26000;
-    else if (r >= 80) base = 55000 + (r - 80) * 13000;
-    else if (r >= 75) base = 22000 + (r - 75) * 6500;
-    else if (r >= 70) base = 10000 + (r - 70) * 2400;
+    if (r >= 90) base = 275000 + (r - 90) * 50000;
+    else if (r >= 85) base = 135000 + (r - 85) * 28000;
+    else if (r >= 80) base = 60000 + (r - 80) * 15000;
+    else if (r >= 75) base = 24000 + (r - 75) * 7000;
+    else if (r >= 70) base = 10000 + (r - 70) * 2600;
     else base = Math.max(3000, 3000 + (r - 60) * 700);
 
     const regionScale = leagueId ? getRegionalWageScale(leagueId, buyerTier) : 1.0;
     base *= regionScale;
 
-    // If player has an existing wage that is higher, start from existing wage
+    // Seasonal output / superstar leverage bonus
+    const seasonContrib = (player.stats?.goals ?? 0) + (player.stats?.assists ?? 0) * 0.7;
+    if (seasonContrib >= 22) base *= 1.22;
+    else if (seasonContrib >= 14) base *= 1.12;
+
+    // Established stars expect meaningful raises on renewal/transfer
+    const raiseFloorMult = r >= 85 ? 1.18 : r >= 80 ? 1.12 : 1.08;
     if (player.wage && player.wage > base * 0.8) {
-        base = Math.max(base, player.wage * 1.1); // Expect a 10% raise on transfer
+        base = Math.max(base, player.wage * raiseFloorMult);
     }
 
     // Role modifier

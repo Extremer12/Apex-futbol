@@ -276,6 +276,76 @@ export function simulateAITransferWindow(
 
     if (aiTeams.length < 2) return { updatedTeams: teamsCopy, notableTransfers };
 
+    // Targeted Rival Response: Top AI contenders in the user's league reinforce their weakest line
+    if (transfersCount === undefined) {
+        const userClub = teamsCopy.find(t => t.id === userTeamId);
+        if (userClub) {
+            const leagueRivals = aiTeams
+                .filter(t => t.leagueId === userClub.leagueId && normalizeMonetaryValue(t.budget, 0) >= 3_000_000 && t.squad.length <= 29)
+                .sort((a, b) => ((b.squadPower?.overall || 70) + normalizeMonetaryValue(b.budget, 0) / 10_000_000) - ((a.squadPower?.overall || 70) + normalizeMonetaryValue(a.budget, 0) / 10_000_000))
+                .slice(0, 4);
+
+            for (const rival of leagueRivals) {
+                const rivalBudget = normalizeMonetaryValue(rival.budget, 0);
+                const rivalSpend = Math.min(rivalBudget, Math.max(normalizeMonetaryValue(rival.transferBudget, rivalBudget), Math.round(rivalBudget * 0.65)));
+                const lineRatings: Array<{ pos: Player['position']; avg: number }> = (['POR', 'DEF', 'CEN', 'DEL'] as const).map(pos => {
+                    const best = rival.squad.filter(p => p.position === pos).sort((a, b) => b.rating - a.rating).slice(0, pos === 'POR' ? 1 : 2);
+                    const avg = best.length > 0 ? best.reduce((s, p) => s + p.rating, 0) / best.length : 60;
+                    return { pos, avg };
+                }).sort((a, b) => a.avg - b.avg);
+
+                const weakPos = lineRatings[0].pos;
+                const weakAvg = lineRatings[0].avg;
+                const cap = Math.round(rivalSpend * 0.65);
+
+                const rivalSellers = aiTeams.filter(t =>
+                    t.id !== rival.id &&
+                    t.leagueId !== userClub.leagueId &&
+                    t.squad.length >= 18 &&
+                    t.squad.some(p => !p.loan && p.position === weakPos && p.rating >= Math.max(72, Math.round(weakAvg + 1)) && (p.age || 25) <= 29 && normalizeMonetaryValue(p.value, 250_000) <= cap)
+                );
+                if (rivalSellers.length === 0) continue;
+
+                const seller = rivalSellers[Math.floor(Math.random() * rivalSellers.length)];
+                const targets = seller.squad
+                    .filter(p => !p.loan && p.position === weakPos && p.rating >= Math.max(72, Math.round(weakAvg + 1)) && (p.age || 25) <= 29 && normalizeMonetaryValue(p.value, 250_000) <= cap)
+                    .sort((a, b) => b.rating - a.rating);
+                const target = targets[0];
+                if (!target) continue;
+
+                const fee = Math.min(rivalBudget, cap, Math.max(250_000, Math.round(normalizeMonetaryValue(target.value, 500_000) * 1.05)));
+                rival.budget = Math.max(250_000, rivalBudget - fee);
+                rival.transferBudget = Math.max(0, normalizeMonetaryValue(rival.transferBudget, rivalBudget) - fee);
+                seller.budget = normalizeMonetaryValue(seller.budget, 0) + fee;
+                seller.squad = seller.squad.filter(p => p.id !== target.id);
+                rival.squad.push({
+                    ...target,
+                    contractYears: 4,
+                    morale: 'Contento',
+                    isTransferListed: false,
+                });
+                rival.squadPower = calculateSquadPower(rival);
+                seller.squadPower = calculateSquadPower(seller);
+
+                if (target.rating >= 75 || fee >= 3_000_000) {
+                    notableTransfers.push({
+                        playerId: target.id,
+                        playerName: target.name,
+                        playerPhoto: target.photo,
+                        fromTeamId: seller.id,
+                        fromTeam: seller.name,
+                        toTeamId: rival.id,
+                        toTeam: rival.name,
+                        fee,
+                        rating: target.rating,
+                        position: target.position,
+                        season
+                    });
+                }
+            }
+        }
+    }
+
     // Conduct transfers across AI clubs (default 18-28 for full window, or custom count e.g. 4-7 weekly)
     const targetTransfers = transfersCount !== undefined
         ? transfersCount
@@ -549,10 +619,13 @@ export function processFullSeasonSquadProgression(
         const coachYouthDev = team.coach?.youthDevelopment ?? team.coach?.prestige ?? 62;
         const youthCoachPower = team.clubStaff?.youthCoach?.power ?? (team.tier === 'Top' ? 76 : team.tier === 'Mid' ? 65 : 55);
         const isSecondDiv = isSecondDivisionLeague(team.leagueId);
-        const aiFacilityCap = isSecondDiv ? (team.tier === 'Top' ? 3 : 2) : (team.tier === 'Top' ? 4 : team.tier === 'Mid' ? 3 : 2);
+        const defaultAiLevel = isSecondDiv ? (team.tier === 'Top' ? 3 : 2) : (team.tier === 'Top' ? 7 : team.tier === 'Mid' ? 4 : 2);
+        const realAiLevel = inReserve
+            ? (team.facilities?.youthAcademy?.level ?? defaultAiLevel)
+            : Math.round(((team.facilities?.trainingCenter?.level ?? defaultAiLevel) + (team.facilities?.youthAcademy?.level ?? defaultAiLevel)) / 2);
         const facilityLevel = team.id === userTeamId
             ? (options?.userFacilityLevel ?? 2)
-            : aiFacilityCap;
+            : realAiLevel;
         return {
             teamTier: team.tier,
             leagueId: team.leagueId,

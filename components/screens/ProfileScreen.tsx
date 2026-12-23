@@ -296,6 +296,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
             {activeTab === 'STINTS' && (
                 <CareerStintsTab
                     team={team}
+                    allTeams={gameState.allTeams}
                     season={season}
                     mandateTotal={mandate?.totalMandates || 1}
                     careerStats={careerStats}

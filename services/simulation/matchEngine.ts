@@ -288,8 +288,10 @@ export const getTeamStatsFromSquad = (
         const posPenalty = getPositionPenalty(playerPos, slotPos);
         const baseFit = Math.max(25, p.rating - posPenalty);
         const condMult = getConditionMultiplier(p.condition ?? 100);
-        const overloadPenalty = (p.consecutiveMatches ?? 0) >= 4 ? 2.5 : 0;
-        const pEff = Math.max(25, baseFit * condMult - overloadPenalty);
+        const consecutive = p.consecutiveMatches ?? 0;
+        const overloadPenalty = consecutive >= 5 ? 3.2 : consecutive >= 3 ? 1.5 : 0;
+        const egoPenalty = p.morale === 'Enojado' ? 2.2 : p.morale === 'Descontento' ? 1.0 : 0;
+        const pEff = Math.max(25, baseFit * condMult - overloadPenalty - egoPenalty);
 
         if (slotPos === 'DEL') attRatings.push(pEff);
         else if (slotPos === 'CEN') midRatings.push(pEff);
@@ -491,11 +493,36 @@ export const simulateMatch = (
     const homeUsedSubIds = processMatchParticipation(homeSquad, homeTeam);
     const awayUsedSubIds = processMatchParticipation(awaySquad, awayTeam);
 
-    // Tactical Influence
+    // Tactical Influence & Predictability
     const homeStyle = homeTeam.coach?.style || 'Balanced';
     const awayStyle = awayTeam.coach?.style || 'Balanced';
 
-    const tacticalMatchup = getTacticalMatchup(homeStyle, awayStyle);
+    const trackPredictability = (team: Team, formation: FormationKey, style: string): number => {
+        const sig = `${formation}|${style}`;
+        if (team.lastTacticalSignature === sig) {
+            team.tacticalStaleCount = (team.tacticalStaleCount || 1) + 1;
+        } else {
+            team.lastTacticalSignature = sig;
+            team.tacticalStaleCount = 1;
+        }
+        return team.tacticalStaleCount >= 8
+            ? Math.min(0.95, (team.tacticalStaleCount - 7) * 0.22)
+            : 0;
+    };
+
+    const homePredictabilityPenalty = trackPredictability(homeTeam, homeSquad.formation, homeStyle);
+    const awayPredictabilityPenalty = trackPredictability(awayTeam, awaySquad.formation, awayStyle);
+
+    // Adaptive AI Tactics: inferior AI clubs adopt a compact low-block & counter plan against giants
+    const homeOverallEst = (homeStats.attack + homeStats.midfield + homeStats.defense) / 3;
+    const awayOverallEst = (awayStats.attack + awayStats.midfield + awayStats.defense) / 3;
+    const aiAwayUnderdogParkBus = awayOverallEst + 4.5 <= homeOverallEst;
+    const aiHomeUnderdogParkBus = homeOverallEst + 4.5 <= awayOverallEst;
+
+    const effectiveHomeStyle = aiHomeUnderdogParkBus && homeStyle === 'Attacking' ? 'Counter' : homeStyle;
+    const effectiveAwayStyle = aiAwayUnderdogParkBus && awayStyle === 'Attacking' ? 'Counter' : awayStyle;
+
+    const tacticalMatchup = getTacticalMatchup(effectiveHomeStyle, effectiveAwayStyle);
     const homeTacticalBonus = tacticalMatchup.homeAdvantage;
     const awayTacticalBonus = -tacticalMatchup.homeAdvantage;
 
@@ -520,54 +547,66 @@ export const simulateMatch = (
     // Attendance & Derby Atmosphere Effects:
     // High attendance (>85%) boosts home midfield control and creates pressure (disabled on neutral-site finals)
     const isNeutralVenue = Boolean(options?.isNeutralVenue);
-    const attendanceAtmosphereBonus = isNeutralVenue ? 0 : ((stadiumOccupancyPct >= 85 ? 2.5 : 0) + (stadiumCapacity > 50000 ? 1.0 : 0));
+    const attendanceAtmosphereBonus = isNeutralVenue ? 0 : ((stadiumOccupancyPct >= 85 ? 2.2 : 0) + (stadiumCapacity > 50000 ? 0.8 : 0));
+
+    // Diminishing returns curve (tanh) prevents extreme 99-vs-70 OVR snowballs while preserving hierarchy
+    const compressPowerDiff = (diff: number, scale = 11.0, maxOut = 9.2) => maxOut * Math.tanh(diff / scale);
 
     // In derbies, raw quality gap narrows by 25% (underdogs step up with intense grit)
     const rawQualityDiff = (homeStats.midfield - awayStats.midfield);
-    const effectiveQualityDiff = isDerby ? rawQualityDiff * 0.75 : rawQualityDiff;
+    const effectiveQualityDiff = compressPowerDiff(isDerby ? rawQualityDiff * 0.75 : rawQualityDiff, 10.5, 8.2);
     const derbyHomeBonus = (!isNeutralVenue && isDerby) ? 1.5 : 0;
 
     const homeFormShift = FORMATION_MODIFIERS[homeSquad.formation].possessionShift;
     const awayFormShift = FORMATION_MODIFIERS[awaySquad.formation].possessionShift;
 
-    const midControlWeight = isCupMatch ? 0.36 : 0.30;
-    const homeControl = Math.max(15, homeStats.midfield + effectiveQualityDiff * midControlWeight + (Math.random() * 8) + homeTacticalBonus + attendanceAtmosphereBonus + derbyHomeBonus);
-    const awayControl = Math.max(15, awayStats.midfield + (Math.random() * 8) + awayTacticalBonus);
+    const midControlWeight = isCupMatch ? 0.34 : 0.30;
+    const homeControl = Math.max(15, homeStats.midfield + effectiveQualityDiff * midControlWeight + (Math.random() * 8) + homeTacticalBonus + attendanceAtmosphereBonus + derbyHomeBonus - homePredictabilityPenalty * 1.2);
+    const awayControl = Math.max(15, awayStats.midfield + (Math.random() * 8) + awayTacticalBonus - awayPredictabilityPenalty * 1.2);
     const totalControl = homeControl + awayControl;
-    const homePossession = Math.max(0.24, Math.min(0.76, (homeControl / totalControl) + homeFormShift - awayFormShift));
+    const homePossession = Math.max(0.26, Math.min(0.74, (homeControl / totalControl) + homeFormShift - awayFormShift));
 
-    const getMoralBonus = (m: Morale) => ({ 'Feliz': 3, 'Contento': 1, 'Normal': 0, 'Descontento': -2, 'Enojado': -5 }[m]);
-    const getFormBonus = (f: string[]) => f.slice(0, 3).reduce((acc, v) => acc + (v === 'W' ? 2 : v === 'L' ? -1 : 0), 0);
+    const getMoralBonus = (m: Morale) => ({ 'Feliz': 2.4, 'Contento': 0.9, 'Normal': 0, 'Descontento': -1.8, 'Enojado': -4.0 }[m]);
+    const getFormBonus = (f: string[]) => f.slice(0, 3).reduce((acc, v) => acc + (v === 'W' ? 1.5 : v === 'L' ? -0.9 : 0), 0);
 
     const homeMomentum = getMoralBonus(homeTeam.teamMorale) + getFormBonus(homeTableRow?.form || []);
     const awayMomentum = getMoralBonus(awayTeam.teamMorale) + getFormBonus(awayTableRow?.form || []);
 
-    const attVsDefHome = homeStats.attack - awayStats.defense;
-    const attVsDefAway = awayStats.attack - homeStats.defense;
+    const rawAttVsDefHome = homeStats.attack - awayStats.defense;
+    const rawAttVsDefAway = awayStats.attack - homeStats.defense;
+    const attVsDefHome = compressPowerDiff(rawAttVsDefHome, 11.0, 9.2);
+    const attVsDefAway = compressPowerDiff(rawAttVsDefAway, 11.0, 9.2);
 
-    const homeChanceBase = isNeutralVenue ? 3.35 : 3.55;
-    const awayChanceBase = isNeutralVenue ? 3.35 : 3.25;
-    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 4.6 : 4.8)) + (attVsDefHome * (isCupMatch ? 0.24 : 0.20)) + (homeMomentum * 0.24);
-    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 4.6 : 4.5)) + (attVsDefAway * (isCupMatch ? 0.24 : 0.20)) + (awayMomentum * 0.24);
+    const homeChanceBase = isNeutralVenue ? 3.25 : 3.45;
+    const awayChanceBase = isNeutralVenue ? 3.25 : 3.00;
+    let homeChances = homeChanceBase + (homePossession * (isNeutralVenue ? 4.3 : 4.5)) + (attVsDefHome * (isCupMatch ? 0.27 : 0.25)) + (homeMomentum * 0.22) - homePredictabilityPenalty;
+    let awayChances = awayChanceBase + ((1 - homePossession) * (isNeutralVenue ? 4.3 : 4.0)) + (attVsDefAway * (isCupMatch ? 0.27 : 0.25)) + (awayMomentum * 0.22) - awayPredictabilityPenalty;
 
-    if (homeStyle === 'Attacking') { homeChances += 1.2; awayChances += 0.6; }
-    if (homeStyle === 'Defensive') { homeChances -= 1.3; awayChances -= 1.3; }
-    if (homeStyle === 'Possession') { homeChances += 0.7; awayChances -= 0.7; }
-    if (homeStyle === 'Counter') { homeChances += 0.6; awayChances += 0.5; }
+    if (effectiveHomeStyle === 'Attacking') { homeChances += 1.0; awayChances += 0.65; }
+    if (effectiveHomeStyle === 'Defensive') { homeChances -= 1.1; awayChances -= 1.0; }
+    if (effectiveHomeStyle === 'Possession') { homeChances += 0.6; awayChances -= 0.5; }
+    if (effectiveHomeStyle === 'Counter') { homeChances += 0.55; awayChances += 0.45; }
 
-    if (awayStyle === 'Attacking') { awayChances += 1.2; homeChances += 0.6; }
-    if (awayStyle === 'Defensive') { awayChances -= 1.3; homeChances -= 1.3; }
-    if (awayStyle === 'Possession') { awayChances += 0.7; homeChances -= 0.7; }
-    if (awayStyle === 'Counter') { awayChances += 0.6; homeChances += 0.5; }
+    if (effectiveAwayStyle === 'Attacking') { awayChances += 1.0; homeChances += 0.65; }
+    if (effectiveAwayStyle === 'Defensive') { awayChances -= 1.1; homeChances -= 1.0; }
+    if (effectiveAwayStyle === 'Possession') { awayChances += 0.6; homeChances -= 0.5; }
+    if (effectiveAwayStyle === 'Counter') { awayChances += 0.55; homeChances += 0.45; }
+
+    // Underdog low-block discipline: tightens favorite's space and creates counter-attacking danger
+    if (aiAwayUnderdogParkBus) {
+        homeChances -= 0.45;
+        awayChances += 0.20;
+    }
+    if (aiHomeUnderdogParkBus) {
+        awayChances -= 0.45;
+        homeChances += 0.20;
+    }
 
     // Coach riskTolerance subtly opens or tightens match tempo
     const homeRisk = ((homeTeam.coach?.riskTolerance ?? 50) - 50) / 50;
     const awayRisk = ((awayTeam.coach?.riskTolerance ?? 50) - 50) / 50;
     homeChances += homeRisk * 0.40 + awayRisk * 0.25;
     awayChances += awayRisk * 0.40 + homeRisk * 0.25;
-
-    homeChances = Math.max(1, Math.min(12, homeChances + (Math.random() * 2.2) - 1.1));
-    awayChances = Math.max(1, Math.min(12, awayChances + (Math.random() * 2.2) - 1.1));
 
     let homeScore = 0;
     let awayScore = 0;
@@ -586,14 +625,26 @@ export const simulateMatch = (
         if (stadiumOccupancyPct >= 88) {
             events.push(`0' 🏟️ ¡Estadio repleto! ${attendance.toLocaleString()} espectadores empujan a ${homeTeam.name}.`);
         }
+        if ((homeTeam.tacticalStaleCount || 0) >= 8 || (awayTeam.tacticalStaleCount || 0) >= 8) {
+            events.push(`0' 📋 Los rivales ya conocen de memoria los esquemas repetidos; habrá margen reducido por sorpresa táctica.`);
+        }
     }
 
-    const homeAttackerRating = homeStats.attack;
-    const awayAttackerRating = awayStats.attack;
-
-    const convDivisor = isCupMatch ? 225 : 260;
-    const homeConversionRate = Math.max(0.05, Math.min(0.26, 0.112 + ((homeAttackerRating - 72) / 230) + (attVsDefHome / convDivisor)));
-    const awayConversionRate = Math.max(0.04, Math.min(0.24, 0.104 + ((awayAttackerRating - 72) / 230) + (attVsDefAway / convDivisor)));
+    // Match-day goalkeeper & finishing variance (heroic keeper day vs clinical counter day)
+    const rollMatchDayFactor = () => {
+        const r = Math.random();
+        if (r < 0.12) return 0.72; // Goalkeeper in inspired form
+        if (r > 0.86) return 1.18; // Clinical finishing / set-piece edge
+        return 1.0;
+    };
+    const homeConversionRate = Math.max(
+        0.062,
+        Math.min(0.235, (0.118 + Math.tanh((homeStats.attack - 74) / 13) * 0.045 + Math.tanh(rawAttVsDefHome / 11) * 0.052) * rollMatchDayFactor())
+    );
+    const awayConversionRate = Math.max(
+        0.065,
+        Math.min(0.225, (0.112 + Math.tanh((awayStats.attack - 74) / 13) * 0.045 + Math.tanh(rawAttVsDefAway / 11) * 0.052) * rollMatchDayFactor())
+    );
 
     const getScorer = (squad: { starters: Player[], subs: Player[] }): Player => {
         const pool = squad.starters.length > 0 ? squad.starters : squad.subs;
@@ -615,12 +666,13 @@ export const simulateMatch = (
         teamName: string,
         team: Team,
         side: 'home' | 'away'
-    ) => {
+    ): number => {
         const doctor = team.clubStaff?.doctor;
         const medicalLevel = team.facilities?.medicalCenter?.level ?? 2;
         const { injuryFactor: doctorFactor } = getDoctorEffect(doctor, medicalLevel);
         const doctorPower = doctor?.power ?? 40;
         const medicalFacilityFactor = Math.max(0.65, 1 - Math.max(0, medicalLevel - 1) * 0.038);
+        let redCardsCount = 0;
 
         squad.starters.forEach(p => {
             const snap = preMatch.get(p.id) || { condition: p.condition ?? 100, streak: p.consecutiveMatches ?? 0 };
@@ -656,6 +708,7 @@ export const simulateMatch = (
                 const cardType: CwcCardEvent['type'] = cardRoll < 0.45 ? 'SECOND_YELLOW' : cardRoll < 0.85 ? 'DIRECT_RED' : 'YELLOW_AND_DIRECT_RED';
                 p.isSuspended = true;
                 p.suspensionWeeksRemaining = 1;
+                redCardsCount += 1;
                 p.stats = p.stats ? { ...p.stats } : { goals: 0, assists: 0, minutes: 0, appearances: 0, yellowCards: 0, redCards: 0 };
                 p.stats.redCards += 1;
                 if (cardType !== 'DIRECT_RED') p.stats.yellowCards += 1;
@@ -672,10 +725,18 @@ export const simulateMatch = (
                 fairPlayDelta[side] += getCwcFairPlayPenalty('YELLOW');
             }
         });
+
+        return redCardsCount;
     };
 
-    processRandomEvents(homeSquad, homePreMatch, homeTeam.name, homeTeam, 'home');
-    processRandomEvents(awaySquad, awayPreMatch, awayTeam.name, awayTeam, 'away');
+    const homeRedInMatch = processRandomEvents(homeSquad, homePreMatch, homeTeam.name, homeTeam, 'home');
+    const awayRedInMatch = processRandomEvents(awaySquad, awayPreMatch, awayTeam.name, awayTeam, 'away');
+
+    // In-match tactical impact of expulsions + realistic chance floor/ceiling
+    homeChances += awayRedInMatch * 1.15 - homeRedInMatch * 1.35;
+    awayChances += homeRedInMatch * 1.15 - awayRedInMatch * 1.35;
+    homeChances = Math.max(1.8, Math.min(11.0, homeChances + (Math.random() * 2.2) - 1.1));
+    awayChances = Math.max(1.8, Math.min(10.5, awayChances + (Math.random() * 2.2) - 1.1));
 
     // Simulate Home Chances
     for (let i = 0; i < Math.round(homeChances); i++) {

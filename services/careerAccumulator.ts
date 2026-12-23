@@ -66,6 +66,7 @@ export function buildCareerContributionSnapshot(state: GameState): CareerContrib
 
     return {
         careerId,
+        clubId: state.team.id,
         clubName: state.team.name,
         lastSeason: state.season,
         matches: canonical.totalMatches,
