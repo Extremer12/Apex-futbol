@@ -1,4 +1,4 @@
-import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition, FanApproval, Stadium, Scout, CinematicEvent, CoachReport, ElectoralPromise, WorldTransferRecord } from '../types';
+import { GameState, Team, PlayerProfile, NewsItem, Player, Match, LeagueTableRow, Offer, LeagueId, CupCompetition, FanApproval, Stadium, Scout, CinematicEvent, CoachReport, ElectoralPromise, WorldTransferRecord, PresidentialContract, PresidentialSalaryRegime } from '../types';
 import type { ElectionResponse } from '../services/gameLogic';
 
 // Sub-reducers
@@ -23,7 +23,8 @@ export type GameAction =
     | { type: 'POP_CINEMATIC' }
     | { type: 'PUSH_CINEMATIC'; payload: CinematicEvent }
     | { type: 'TRIGGER_ELECTION' }
-    | { type: 'ELECTION_RESULT'; payload: { won: boolean; newApproval: number; newPromises?: ElectoralPromise[] } }
+    | { type: 'ELECTION_RESULT'; payload: { won: boolean; newApproval: number; newPromises?: ElectoralPromise[]; newContract?: PresidentialContract; personalWealthCost?: number } }
+    | { type: 'INJECT_PERSONAL_RESCUE'; payload: { amount: number } }
     | { type: 'UPDATE_FAN_APPROVAL'; payload: { delta: number; reason: string } }
     | { type: 'ADD_NEWS'; payload: NewsItem }
     | { type: 'ADD_OFFER'; payload: Offer }
@@ -93,7 +94,7 @@ export type GameAction =
     | { type: 'SET_CURRENCY'; payload: 'EUR' | 'USD' }
     | { type: 'SET_LANGUAGE'; payload: 'en' | 'es' }
     | { type: 'UPDATE_PLAYER_PROFILE'; payload: Partial<PlayerProfile> }
-    | { type: 'SWITCH_CLUB'; payload: { clubId: number } }
+    | { type: 'SWITCH_CLUB'; payload: { clubId: number; exitReason?: 'RESIGNED' | 'SACKED' | 'DEFEATED'; reputationDelta?: number; salaryRegime?: PresidentialSalaryRegime; personalRescueAmount?: number; personalWealthCost?: number } }
     | { type: 'RECORD_TRIGGERED_EVENT'; payload: string };
 
 export const initialState: GameState | null = null;
@@ -195,6 +196,7 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 // Political actions
                 case 'TRIGGER_ELECTION':
                 case 'ELECTION_RESULT':
+                case 'INJECT_PERSONAL_RESCUE':
                 case 'UPDATE_FAN_APPROVAL':
                 case 'SET_FAN_APPROVAL':
                 case 'UPDATE_BOARD_CONFIDENCE':

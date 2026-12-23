@@ -16,6 +16,7 @@ import { PROMOTION_RELEGATION_PAIRS, getPromotionRelegationSlots } from '../simu
 import { SOUTH_AMERICAN_EXTRA_TEAMS } from '../../data/teams/southAmericanClubs';
 import { WORLD_CWC_GUEST_CLUBS, isGuestConfederationLeagueId } from '../../data/teams/worldCwcClubs';
 import { LEAGUE_TROPHY_NAMES } from './seasonMatchFinalizer';
+import { resolveClubFacilities } from '../economy';
 
 export const collectPromotionRelegationSummary = (params: {
     processedTeams: Team[];
@@ -115,15 +116,34 @@ export const collectPromotionRelegationSummary = (params: {
 export const settleElectoralPromises = (params: {
     promises: ElectoralPromise[];
     cups: GameState['cups'];
+    workingCups?: GameState['cups'];
     stadium: GameState['stadium'];
     updatedPlayerTeam: Team;
     playerPosition: number;
     currentSeason: number;
+    wasPromoted?: boolean;
+    qualifiedContinental?: boolean;
+    balance?: number;
+    activeLoansCount?: number;
 }) => {
-    const { promises, cups, stadium, updatedPlayerTeam, playerPosition, currentSeason } = params;
+    const {
+        promises,
+        cups,
+        workingCups,
+        stadium,
+        updatedPlayerTeam,
+        playerPosition,
+        currentSeason,
+        wasPromoted = false,
+        qualifiedContinental = false,
+        balance = 0,
+        activeLoansCount = 0,
+    } = params;
     let promisesDelta = 0;
     let newlyFulfilledPromisesCount = 0;
     let promiseNewsBody = '';
+    const activeCups = workingCups || cups;
+    const facilities = resolveClubFacilities(updatedPlayerTeam, stadium);
 
     const updatedPromises = promises.map(promise => {
         if (promise.fulfilled) return promise;
@@ -131,15 +151,32 @@ export const settleElectoralPromises = (params: {
         let newlyFulfilled = false;
 
         if (promise.type === 'league_position') {
-            const targetPos = parseInt(String(promise.target), 10);
-            if (!isNaN(targetPos) && playerPosition <= targetPos) {
-                newlyFulfilled = true;
+            const targetStr = String(promise.target);
+            if (targetStr === 'PROMOTION') {
+                newlyFulfilled = Boolean(wasPromoted);
+            } else if (targetStr === 'PLAYOFF') {
+                newlyFulfilled = Boolean(wasPromoted) || playerPosition <= 6;
+            } else if (targetStr === 'CONTINENTAL') {
+                newlyFulfilled = Boolean(qualifiedContinental);
+            } else {
+                const targetPos = parseInt(targetStr, 10);
+                if (!isNaN(targetPos) && playerPosition <= targetPos) {
+                    newlyFulfilled = true;
+                }
             }
         } else if (promise.type === 'trophy') {
-            const wonAnyCup = Object.values(cups || {}).some((cup: CupCompetition | undefined) => cup?.winnerId === updatedPlayerTeam.id);
-            const wonLeague = playerPosition === 1;
+            const wonAnyCup = Object.values(activeCups || {}).some((cup: CupCompetition | undefined) => cup?.winnerId === updatedPlayerTeam.id);
+            const wonLeague =
+                playerPosition === 1 ||
+                activeCups?.aperturaPlayoffs?.winnerId === updatedPlayerTeam.id ||
+                activeCups?.clausuraPlayoffs?.winnerId === updatedPlayerTeam.id;
+            const wonContinental =
+                activeCups?.copaLibertadores?.winnerId === updatedPlayerTeam.id ||
+                activeCups?.championsLeague?.winnerId === updatedPlayerTeam.id;
 
-            if (promise.target === 'QuarterFinal') {
+            if (promise.target === 'Continental') {
+                newlyFulfilled = wonContinental;
+            } else if (promise.target === 'QuarterFinal') {
                 newlyFulfilled = wonAnyCup || playerPosition <= 8;
             } else if (String(promise.target).includes('Cup') && wonAnyCup) {
                 newlyFulfilled = true;
@@ -150,18 +187,46 @@ export const settleElectoralPromises = (params: {
             }
         } else if (promise.type === 'transfer') {
             const minRating = Number(promise.target) || 80;
-            const hasStarSigning = updatedPlayerTeam.squad.some(p => p.rating >= minRating);
-            if (hasStarSigning) {
+            const baselineIds = new Set(promise.baselineIds || []);
+            const hasNewStarSigning = updatedPlayerTeam.squad.some(
+                p => p.rating >= minRating && !baselineIds.has(p.id)
+            );
+            if (hasNewStarSigning) {
                 newlyFulfilled = true;
             }
         } else if (promise.type === 'stadium') {
-            const hasExpanded = stadium && (
-                (stadium.facilityLevel > 1) ||
-                (stadium.capacity > (Number(promise.target) || 25000))
-            );
-            if (hasExpanded) {
-                newlyFulfilled = true;
+            const targetStr = String(promise.target);
+            if (targetStr.startsWith('training:')) {
+                const reqLvl = Number(targetStr.split(':')[1]) || 2;
+                newlyFulfilled = facilities.trainingCenter.level >= reqLvl;
+            } else if (targetStr.startsWith('academy:')) {
+                const reqLvl = Number(targetStr.split(':')[1]) || 2;
+                newlyFulfilled = facilities.youthAcademy.level >= reqLvl;
+            } else if (stadium) {
+                const targetCap = Number(promise.target) || 25000;
+                if (promise.baseline !== undefined) {
+                    newlyFulfilled = stadium.capacity >= targetCap;
+                } else {
+                    newlyFulfilled = stadium.capacity >= Math.max(targetCap, 30000) || stadium.facilityLevel >= 3;
+                }
             }
+        } else if (promise.type === 'finances') {
+            if (String(promise.target) === 'NO_DEBT') {
+                newlyFulfilled = balance >= 0 && activeLoansCount === 0;
+            } else {
+                const minBal = Number(promise.target) || 0;
+                newlyFulfilled = balance >= minBal;
+            }
+        } else if (promise.type === 'youth') {
+            const reqCount = Number(promise.target) || 2;
+            const playedYouth = updatedPlayerTeam.squad.filter(
+                p => (p.age ?? 25) <= 21 && (p.stats?.appearances ?? 0) >= 8
+            ).length;
+            newlyFulfilled = playedYouth >= reqCount;
+        } else if (promise.type === 'squad_value') {
+            const targetVal = Number(promise.target) || 0;
+            const totalVal = updatedPlayerTeam.squad.reduce((s, p) => s + (p.value || 0), 0);
+            newlyFulfilled = totalVal >= targetVal;
         }
 
         if (newlyFulfilled) {

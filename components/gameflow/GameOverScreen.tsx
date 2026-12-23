@@ -1,34 +1,41 @@
 import React, { useState } from 'react';
-import { GameState, PlayerProfile } from '../../types';
+import { GameState, PlayerProfile, Team } from '../../types';
 import { formatCurrency } from '../../utils';
 import { TeamLogo } from '../../data/teams/helpers';
 import { 
     CheckCircle2, 
     RotateCcw, 
     Globe, 
-    FileDown
+    FileDown,
+    Building2
 } from 'lucide-react';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../services/leaderboard';
 import { computeCanonicalCareerSummary } from '../../services/careerAnalytics';
 import { DossierExportModal } from '../ui/DossierExportModal';
+import { WorldPresidencyMarketModal, ClubAssumptionOptions } from './WorldPresidencyMarketModal';
+import { applyCareerReputationExitPenalty, getInitialCareerReputation } from '../../services/careerReputationEngine';
+import { INITIAL_PERSONAL_WEALTH } from '../../services/presidentialContractEngine';
 
 interface GameOverScreenProps {
     gameState?: GameState | null;
     playerProfile?: PlayerProfile | null;
     onNewGame: () => void;
     onBackToMenu?: () => void;
+    onContinueCareer?: (club: Team, options?: ClubAssumptionOptions) => void;
 }
 
 export const GameOverScreen: React.FC<GameOverScreenProps> = ({ 
     gameState, 
     playerProfile, 
     onNewGame,
-    onBackToMenu 
+    onBackToMenu,
+    onContinueCareer
 }) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitted, setSubmitted] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [showDossierModal, setShowDossierModal] = useState(false);
+    const [showMarketModal, setShowMarketModal] = useState(false);
 
     const team = gameState?.team;
     const summary = gameState ? computeCanonicalCareerSummary(gameState) : null;
@@ -245,6 +252,17 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
 
                 {/* Navigation actions */}
                 <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                    {gameState && onContinueCareer && (
+                        <button
+                            type="button"
+                            onClick={() => setShowMarketModal(true)}
+                            className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                            <Building2 className="w-4 h-4" />
+                            <span>Buscar Nuevo Club (Seguir en {gameState.season})</span>
+                        </button>
+                    )}
+
                     {gameState && (
                         <button
                             type="button"
@@ -259,18 +277,18 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
                     {onBackToMenu && (
                         <button
                             onClick={onBackToMenu}
-                            className="flex-1 py-3 px-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                            className="py-3 px-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                             <RotateCcw className="w-4 h-4" />
-                            <span>Menú Principal</span>
+                            <span>Menú</span>
                         </button>
                     )}
 
                     <button
                         onClick={onNewGame}
-                        className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-red-950/40 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+                        className="py-3 px-5 rounded-xl border border-red-500/35 bg-red-500/15 hover:bg-red-500/25 text-red-200 font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
-                        <span>Comenzar Nueva Carrera</span>
+                        <span>Nueva Carrera</span>
                     </button>
                 </div>
             </div>
@@ -281,6 +299,28 @@ export const GameOverScreen: React.FC<GameOverScreenProps> = ({
                     gameState={gameState}
                     defaultScope="FULL_CAREER"
                     onClose={() => setShowDossierModal(false)}
+                />
+            )}
+
+            {gameState && onContinueCareer && (
+                <WorldPresidencyMarketModal
+                    open={showMarketModal}
+                    allTeams={gameState.allTeams}
+                    currentTeamId={gameState.team.id}
+                    currentClubName={teamName}
+                    season={gameState.season}
+                    careerReputation={applyCareerReputationExitPenalty(
+                        gameState.careerReputation ?? getInitialCareerReputation(gameState.team),
+                        'DISMISSED'
+                    )}
+                    personalWealth={gameState.personalWealth ?? INITIAL_PERSONAL_WEALTH}
+                    headline="Continuar Carrera Presidencial"
+                    subtitle={`Tras tu salida de ${teamName} (-18 Reputación), elegí un club disponible para seguir en Temporada ${gameState.season}.`}
+                    onSelectClub={(club, options) => {
+                        setShowMarketModal(false);
+                        onContinueCareer(club, options);
+                    }}
+                    onClose={() => setShowMarketModal(false)}
                 />
             )}
         </div>

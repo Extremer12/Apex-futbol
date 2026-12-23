@@ -40,6 +40,7 @@ export interface FinancialMatchContext {
     prestigeScore?: number;
     isPlayingContinental?: boolean;
     isPlayingCwc?: boolean;
+    presidentSalaryExpenses?: number;
     activeEventEffects?: {
         weeklyWagesPct?: number;
         sponsorRevenuePct?: number;
@@ -297,6 +298,7 @@ export const calculateFinancialBreakdown = (
     const memberServiceCost = Math.round((membership?.activeMembers || 0) * (isSouthAm ? 0.09 : 0.15));
     const operationalExpenses = Math.floor((baseOps * opsScale + memberServiceCost) * styleMods.operationalCostMultiplier);
     const transferExpenses = transfersThisWeek.bought;
+    const presidentSalaryExpenses = Math.max(0, Math.round(matchContext?.presidentSalaryExpenses || 0));
 
     return {
         matchdayRevenue,
@@ -315,7 +317,8 @@ export const calculateFinancialBreakdown = (
         loanExpenses,
         youthAcademyExpenses,
         merchandisingExpenses,
-        winBonusExpenses
+        winBonusExpenses,
+        presidentSalaryExpenses
     };
 };
 
@@ -330,7 +333,8 @@ export const getNetWeeklyIncome = (breakdown: FinancialBreakdown): number => {
         (breakdown.loanExpenses || 0) +
         (breakdown.youthAcademyExpenses || 0) +
         (breakdown.merchandisingExpenses || 0) +
-        (breakdown.winBonusExpenses || 0);
+        (breakdown.winBonusExpenses || 0) +
+        (breakdown.presidentSalaryExpenses || 0);
 
     return income - expenses;
 };

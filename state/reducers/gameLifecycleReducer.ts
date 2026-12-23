@@ -47,6 +47,12 @@ import { getClubHistoricalHonours } from '../../data/historicalHonours';
 import { createInitialCwcCycleState } from '../../services/cwcCycleTracker';
 import { WORLD_CWC_GUEST_CLUBS } from '../../data/teams/worldCwcClubs';
 import { recordRivalryMatch, isCupFinalMatch } from '../../services/rivalryHistory';
+import { getInitialCareerReputation } from '../../services/careerReputationEngine';
+import {
+    INITIAL_PERSONAL_WEALTH,
+    buildPresidentialContract,
+    computeRescueApprovalBonus,
+} from '../../services/presidentialContractEngine';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -258,6 +264,9 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 gameMode: loadedState.gameMode || loadedState.playerProfile?.gameMode || 'REALISTIC',
                 youthAcademy: migratedReserve,
                 playerProfile: loadedState.playerProfile || undefined,
+                careerReputation: loadedState.careerReputation ?? getInitialCareerReputation(playerTeamWithCoach),
+                personalWealth: loadedState.personalWealth ?? INITIAL_PERSONAL_WEALTH,
+                presidentialContract: loadedState.presidentialContract || buildPresidentialContract(playerTeamWithCoach, 'STANDARD', loadedState.season || 2026),
                 careerId: loadedState.careerId || (loadedState as any).id || `career_${playerTeamWithCoach.id}_legacy`,
             };
 
@@ -422,6 +431,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     prestigeScore: livePrestigeScore,
                     isPlayingContinental,
                     isPlayingCwc,
+                    presidentSalaryExpenses: state.presidentialContract?.weeklySalary || 0,
                     activeEventEffects: state.finances.activeEventEffects
                 }
             );
@@ -597,7 +607,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const daysToAdd = state.currentTurn === 'weekend' ? 3 : 4; // Sat -> Wed (3), Wed -> Sat (4)
 
             const totalWeeklyInc = breakdown.matchdayRevenue + breakdown.sponsorshipRevenue + breakdown.tvRevenue + (breakdown.membershipRevenue || 0) + breakdown.prizeMoneyRevenue + breakdown.transferRevenue + (breakdown.merchandisingRevenue || 0);
-            const totalWeeklyExp = breakdown.wageExpenses + breakdown.coachExpenses + breakdown.stadiumExpenses + (breakdown.facilitiesExpenses || 0) + breakdown.operationalExpenses + breakdown.transferExpenses + (breakdown.loanExpenses || 0) + (breakdown.youthAcademyExpenses || 0) + (breakdown.merchandisingExpenses || 0) + (breakdown.winBonusExpenses || 0);
+            const totalWeeklyExp = breakdown.wageExpenses + breakdown.coachExpenses + breakdown.stadiumExpenses + (breakdown.facilitiesExpenses || 0) + breakdown.operationalExpenses + breakdown.transferExpenses + (breakdown.loanExpenses || 0) + (breakdown.youthAcademyExpenses || 0) + (breakdown.merchandisingExpenses || 0) + (breakdown.winBonusExpenses || 0) + (breakdown.presidentSalaryExpenses || 0);
 
             // Evaluate Active Financial Fair Play rules (progresses once per full week on weekend turns)
             const baseFinancesAfterTurn = {
@@ -717,6 +727,9 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                     } : updatedPlayerTeam.coach
                 },
                 boardConfidence: finalBoardConfidence,
+                personalWealth: (state.personalWealth ?? INITIAL_PERSONAL_WEALTH) + (
+                    state.currentTurn === 'weekend' ? (state.presidentialContract?.weeklySalary || 0) : 0
+                ),
                 playerProfile: matchXpDelta > 0
                     ? awardPresidentXp(state.playerProfile, matchXpDelta, state.gameMode)
                     : state.playerProfile,
@@ -840,13 +853,33 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
 
         case 'SWITCH_CLUB': {
             if (!state) return null;
-            const { clubId } = action.payload;
+            const {
+                clubId,
+                exitReason = 'RESIGNED',
+                reputationDelta = 0,
+                salaryRegime = 'STANDARD',
+                personalRescueAmount = 0,
+                personalWealthCost = 0,
+            } = action.payload;
             if (clubId === state.team.id) return state;
 
             const targetClubBase = state.allTeams.find(t => t.id === clubId);
             if (!targetClubBase) return state;
 
-            const archivedStint = buildCurrentStintArchive(state, 'RESIGNED');
+            const currentWealth = state.personalWealth ?? INITIAL_PERSONAL_WEALTH;
+            const actualCost = Math.min(currentWealth, Math.max(0, Math.round(personalWealthCost)));
+            const remainingWealthAfterCost = Math.max(0, currentWealth - actualCost);
+            const actualRescue = Math.min(remainingWealthAfterCost, Math.max(0, Math.round(personalRescueAmount)));
+            const nextPersonalWealth = Math.max(0, remainingWealthAfterCost - actualRescue);
+            const newContract = buildPresidentialContract(targetClubBase, salaryRegime, state.season);
+            const adHonoremBonus = salaryRegime === 'AD_HONOREM' ? 6 : 0;
+            const rescueApprovalBonus = computeRescueApprovalBonus(actualRescue, targetClubBase.leagueId);
+
+            const archivedStint = buildCurrentStintArchive(state, exitReason);
+            const nextCareerRep = Math.max(
+                0,
+                Math.min(100, Math.round((state.careerReputation ?? getInitialCareerReputation(state.team)) + reputationDelta))
+            );
             const existingStints = state.playerProfile?.careerStints || [];
             const updatedProfile: PlayerProfile = {
                 ...(state.playerProfile || { name: 'Presidente', experience: 0 }),
@@ -876,6 +909,7 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
             const totalWages = targetClub.squad.reduce((sum, p) => sum + p.wage, 0) + newCoach.salary;
             const newWeeklyIncome = getBaseWeeklyIncome(targetClub.leagueId) + calculateMembershipRevenue(newMembership, 'standard');
 
+            const startingClubBalance = targetClub.budget + actualRescue;
             const nextState: GameState = {
                 ...state,
                 team: targetClub,
@@ -895,19 +929,22 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 ),
                 freeAgents: generateInitialFreeAgents(targetClub.leagueId, targetClub.tier, 24),
                 finances: {
-                    balance: targetClub.budget,
-                    transferBudget: Math.min(targetClub.budget, targetClub.transferBudget),
+                    balance: startingClubBalance,
+                    transferBudget: Math.min(startingClubBalance, targetClub.transferBudget + Math.round(actualRescue * 0.5)),
                     wageBudget: computeInitialWageBudget(targetClub, targetClub.leagueId),
                     weeklyIncome: newWeeklyIncome,
                     weeklyWages: totalWages,
-                    balanceHistory: [targetClub.budget],
+                    balanceHistory: [startingClubBalance],
                     ticketPolicy: 'standard',
                     membershipPolicy: 'standard',
                     activeLoans: [],
                     clubDirectives: state.finances.clubDirectives,
                     activeEventEffects: undefined
                 },
-                boardConfidence: targetClub.tier === 'Top' ? 65 : targetClub.tier === 'Mid' ? 75 : 80,
+                boardConfidence: Math.min(
+                    100,
+                    (targetClub.tier === 'Top' ? 65 : targetClub.tier === 'Mid' ? 75 : 80) + adHonoremBonus + rescueApprovalBonus
+                ),
                 mandate: {
                     startYear: state.season,
                     currentYear: 1,
@@ -921,10 +958,13 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 lastStaffMarketRefreshWeek: undefined,
                 lastSponsorMarketRefreshWeek: undefined,
                 playerProfile: updatedProfile,
+                careerReputation: nextCareerRep,
+                personalWealth: nextPersonalWealth,
+                presidentialContract: newContract,
                 currentStintBaseline: createClubBaselineSnapshot({
                     team: targetClub,
                     stadium: newStadium,
-                    balance: targetClub.budget,
+                    balance: startingClubBalance,
                     debt: 0,
                     weeklyWages: totalWages,
                     membership: newMembership,
@@ -934,13 +974,17 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 newsFeed: [{
                     id: `switch_club_${Date.now()}`,
                     headline: `Nuevo Ciclo Presidencial en ${targetClub.name}`,
-                    body: `${updatedProfile.name} asume oficialmente la presidencia de ${targetClub.name} tras cerrar su etapa en ${state.team.name}.`,
+                    body: `${updatedProfile.name} asume oficialmente la presidencia de ${targetClub.name} tras cerrar su etapa en ${state.team.name}.${salaryRegime === 'AD_HONOREM' ? ' Asumió Ad-Honorem (+6% respaldo social).' : ''}${actualRescue > 0 ? ` Inyectó ${formatCurrency(actualRescue)} de patrimonio personal al club.` : ''}`,
                     date: formatDate(state.currentDate),
                     type: 'achievement' as const
                 }, ...state.newsFeed].slice(0, 25)
             };
 
-            nextState.fanApproval = calculateFanApproval(nextState);
+            const baseSwitchApproval = calculateFanApproval(nextState);
+            const extraApproval = adHonoremBonus + rescueApprovalBonus;
+            nextState.fanApproval = extraApproval > 0
+                ? { ...baseSwitchApproval, rating: Math.min(100, baseSwitchApproval.rating + extraApproval) }
+                : baseSwitchApproval;
             return nextState;
         }
 

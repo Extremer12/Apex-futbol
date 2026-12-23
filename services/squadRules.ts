@@ -1,12 +1,25 @@
 import { GameMode, GuestConfederationLeagueId, LeagueId, Offer, Player } from '../types';
 import { getLeagueCountryCode, resolvePlayerNationality } from './nationalityService';
 
-export const MAX_FIRST_TEAM_SIZE = 31;
+export const MAX_FIRST_TEAM_SIZE = 28;
 export const MIN_FIRST_TEAM_SIZE = 16;
-export const MAX_RESERVE_SIZE = 15;
+export const MAX_RESERVE_SIZE = 12;
+export const MAX_RESERVE_AGE = 23;
 export const MAX_OFFERS_PER_PLAYER = 3;
 export const MAX_TOTAL_ACTIVE_OFFERS = 5;
 export const OFFER_EXPIRY_WEEKS = 3;
+
+/**
+ * Dynamic Reserve capacity (6..12) unlocked by Predio de Cantera & Residencia Juvenil level (1..10).
+ */
+export function getMaxReserveCapacity(academyLevel: number = 2): number {
+    const lvl = Math.max(1, Math.min(10, Math.round(academyLevel || 1)));
+    if (lvl <= 2) return 6;
+    if (lvl <= 4) return 8;
+    if (lvl <= 6) return 9;
+    if (lvl <= 8) return 10;
+    return 12;
+}
 
 export function isRealisticMode(_gameMode?: GameMode): boolean {
     return true;
@@ -37,16 +50,17 @@ export function canRegisterInFirstTeam(
     reserve: Player[],
     _incomingPlayer: Player,
     _leagueId?: LeagueId | GuestConfederationLeagueId,
-    _gameMode?: GameMode
+    _gameMode?: GameMode,
+    maxReserveCapacity: number = MAX_RESERVE_SIZE
 ): SquadValidationResult {
     const firstTeamFull = firstTeam.length >= MAX_FIRST_TEAM_SIZE;
-    const reserveFull = reserve.length >= MAX_RESERVE_SIZE;
+    const reserveFull = reserve.length >= maxReserveCapacity;
 
     if (firstTeamFull && reserveFull) {
         return {
             allowed: false,
             target: 'BLOCKED',
-            reason: `Primer Equipo (${MAX_FIRST_TEAM_SIZE}/${MAX_FIRST_TEAM_SIZE}) y Reserva (${MAX_RESERVE_SIZE}/${MAX_RESERVE_SIZE}) están completos. Debes vender o liberar jugadores primero.`
+            reason: `Primer Equipo (${MAX_FIRST_TEAM_SIZE}/${MAX_FIRST_TEAM_SIZE}) y Reserva (${maxReserveCapacity}/${maxReserveCapacity}) están completos. Debes vender o liberar jugadores primero.`
         };
     }
 
@@ -79,18 +93,26 @@ export function canPromoteToFirstTeam(
 
 export function canMoveToReserve(
     firstTeam: Player[],
-    reserve: Player[]
+    reserve: Player[],
+    player?: Player,
+    maxReserveCapacity: number = MAX_RESERVE_SIZE
 ): { allowed: boolean; reason?: string } {
+    if (player && (player.age ?? 24) > MAX_RESERVE_AGE) {
+        return {
+            allowed: false,
+            reason: `Solo futbolistas Sub-${MAX_RESERVE_AGE} (≤ ${MAX_RESERVE_AGE} años) pueden bajar a Reserva. Gestioná su venta, cesión o rescisión desde el Primer Equipo.`
+        };
+    }
     if (firstTeam.length <= MIN_FIRST_TEAM_SIZE) {
         return {
             allowed: false,
             reason: `Debes conservar al menos ${MIN_FIRST_TEAM_SIZE} futbolistas en el Primer Equipo para competir.`
         };
     }
-    if (reserve.length >= MAX_RESERVE_SIZE) {
+    if (reserve.length >= maxReserveCapacity) {
         return {
             allowed: false,
-            reason: `La Reserva está completa (${reserve.length}/${MAX_RESERVE_SIZE}). Asciende o libera un juvenil antes.`
+            reason: `La Reserva está completa (${reserve.length}/${maxReserveCapacity}). Asciende o libera un juvenil antes (amplía el cupo mejorando tu Predio de Cantera).`
         };
     }
     return { allowed: true };
@@ -98,18 +120,19 @@ export function canMoveToReserve(
 
 export function canAddYouthProspect(
     firstTeam: Player[],
-    reserve: Player[]
+    reserve: Player[],
+    maxReserveCapacity: number = MAX_RESERVE_SIZE
 ): { allowed: boolean; reason?: string } {
-    if (reserve.length >= MAX_RESERVE_SIZE) {
+    if (reserve.length >= maxReserveCapacity) {
         if (firstTeam.length >= MAX_FIRST_TEAM_SIZE) {
             return {
                 allowed: false,
-                reason: `Primer Equipo (${MAX_FIRST_TEAM_SIZE}/${MAX_FIRST_TEAM_SIZE}) y Reserva (${MAX_RESERVE_SIZE}/${MAX_RESERVE_SIZE}) llenos. No pueden ingresar nuevos juveniles hasta vender.`
+                reason: `Primer Equipo (${MAX_FIRST_TEAM_SIZE}/${MAX_FIRST_TEAM_SIZE}) y Reserva (${maxReserveCapacity}/${maxReserveCapacity}) llenos. No pueden ingresar nuevos juveniles hasta vender.`
             };
         }
         return {
             allowed: false,
-            reason: `Reserva completa (${MAX_RESERVE_SIZE}/${MAX_RESERVE_SIZE}). Asciende o libera jugadores para recibir nuevos juveniles.`
+            reason: `Reserva completa (${maxReserveCapacity}/${maxReserveCapacity}). Asciende o libera jugadores para recibir nuevos juveniles.`
         };
     }
     return { allowed: true };

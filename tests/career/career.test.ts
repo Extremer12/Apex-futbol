@@ -934,8 +934,8 @@ test('57. Squad 31+15 Reserve, Real 2026 Ages & Nationalities, Open Registration
     assert.equal(healedVini.nationality, 'BRA', 'LOAD_GAME must heal V. Junior nationality to BRA');
     assert.equal(healedVini.age, 26, 'LOAD_GAME must heal V. Junior age to 26');
 
-    // 3. Demote to Reserve and Promote back
-    const firstPlayer = state.team.squad[state.team.squad.length - 1];
+    // 3. Demote U23 player to Reserve and Promote back
+    const firstPlayer = state.team.squad.find(p => (p.age ?? 25) <= 23) || state.team.squad[state.team.squad.length - 1];
     const initialSquadCount = state.team.squad.length;
     const initialReserveCount = state.youthAcademy.length;
 
@@ -971,6 +971,185 @@ test('57. Squad 31+15 Reserve, Real 2026 Ages & Nationalities, Open Registration
     const incomingForeign = { ...paddedSquad[0], id: 888888, nationality: 'NOR' as const };
     const openForeignCheck = canRegisterInFirstTeam(openForeignSquad, paddedReserve, incomingForeign, state.team.leagueId);
     assert.equal(openForeignCheck.allowed, true, 'No foreign player cap should restrict transfers');
+
+    // Dynamic Reserve Capacity (6..12) + U23-only rule
+    const { getMaxReserveCapacity, canMoveToReserve } = await import('../../services/squadRules');
+    assert.equal(MAX_FIRST_TEAM_SIZE, 28);
+    assert.equal(getMaxReserveCapacity(1), 6);
+    assert.equal(getMaxReserveCapacity(4), 8);
+    assert.equal(getMaxReserveCapacity(6), 9);
+    assert.equal(getMaxReserveCapacity(8), 10);
+    assert.equal(getMaxReserveCapacity(10), 12);
+
+    const vetPlayer = { ...paddedSquad[0], age: 26 };
+    const vetCheck = canMoveToReserve(paddedSquad, [], vetPlayer, 12);
+    assert.equal(vetCheck.allowed, false, 'Players over 23 cannot be demoted to Reserve');
+    const u23Player = { ...paddedSquad[0], age: 21 };
+    const u23Check = canMoveToReserve(paddedSquad, Array.from({ length: 6 }, () => u23Player), u23Player, 6);
+    assert.equal(u23Check.allowed, false, 'Demote must respect Predio Nv.1-2 cap of 6');
+    const u23OpenCheck = canMoveToReserve(paddedSquad, Array.from({ length: 6 }, () => u23Player), u23Player, 8);
+    assert.equal(u23OpenCheck.allowed, true, 'Predio Nv.3-4 expands Reserve cap to 8');
+
+    // Context-aware Promises & Settlement (no auto-fulfill bugs)
+    const { buildMandatePromises } = await import('../../components/gameflow/PromiseSelection');
+    const { settleElectoralPromises } = await import('../../services/season/seasonMovementAndRecap');
+
+    const secondDivTeam = TEAMS.find(t => t.leagueId === LeagueId.PRIMERA_NACIONAL)!;
+    const secondDivPromises = buildMandatePromises(secondDivTeam, 2026);
+    assert.ok(secondDivPromises.some(p => p.target === 'PROMOTION'), '2nd division must receive Promotion promise');
+
+    const madridTeam = TEAMS.find(t => t.id === 201)!;
+    const madridPromises = buildMandatePromises(madridTeam, 2030, {
+        totalMandates: 2,
+        recentTrophiesCount: 4,
+        balance: 50_000_000,
+    });
+    const transferPromise = madridPromises.find(p => p.type === 'transfer')!;
+    assert.ok((transferPromise.baselineIds || []).length > 0, 'Must snapshot existing 85+ star IDs');
+
+    const stadiumPromise = madridPromises.find(p => p.type === 'stadium')!;
+    const financePromise = madridPromises.find(p => p.type === 'finances')!;
+
+    // Settling without signing anyone new, without upgrading stadium, and below finance target must NOT fulfill
+    const settledBefore = settleElectoralPromises({
+        promises: [transferPromise, stadiumPromise, financePromise],
+        cups: state.cups,
+        stadium: state.stadium,
+        updatedPlayerTeam: madridTeam,
+        playerPosition: 2,
+        currentSeason: 2030,
+        balance: 50_000_000,
+    });
+    assert.equal(settledBefore.newlyFulfilledPromisesCount, 0, 'Existing stars/stadium/unmet finance must NOT auto-fulfill');
+
+    // Fulfilling finances + new 86 OVR signing
+    const newStar = { ...madridTeam.squad[0], id: 7777777, rating: 86 };
+    const settledAfter = settleElectoralPromises({
+        promises: [transferPromise, financePromise],
+        cups: state.cups,
+        stadium: state.stadium,
+        updatedPlayerTeam: { ...madridTeam, squad: [...madridTeam.squad, newStar] },
+        playerPosition: 1,
+        currentSeason: 2031,
+        balance: Number(financePromise.target) + 1_000_000,
+    });
+    assert.equal(settledAfter.newlyFulfilledPromisesCount, 2, 'New star signing and real surplus must fulfill promises');
+
+    // Fase 2: Dynamic Opposition & Recalibrated Mandate Election Projection
+    const { buildOppositionCandidate, calculateMandateElectionProjection } = await import('../../services/electionDebate');
+    const oppDeficit = buildOppositionCandidate({
+        team: madridTeam,
+        fanApproval: 65,
+        boardConfidence: 70,
+        balance: -5_000_000,
+        fulfilledPromises: 2,
+        totalPromises: 2,
+        trophiesInMandateCount: 1,
+        totalMandates: 1,
+    });
+    assert.equal(oppDeficit.weakFlankLabel, 'Déficit en Caja');
+
+    const projMandate1 = calculateMandateElectionProjection({
+        team: madridTeam,
+        fanApproval: 80,
+        boardConfidence: 85,
+        balance: 60_000_000,
+        fulfilledPromises: 2,
+        totalPromises: 2,
+        majorTrophiesCount: 2,
+        minorTrophiesCount: 1,
+        totalMandates: 1,
+        assemblyDelta: 0,
+        dynastyPressure: 0,
+        oppositionStrengthBonus: 3,
+    });
+    const projMandate3 = calculateMandateElectionProjection({
+        team: madridTeam,
+        fanApproval: 80,
+        boardConfidence: 85,
+        balance: 60_000_000,
+        fulfilledPromises: 2,
+        totalPromises: 2,
+        majorTrophiesCount: 2,
+        minorTrophiesCount: 1,
+        totalMandates: 3,
+        assemblyDelta: 0,
+        dynastyPressure: 0,
+        oppositionStrengthBonus: 6,
+    });
+    assert.ok(projMandate1.projected <= 86 && projMandate1.projected >= 70, `Good mandate should project 70-86%, got ${projMandate1.projected}%`);
+    assert.ok(projMandate3.projected < projMandate1.projected, 'Multi-mandate fatigue + stronger opposition must lower projection');
+
+    // Fase 3: careerReputation & World Presidency Market
+    const {
+        evolveCareerReputationForSeason,
+        applyCareerReputationExitPenalty,
+        buildWorldPresidencyMarket,
+    } = await import('../../services/careerReputationEngine');
+
+    const repUp = evolveCareerReputationForSeason({
+        currentRep: 40,
+        wonLeague: true,
+        wonCup: false,
+        wonContinental: false,
+        wasPromoted: true,
+        wasRelegated: false,
+        fulfilledPromisesCount: 2,
+        netBalancePositive: true,
+    });
+    assert.ok(repUp > 40, 'Titles and promotions must boost careerReputation');
+    assert.equal(applyCareerReputationExitPenalty(10, 'DISMISSED'), 0, 'Reputation must clamp at 0');
+
+    const zeroRepMarket = buildWorldPresidencyMarket(TEAMS, madridTeam.id, 0);
+    const accessibleAtZero = zeroRepMarket.filter(o => o.access !== 'LOCKED');
+    assert.ok(accessibleAtZero.length >= 6, `Must guarantee at least 6 accessible clubs even at 0 reputation, got ${accessibleAtZero.length}`);
+
+    const switched = gameReducer(state, {
+        type: 'SWITCH_CLUB',
+        payload: { clubId: accessibleAtZero[0].club.id, exitReason: 'SACKED', reputationDelta: -18 },
+    })!;
+    assert.equal(switched.team.id, accessibleAtZero[0].club.id);
+    assert.equal(switched.playerProfile?.careerStints?.[0].status, 'SACKED');
+
+    // Fase 4: Presidential Contract, Salary, Personal Wealth & 3 Strategic Uses
+    const {
+        INITIAL_PERSONAL_WEALTH,
+        buildPresidentialContract,
+        canUnlockWithFinancialGuarantee,
+    } = await import('../../services/presidentialContractEngine');
+    const stdContract = buildPresidentialContract(madridTeam, 'STANDARD', 2026);
+    const highContract = buildPresidentialContract(madridTeam, 'HIGH_BONUS', 2026);
+    const adHonContract = buildPresidentialContract(madridTeam, 'AD_HONOREM', 2026);
+    assert.ok(highContract.weeklySalary > stdContract.weeklySalary && highContract.titleBonus > 0);
+    assert.equal(adHonContract.weeklySalary, 0);
+    assert.equal(canUnlockWithFinancialGuarantee(62, 42), true, 'Club 1 tier above must be unlockable with guarantee');
+    assert.equal(canUnlockWithFinancialGuarantee(62, 10), false, 'Club far above reputation cannot be unlocked');
+
+    const richSwitched = gameReducer(
+        { ...state, personalWealth: 1_000_000 },
+        {
+            type: 'SWITCH_CLUB',
+            payload: {
+                clubId: accessibleAtZero[0].club.id,
+                exitReason: 'RESIGNED',
+                salaryRegime: 'AD_HONOREM',
+                personalRescueAmount: 200_000,
+                personalWealthCost: 150_000,
+            },
+        }
+    )!;
+    assert.equal(richSwitched.presidentialContract?.regime, 'AD_HONOREM');
+    assert.equal(richSwitched.presidentialContract?.weeklySalary, 0);
+    assert.equal(richSwitched.personalWealth, 650_000);
+    assert.equal(richSwitched.finances.balance, accessibleAtZero[0].club.budget + 200_000);
+
+    const rescuedCurrent = gameReducer(
+        { ...richSwitched, boardConfidence: 40, finances: { ...richSwitched.finances, balance: -500_000 } },
+        { type: 'INJECT_PERSONAL_RESCUE', payload: { amount: 250_000 } }
+    )!;
+    assert.equal(rescuedCurrent.personalWealth, 400_000);
+    assert.equal(rescuedCurrent.finances.balance, -250_000);
+    assert.ok(rescuedCurrent.boardConfidence > 40, 'Personal rescue must boost boardConfidence');
 
     // 5. Offer Hygiene: deduplicate clubs, cap at 3 per player, clear on sale & reject spontaneous
     const pTarget = state.team.squad[0];

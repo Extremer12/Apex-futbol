@@ -829,6 +829,15 @@ export const COMPETITION_TO_CUP_KEY: Record<string, CupKey> = {
 };
 
 // Presidential System Types
+export type PresidentialSalaryRegime = 'STANDARD' | 'HIGH_BONUS' | 'AD_HONOREM';
+
+export interface PresidentialContract {
+  regime: PresidentialSalaryRegime;
+  weeklySalary: number;
+  titleBonus: number;
+  signedSeason: number;
+}
+
 export interface PresidentialMandate {
   startYear: number;           // Año en que comenzó el mandato
   currentYear: number;          // Año actual del mandato (1-4)
@@ -851,8 +860,10 @@ export interface FanApproval {
 export interface ElectoralPromise {
   id: string;
   description: string;
-  type: 'league_position' | 'trophy' | 'stadium' | 'transfer' | 'finances';
-  target: string | number;      // Ej: "Champions League" o 3 (top 3)
+  type: 'league_position' | 'trophy' | 'stadium' | 'transfer' | 'finances' | 'youth' | 'squad_value';
+  target: string | number;      // Ej: "Champions League", "PROMOTION", "training:6" o 3
+  baseline?: number;            // Valor inicial al asumir/renovar mandato
+  baselineIds?: number[];       // IDs de jugadores ya existentes al inicio del mandato
   deadline: number;              // Temporada límite
   fulfilled: boolean;
   impact: number;                // +/- puntos de aprobación si se cumple/falla
@@ -985,6 +996,7 @@ export interface FinancialBreakdown {
   youthAcademyExpenses?: number;// Inversión en fuerzas básicas y scouting
   merchandisingExpenses?: number;// Costo de campañas comerciales
   winBonusExpenses?: number;    // Primas a la plantilla por victorias
+  presidentSalaryExpenses?: number; // Sueldo semanal del presidente
 }
 
 
@@ -1028,6 +1040,9 @@ export interface CinematicEvent {
 
 export interface GameState {
   careerId?: string; // Identificador único y persistente de la carrera para evitar duplicados
+  careerReputation?: number; // Reputación dirigenical (0-100) dentro de la partida
+  personalWealth?: number; // Patrimonio personal acumulado del presidente dentro de la carrera
+  presidentialContract?: PresidentialContract; // Régimen salarial vigente en el club actual
   team: Team;
   allTeams: Team[];
   currentDate: Date;

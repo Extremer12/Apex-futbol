@@ -1,5 +1,5 @@
 import React from 'react';
-import { Team, ElectoralPromise, ClubMembership, MembershipPolicy } from '../../../types';
+import { Team, ElectoralPromise, ClubMembership, MembershipPolicy, PresidentialContract } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
 import { calculateMembershipRevenue } from '../../../services/membership';
 import {
@@ -14,14 +14,28 @@ import {
     Briefcase,
     Award,
     Clock,
-    ClipboardList
+    ClipboardList,
+    LogOut,
+    HeartHandshake
 } from 'lucide-react';
 import { EmptyState } from '../transfers/TransferUI';
+import { getCareerReputationLabel } from '../../../services/careerReputationEngine';
+import {
+    INITIAL_PERSONAL_WEALTH,
+    computeRescueApprovalBonus,
+    computeSuggestedRescueAmount,
+    isClubInFinancialCrisis,
+} from '../../../services/presidentialContractEngine';
 
 interface MandatePoliticalTabProps {
     team: Team;
     mandateYear: number;
     isElectionYear: boolean;
+    careerReputation?: number;
+    isMidSeason?: boolean;
+    personalWealth?: number;
+    presidentialContract?: PresidentialContract;
+    onInjectPersonalRescue?: (amount: number) => void;
     fanApproval: {
         rating: number;
         trend: 'rising' | 'falling' | 'stable';
@@ -41,19 +55,26 @@ interface MandatePoliticalTabProps {
     electoralPromises: ElectoralPromise[];
     membership?: ClubMembership;
     membershipPolicy?: MembershipPolicy;
+    onOpenResignMarket?: () => void;
 }
 
 export const MandatePoliticalTab: React.FC<MandatePoliticalTabProps> = React.memo(({
     team,
     mandateYear,
     isElectionYear,
+    careerReputation = 50,
+    isMidSeason = false,
+    personalWealth = INITIAL_PERSONAL_WEALTH,
+    presidentialContract,
+    onInjectPersonalRescue,
     fanApproval,
     careerStats,
     clubBalance,
     boardConfidence,
     electoralPromises,
     membership,
-    membershipPolicy
+    membershipPolicy,
+    onOpenResignMarket
 }) => {
     const activeMembershipPolicy: MembershipPolicy = membershipPolicy || 'standard';
     const fulfilledCount = electoralPromises.filter(p => p.fulfilled).length;
@@ -303,6 +324,78 @@ export const MandatePoliticalTab: React.FC<MandatePoliticalTabProps> = React.mem
                     />
                 )}
             </div>
+
+            {/* Personal Wealth, Presidential Contract & Crisis Rescue */}
+            <div className="apex-card p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-white/10">
+                <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <Wallet className="w-4 h-4 text-emerald-300" />
+                        <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                            Patrimonio Personal: {formatCurrencyShort(personalWealth)}
+                        </h4>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-snug">
+                        Contrato vigente:{' '}
+                        <strong className="text-white">
+                            {presidentialContract?.regime === 'HIGH_BONUS'
+                                ? 'Alto + Bono por Títulos'
+                                : presidentialContract?.regime === 'AD_HONOREM'
+                                ? 'Ad-Honorem / Simbólico'
+                                : 'Ejecutivo Estándar'}
+                        </strong>{' '}
+                        ·{' '}
+                        {presidentialContract?.weeklySalary
+                            ? `${formatCurrencyShort(presidentialContract.weeklySalary)}/sem`
+                            : '€0/sem'}
+                        {presidentialContract?.titleBonus
+                            ? ` (+${formatCurrencyShort(presidentialContract.titleBonus)} por título)`
+                            : ''}
+                    </p>
+                </div>
+                {onInjectPersonalRescue &&
+                    isClubInFinancialCrisis(clubBalance, boardConfidence, team.tier) &&
+                    computeSuggestedRescueAmount(personalWealth) >= 100_000 && (() => {
+                        const rescueAmt = computeSuggestedRescueAmount(personalWealth);
+                        const bonus = computeRescueApprovalBonus(rescueAmt, team.leagueId);
+                        return (
+                            <button
+                                type="button"
+                                onClick={() => onInjectPersonalRescue(rescueAmt)}
+                                className="min-h-[44px] px-4 rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                            >
+                                <HeartHandshake className="w-4 h-4" />
+                                <span>Rescate +{formatCurrencyShort(rescueAmt)} (+{bonus}% apoyo)</span>
+                            </button>
+                        );
+                    })()}
+            </div>
+
+            {/* Career Reputation & Explicit Resignation Card */}
+            {onOpenResignMarket && (
+                <div className="apex-card p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-white/10">
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <Award className="w-4 h-4 text-[var(--apex-gold)]" />
+                            <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                                Reputación en Partida: {careerReputation}/100 ({getCareerReputationLabel(careerReputation)})
+                            </h4>
+                        </div>
+                        <p className="text-xs text-slate-300 leading-snug">
+                            {isMidSeason
+                                ? `Renunciar a mitad de temporada en ${team.name} tiene un costo de reputación (-8 a -12 pts), pero te permite asumir otro proyecto.`
+                                : `Puedes renunciar al cargo en ${team.name} y explorar clubes en la Bolsa Mundial de Presidencias.`}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onOpenResignMarket}
+                        className="min-h-[44px] px-4 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                    >
+                        <LogOut className="w-4 h-4" />
+                        <span>Renunciar al Cargo</span>
+                    </button>
+                </div>
+            )}
         </div>
     );
 });

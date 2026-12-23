@@ -17,7 +17,8 @@ import {
 import { getClubCountryCode, getCountryMeta, resolvePlayerNationality } from '../../services/nationalityService';
 import {
     canMoveToReserve,
-    canPromoteToFirstTeam
+    canPromoteToFirstTeam,
+    getMaxReserveCapacity
 } from '../../services/squadRules';
 import { useToast } from '../common/ToastProvider';
 import {
@@ -99,9 +100,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
         showToast(`Charla mantenida con ${player.name}. Su moral mejoró.`, 'success');
     };
 
+    const reserveCapacity = getMaxReserveCapacity(userTeam?.facilities?.youthAcademy?.level ?? 2);
+
     const handleDemoteToReserve = () => {
         if (!userTeam || !isInFirstTeam) return;
-        const check = canMoveToReserve(squad, youthAcademy);
+        const check = canMoveToReserve(squad, youthAcademy, player, reserveCapacity);
         if (!check.allowed) {
             showToast(check.reason || 'No se puede mover a Reserva.', 'warning');
             return;
@@ -373,7 +376,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                                 className="w-full py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
                             >
                                 <ArrowDownLeft className="w-4 h-4 text-amber-400" />
-                                <span>Enviar a Reserva ({youthAcademy.length}/15)</span>
+                                <span>Enviar a Reserva ({youthAcademy.length}/{reserveCapacity})</span>
                             </button>
                         ) : (
                             <div className="grid grid-cols-2 gap-2">

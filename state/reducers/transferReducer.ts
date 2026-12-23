@@ -4,12 +4,13 @@ import {
     MAX_OFFERS_PER_PLAYER,
     OFFER_EXPIRY_WEEKS,
     canRegisterInFirstTeam,
+    getMaxReserveCapacity,
     sanitizeIncomingOffers
 } from '../../services/squadRules';
 import { resolvePlayerNationality } from '../../services/nationalityService';
 import { applyMembershipEventBoost, generateClubMembership } from '../../services/membership';
 import { calculateFanApproval } from '../../services/political';
-import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, getTransferSaleTaxRate, evaluateClubFfpSnapshot, appendLedgerEntry, calculateIntrinsicPlayerValue } from '../../services/economy';
+import { getRegionalWageScale, calculateFinancialBreakdown, getNetWeeklyIncome, evaluateFinancialHealth, getTransferRetentionRate, getTransferSaleTaxRate, evaluateClubFfpSnapshot, appendLedgerEntry, calculateIntrinsicPlayerValue, resolveClubFacilities } from '../../services/economy';
 import { calculateSquadPower } from '../../services/squadProgressionService';
 import type { GameAction } from '../reducer';
 
@@ -354,12 +355,14 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
         case 'SIGN_PLAYER': {
             const { player, fee, wage, contractYears, role, signingBonus, forceReserve } = action.payload;
 
+            const reserveCapacity = getMaxReserveCapacity(resolveClubFacilities(state.team, state.stadium).youthAcademy.level);
             const regCheck = canRegisterInFirstTeam(
                 state.team.squad,
                 state.youthAcademy || [],
                 player,
                 state.team.leagueId,
-                state.gameMode
+                state.gameMode,
+                reserveCapacity
             );
             if (!regCheck.allowed) {
                 return state;
@@ -732,12 +735,14 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const lenderClub = state.allTeams.find(t => t.squad.some(p => p.id === player.id));
             if (!lenderClub || lenderClub.id === state.team.id || player.loan) return state;
 
+            const reserveCapacity = getMaxReserveCapacity(resolveClubFacilities(state.team, state.stadium).youthAcademy.level);
             const regCheck = canRegisterInFirstTeam(
                 state.team.squad,
                 state.youthAcademy || [],
                 player,
                 state.team.leagueId,
-                state.gameMode
+                state.gameMode,
+                reserveCapacity
             );
             if (!regCheck.allowed) return state;
             const sendToReserve = Boolean(forceReserve) || regCheck.target === 'RESERVE';

@@ -25,6 +25,8 @@ import { getClubHistoricalHonours } from '../data/historicalHonours';
 import { createInitialCwcCycleState } from './cwcCycleTracker';
 import { calculateIntrinsicPlayerValue } from './marketValuation';
 import { getPlayerPotential } from '../utils/playerUtils';
+import { getInitialCareerReputation } from './careerReputationEngine';
+import { INITIAL_PERSONAL_WEALTH, buildPresidentialContract } from './presidentialContractEngine';
 
 interface InitializeGameParams {
     selectedTeam: Team;
@@ -360,6 +362,9 @@ export function initializeGame({ selectedTeam, playerProfile, initialPromises, e
                 style: playerProfile.style || electionOutcome?.suggestedStyle,
             }
             : undefined,
+        careerReputation: getInitialCareerReputation(playerTeamCopy),
+        personalWealth: INITIAL_PERSONAL_WEALTH,
+        presidentialContract: buildPresidentialContract(playerTeamCopy, 'STANDARD', 2026),
         careerId: `career_${playerTeamCopy.id}_${Date.now()}`,
     };
 

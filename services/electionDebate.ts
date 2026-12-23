@@ -967,3 +967,194 @@ export function generateAssemblyQuestions(gameState: GameState): AssemblyQuestio
 
     return [qSports, qFinance, qPromises];
 }
+
+export interface MandateOppositionProfile {
+    candidateName: string;
+    listName: string;
+    attackAngle: string;
+    weakFlankLabel: string;
+    oppositionStrengthBonus: number;
+}
+
+export interface MandateElectionProjection {
+    projected: number;
+    trophyBonus: number;
+    financeBonus: number;
+    promisesBonus: number;
+    boardBonus: number;
+    assemblyDelta: number;
+    dynastyPressure: number;
+    mandateFatigue: number;
+    oppositionBonus: number;
+}
+
+const OPPOSITION_NAMES = [
+    'Martín Echeverría',
+    'Gustavo Pellegrini',
+    'Rodrigo Valdivieso',
+    'Santiago Alarcón',
+    'Fernando Castelli',
+    'Matías Ibarra',
+];
+
+const OPPOSITION_LISTS = [
+    'Frente Renovación',
+    'Agrupación Identidad',
+    'Movimiento Futuro',
+    'Lista Unidad y Gestión',
+    'Coalición Centenario',
+];
+
+/**
+ * Generates a dynamic opposition ticket targeting the incumbent president's weakest area.
+ */
+export function buildOppositionCandidate(params: {
+    team: Team;
+    fanApproval: number;
+    boardConfidence: number;
+    balance: number;
+    fulfilledPromises: number;
+    totalPromises: number;
+    trophiesInMandateCount: number;
+    totalMandates: number;
+}): MandateOppositionProfile {
+    const {
+        team,
+        balance,
+        fulfilledPromises,
+        totalPromises,
+        trophiesInMandateCount,
+        totalMandates,
+    } = params;
+    const seed = (team.id + totalMandates * 7) % OPPOSITION_NAMES.length;
+    const candidateName = OPPOSITION_NAMES[seed];
+    const listName = OPPOSITION_LISTS[(team.id + totalMandates * 3) % OPPOSITION_LISTS.length];
+
+    if (balance < 0) {
+        return {
+            candidateName,
+            listName,
+            weakFlankLabel: 'Déficit en Caja',
+            attackAngle: `"Dejaron ${team.name} en rojo. Proponemos auditoría inmediata y orden financiero."`,
+            oppositionStrengthBonus: 7,
+        };
+    }
+    if (totalPromises > 0 && fulfilledPromises < Math.ceil(totalPromises * 0.5)) {
+        return {
+            candidateName,
+            listName,
+            weakFlankLabel: 'Promesas Incumplidas',
+            attackAngle: `"Cumplieron apenas ${fulfilledPromises} de ${totalPromises} compromisos. El socio pide hechos, no discursos."`,
+            oppositionStrengthBonus: 6,
+        };
+    }
+    if (trophiesInMandateCount === 0) {
+        return {
+            candidateName,
+            listName,
+            weakFlankLabel: 'Sequía de Títulos',
+            attackAngle: `"Cuatro años sin dar una vuelta olímpica no alcanzan para la historia de ${team.name}."`,
+            oppositionStrengthBonus: 5,
+        };
+    }
+    if (totalMandates >= 2) {
+        return {
+            candidateName,
+            listName,
+            weakFlankLabel: 'Desgaste de Ciclo',
+            attackAngle: `"Tras ${totalMandates} mandatos iguales, ${team.name} necesita aire nuevo y alternancia dirigencial."`,
+            oppositionStrengthBonus: 4 + Math.min(4, totalMandates - 1),
+        };
+    }
+    return {
+        candidateName,
+        listName,
+        weakFlankLabel: 'Alternativa Deportiva',
+        attackAngle: `"Valoramos la base actual, pero tenemos un proyecto más ambicioso para llevar a ${team.name} más alto."`,
+        oppositionStrengthBonus: 3,
+    };
+}
+
+/**
+ * Recalibrated election projection without double counting:
+ * balances fanApproval, major/minor trophies, league-scaled finances, campaign promises,
+ * multi-mandate fatigue, and opposition pressure.
+ */
+export function calculateMandateElectionProjection(params: {
+    team: Team;
+    fanApproval: number;
+    boardConfidence: number;
+    balance: number;
+    fulfilledPromises: number;
+    totalPromises: number;
+    majorTrophiesCount: number;
+    minorTrophiesCount: number;
+    totalMandates: number;
+    assemblyDelta: number;
+    dynastyPressure: number;
+    oppositionStrengthBonus: number;
+}): MandateElectionProjection {
+    const {
+        team,
+        fanApproval,
+        boardConfidence,
+        balance,
+        fulfilledPromises,
+        totalPromises,
+        majorTrophiesCount,
+        minorTrophiesCount,
+        totalMandates,
+        assemblyDelta,
+        dynastyPressure,
+        oppositionStrengthBonus,
+    } = params;
+
+    // Anchor base without double-counting fanApproval at 1:1 on top of everything else
+    const base = 34 + fanApproval * 0.42;
+
+    // Major titles (league/continental/world) +5% each, minor cups +2% each, capped at +12%
+    const trophyBonus = Math.min(12, majorTrophiesCount * 5 + minorTrophiesCount * 2);
+
+    // Finance scaled relative to league financial scale
+    const scale = Math.max(0.18, getRegionalFinancialScale(team.leagueId));
+    let financeBonus = 0;
+    if (balance >= 25_000_000 * scale) financeBonus = 4;
+    else if (balance > 0) financeBonus = 2;
+    else if (balance < -10_000_000 * scale) financeBonus = -10;
+    else if (balance < 0) financeBonus = -6;
+
+    // Campaign promises impact
+    let promisesBonus = 0;
+    if (totalPromises > 0) {
+        const ratio = fulfilledPromises / totalPromises;
+        if (ratio >= 0.66) promisesBonus = 4;
+        else if (ratio >= 0.33) promisesBonus = 1;
+        else promisesBonus = -7;
+    }
+
+    const boardBonus = boardConfidence >= 75 ? 3 : boardConfidence <= 35 ? -7 : 0;
+    const mandateFatigue = Math.min(12, Math.max(0, totalMandates - 1) * 4);
+
+    const raw =
+        base +
+        trophyBonus +
+        financeBonus +
+        promisesBonus +
+        boardBonus +
+        assemblyDelta -
+        dynastyPressure -
+        mandateFatigue -
+        oppositionStrengthBonus;
+
+    return {
+        projected: Math.max(15, Math.min(86, Math.round(raw))),
+        trophyBonus,
+        financeBonus,
+        promisesBonus,
+        boardBonus,
+        assemblyDelta,
+        dynastyPressure,
+        mandateFatigue,
+        oppositionBonus: oppositionStrengthBonus,
+    };
+}

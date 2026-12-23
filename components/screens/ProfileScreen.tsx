@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { GameState, Team } from '../../types';
 import { GameAction } from '../../state/reducer';
+import { formatCurrencyShort } from '../../utils';
 import {
     Landmark,
     Trophy,
@@ -27,6 +28,13 @@ import { ElectionsFutureTab } from './profile/ElectionsFutureTab';
 import { StyleSelectionModal, PresidentialStyleItem } from './profile/StyleSelectionModal';
 import { EditProfileModal } from './profile/EditProfileModal';
 import { DossierExportModal } from '../ui/DossierExportModal';
+import { WorldPresidencyMarketModal } from '../gameflow/WorldPresidencyMarketModal';
+import {
+    applyCareerReputationExitPenalty,
+    buildWorldPresidencyMarket,
+    getExitReputationDelta,
+    getInitialCareerReputation,
+} from '../../services/careerReputationEngine';
 
 interface ProfileScreenProps {
     gameState: GameState;
@@ -103,6 +111,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
     const [showStyleModal, setShowStyleModal] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [showDossierModal, setShowDossierModal] = useState(false);
+    const [showResignMarketModal, setShowResignMarketModal] = useState(false);
 
     const selectedStyle = playerProfile?.style || 'Equilibrado';
     const styleMods = useMemo(() => getPresidentialStyleModifiers(selectedStyle), [selectedStyle]);
@@ -135,25 +144,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
     const mandateYear = mandate?.currentYear || 1;
     const isElectionYear = mandate?.isElectionYear || mandateYear >= 4;
 
-    // Curate diverse prospective clubs across same league and higher/peer tiers
+    const currentCareerReputation = gameState.careerReputation ?? getInitialCareerReputation(team);
+    const isMidSeason = (gameState.currentWeek || 1) > 4;
+
+    // Multi-country prospective clubs driven by careerReputation
     const prospectiveClubs = useMemo(() => {
-        const sameLeague = allTeams.filter(t => t.id !== team.id && t.leagueId === team.leagueId);
-        const ordered = [...sameLeague].sort((a, b) => {
-            const tierOrder = { Lower: 1, Mid: 2, Top: 3 };
-            return tierOrder[a.tier] - tierOrder[b.tier] || a.budget - b.budget;
-        });
-        const lowerSample = ordered.find(t => t.tier === 'Lower');
-        const midSample = ordered.filter(t => t.tier === 'Mid').slice(0, 2);
-        const topSample = ordered.filter(t => t.tier === 'Top').slice(0, 2);
-        const picked = [lowerSample, ...midSample, ...topSample].filter((t): t is Team => Boolean(t));
-        if (picked.length < 4) {
-            for (const c of ordered) {
-                if (!picked.some(p => p.id === c.id)) picked.push(c);
-                if (picked.length >= 4) break;
-            }
-        }
-        return picked.slice(0, 4);
-    }, [allTeams, team.id, team.leagueId]);
+        return buildWorldPresidencyMarket(allTeams, team.id, currentCareerReputation)
+            .filter(o => o.access !== 'LOCKED')
+            .slice(0, 6)
+            .map(o => o.club);
+    }, [allTeams, team.id, currentCareerReputation]);
 
     const syncLocalStorageProfile = useCallback((patch: Record<string, unknown>) => {
         if (typeof window === 'undefined') return;
@@ -279,6 +279,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
                     team={team}
                     mandateYear={mandateYear}
                     isElectionYear={isElectionYear}
+                    careerReputation={currentCareerReputation}
+                    isMidSeason={isMidSeason}
+                    personalWealth={gameState.personalWealth}
+                    presidentialContract={gameState.presidentialContract}
+                    onInjectPersonalRescue={(amount) => {
+                        dispatch({ type: 'INJECT_PERSONAL_RESCUE', payload: { amount } });
+                        showToast(`Inyectaste ${formatCurrencyShort(amount)} de tu patrimonio personal en ${team.name}.`, 'success');
+                    }}
                     fanApproval={fanApproval}
                     careerStats={careerStats}
                     clubBalance={gameState.finances?.balance || 0}
@@ -286,6 +294,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
                     electoralPromises={electoralPromises || []}
                     membership={gameState.membership}
                     membershipPolicy={gameState.finances?.membershipPolicy}
+                    onOpenResignMarket={() => setShowResignMarketModal(true)}
                 />
             )}
 
@@ -343,6 +352,43 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = React.memo(({ gameSta
                 isOpen={showDossierModal}
                 gameState={gameState}
                 onClose={() => setShowDossierModal(false)}
+            />
+            {/* RESIGNATION / WORLD PRESIDENCY MARKET MODAL */}
+            <WorldPresidencyMarketModal
+                open={showResignMarketModal}
+                allTeams={allTeams}
+                currentTeamId={team.id}
+                currentClubName={team.name}
+                season={season}
+                careerReputation={applyCareerReputationExitPenalty(
+                    currentCareerReputation,
+                    isMidSeason ? 'RESIGN_MIDSEASON' : 'RESIGN_END',
+                    { inCrisis: (gameState.finances?.balance || 0) < 0 || boardConfidence < 45 }
+                )}
+                personalWealth={gameState.personalWealth}
+                headline="Renunciar y Elegir Próximo Club"
+                subtitle={`Al dejar ${team.name}${isMidSeason ? ' a mitad de temporada' : ''}, elegí tu próximo destino según tu reputación actual.`}
+                onSelectClub={(club, options) => {
+                    const delta = getExitReputationDelta(
+                        isMidSeason ? 'RESIGN_MIDSEASON' : 'RESIGN_END',
+                        { inCrisis: (gameState.finances?.balance || 0) < 0 || boardConfidence < 45 }
+                    );
+                    dispatch({
+                        type: 'SWITCH_CLUB',
+                        payload: {
+                            clubId: club.id,
+                            exitReason: 'RESIGNED',
+                            reputationDelta: delta,
+                            salaryRegime: options?.salaryRegime,
+                            personalRescueAmount: options?.personalRescueAmount,
+                            personalWealthCost: options?.personalWealthCost,
+                        }
+                    });
+                    setShowResignMarketModal(false);
+                    setActiveTab('MANDATE');
+                    showToast(`Renunciaste a ${team.name} y asumiste en ${club.name}.`, 'success');
+                }}
+                onClose={() => setShowResignMarketModal(false)}
             />
         </div>
     );

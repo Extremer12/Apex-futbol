@@ -2,7 +2,7 @@ import { GameMode, GameState, Player, Team } from '../types';
 import { formatCurrency, normalizeMonetaryValue } from '../utils';
 import { isSouthAmericanClubLeague, getRegionalWageScale } from './economy';
 import { calculateIntrinsicPlayerValue } from './marketValuation';
-import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
+import { MAX_FIRST_TEAM_SIZE, getMaxReserveCapacity } from './squadRules';
 import { evaluateTransferAttractiveness } from './transferAttractiveness';
 
 export interface LoanTermsSuggestion {
@@ -281,9 +281,10 @@ export function processSeasonLoans(
 
             returnedCount++;
             if (parentTeam.id === userTeamId) {
+                const reserveCapacity = getMaxReserveCapacity(parentTeam.facilities?.youthAcademy?.level ?? 2);
                 if (parentTeam.squad.length < MAX_FIRST_TEAM_SIZE) {
                     parentTeam.squad.push(restored);
-                } else if (nextReserve.length < MAX_RESERVE_SIZE) {
+                } else if (nextReserve.length < reserveCapacity) {
                     nextReserve.push(restored);
                 } else {
                     parentTeam.squad.push(restored);

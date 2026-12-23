@@ -1,9 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { Team, ElectoralPromise } from '../../types';
+import { Team, ElectoralPromise, Stadium } from '../../types';
 import { TeamLogo } from '../../data/teams/helpers';
-import { Trophy, TrendingUp, ArrowRightLeft, Landmark, Coins, Check, ShieldCheck } from 'lucide-react';
+import { Trophy, TrendingUp, ArrowRightLeft, Landmark, Coins, Check, ShieldCheck, GraduationCap } from 'lucide-react';
 import type { ElectionResponse } from '../../services/gameLogic';
 import type { CampaignStance } from '../../services/electionDebate';
+import { isSecondDivisionLeague } from '../../services/simulation/promotionRelegation';
+import { isSouthAmericanClubLeague, resolveClubFacilities } from '../../services/economy';
+import { formatCurrencyShort } from '../../utils';
 
 interface PromiseSelectionProps {
     team: Team;
@@ -12,65 +15,232 @@ interface PromiseSelectionProps {
     onSelectionComplete: (promises: ElectoralPromise[]) => void;
 }
 
-export const buildMandatePromises = (team: Team, currentSeason: number = 2026): ElectoralPromise[] => {
-    const isTopTier = team.tier === 'Top';
-    const isMidTier = team.tier === 'Mid';
+export interface MandatePromiseContext {
+    stadium?: Stadium;
+    balance?: number;
+    totalMandates?: number;
+    recentTrophiesCount?: number;
+}
 
-    return [
-        {
+export const buildMandatePromises = (
+    team: Team,
+    currentSeason: number = 2026,
+    context?: MandatePromiseContext
+): ElectoralPromise[] => {
+    const isSecondDiv = isSecondDivisionLeague(team.leagueId);
+    const isSouthAm = isSouthAmericanClubLeague(team.leagueId);
+    const isTopTier = !isSecondDiv && team.tier === 'Top';
+    const isMidTier = !isSecondDiv && team.tier === 'Mid';
+    const totalMandates = context?.totalMandates ?? 1;
+    const pastTrophies = context?.recentTrophiesCount ?? (team.trophyCabinet?.length ?? 0);
+    const isDynasty = isTopTier && (totalMandates >= 2 || pastTrophies >= 3);
+
+    const facilities = resolveClubFacilities(team, context?.stadium);
+    const curCapacity = context?.stadium?.capacity ?? team.stadiumCapacity ?? 25000;
+    const curTrain = facilities.trainingCenter.level;
+    const curAcademy = facilities.youthAcademy.level;
+    const curBalance = Math.round(context?.balance ?? team.budget ?? 0);
+    const squadTotalValue = Math.round((team.squad || []).reduce((s, p) => s + (p.value || 0), 0));
+
+    // 1. Sport / League Objective tailored to division & dynasty status
+    const leaguePromise: ElectoralPromise = isSecondDiv
+        ? {
             id: `league_goal_${currentSeason}`,
-            description: isTopTier
-                ? 'Terminar en el Top 3 de la liga'
-                : isMidTier
-                    ? 'Terminar en la mitad superior (Top 8)'
-                    : 'Evitar el descenso y afianzarse (Top 14)',
+            description: 'Lograr el ascenso a Primera División',
             type: 'league_position',
-            target: isTopTier ? 3 : isMidTier ? 8 : 14,
-            deadline: currentSeason + 1,
-            fulfilled: false,
-            impact: 20
-        },
-        {
-            id: `win_trophy_${currentSeason}`,
-            description: isTopTier
-                ? 'Conquistar al menos un título oficial'
-                : 'Alcanzar una fase avanzada de copa',
-            type: 'trophy',
-            target: isTopTier ? 'Any' : 'QuarterFinal',
+            target: 'PROMOTION',
             deadline: currentSeason + 2,
             fulfilled: false,
-            impact: 25
-        },
-        {
-            id: `star_signing_${currentSeason}`,
-            description: isTopTier
-                ? 'Fichar una estrella mundial (Media 85+)'
-                : 'Incorporar un refuerzo de calidad (Media 80+)',
-            type: 'transfer',
-            target: isTopTier ? 85 : 80,
+            impact: 24
+        }
+        : isDynasty
+            ? {
+                id: `league_goal_${currentSeason}`,
+                description: 'Defender la supremacía: salir campeón de Liga',
+                type: 'trophy',
+                target: 'League',
+                deadline: currentSeason + 1,
+                fulfilled: false,
+                impact: 22
+            }
+            : isTopTier
+                ? {
+                    id: `league_goal_${currentSeason}`,
+                    description: `Clasificar a ${isSouthAm ? 'Copa Libertadores' : 'Champions League'}`,
+                    type: 'league_position',
+                    target: 'CONTINENTAL',
+                    deadline: currentSeason + 1,
+                    fulfilled: false,
+                    impact: 20
+                }
+                : isMidTier
+                    ? {
+                        id: `league_goal_${currentSeason}`,
+                        description: `Clasificar a ${isSouthAm ? 'Copa Sudamericana' : 'Europa League'} / Top 6`,
+                        type: 'league_position',
+                        target: 6,
+                        deadline: currentSeason + 2,
+                        fulfilled: false,
+                        impact: 18
+                    }
+                    : {
+                        id: `league_goal_${currentSeason}`,
+                        description: 'Consolidar la categoría en Primera (Top 12)',
+                        type: 'league_position',
+                        target: 12,
+                        deadline: currentSeason + 1,
+                        fulfilled: false,
+                        impact: 18
+                    };
+
+    // 2. Cup / Youth / Playoff Objective
+    const secondPromise: ElectoralPromise = isSecondDiv
+        ? {
+            id: `playoff_goal_${currentSeason}`,
+            description: 'Competir en zona de Playoff / Reducido (Top 6)',
+            type: 'league_position',
+            target: 'PLAYOFF',
             deadline: currentSeason + 1,
             fulfilled: false,
-            impact: 15
-        },
-        {
-            id: `expand_stadium_${currentSeason}`,
-            description: 'Mejorar las instalaciones y estadio',
+            impact: 16
+        }
+        : isDynasty
+            ? {
+                id: `win_continental_${currentSeason}`,
+                description: `Conquistar la ${isSouthAm ? 'Copa Libertadores' : 'UEFA Champions League'}`,
+                type: 'trophy',
+                target: 'Continental',
+                deadline: currentSeason + 3,
+                fulfilled: false,
+                impact: 28
+            }
+            : isTopTier
+                ? {
+                    id: `win_trophy_${currentSeason}`,
+                    description: 'Conquistar al menos un título oficial en el ciclo',
+                    type: 'trophy',
+                    target: 'Any',
+                    deadline: currentSeason + 2,
+                    fulfilled: false,
+                    impact: 22
+                }
+                : {
+                    id: `youth_debut_${currentSeason}`,
+                    description: 'Consolidar al menos 2 titulares Sub-21 (8+ PJ)',
+                    type: 'youth',
+                    target: 2,
+                    deadline: currentSeason + 2,
+                    fulfilled: false,
+                    impact: 16
+                };
+
+    // 3. Transfer / Squad Growth Objective (tracks existing star IDs so it NEVER auto-fulfills!)
+    const minStarRating = isSecondDiv ? 74 : isTopTier ? 85 : 80;
+    const existingStarIds = (team.squad || [])
+        .filter(p => p.rating >= minStarRating)
+        .map(p => p.id);
+
+    const thirdPromise: ElectoralPromise = (isMidTier || (!isSecondDiv && !isDynasty && totalMandates >= 2))
+        ? {
+            id: `squad_value_${currentSeason}`,
+            description: `Revalorizar la plantilla +25% (${formatCurrencyShort(Math.round(squadTotalValue * 1.25))})`,
+            type: 'squad_value',
+            baseline: squadTotalValue,
+            target: Math.round(squadTotalValue * 1.25),
+            deadline: currentSeason + 2,
+            fulfilled: false,
+            impact: 16
+        }
+        : {
+            id: `star_signing_${currentSeason}`,
+            description: isSecondDiv
+                ? 'Incorporar un refuerzo diferencial nuevo (Media 74+)'
+                : isTopTier
+                    ? 'Fichar una nueva estrella mundial (Media 85+)'
+                    : 'Incorporar un refuerzo nuevo de jerarquía (Media 80+)',
+            type: 'transfer',
+            target: minStarRating,
+            baselineIds: existingStarIds,
+            deadline: currentSeason + 2,
+            fulfilled: false,
+            impact: 16
+        };
+
+    // 4. Infrastructure Objective relative to CURRENT stadium/facilities (never auto-fulfills!)
+    const nextCapTarget = Math.min(120000, curCapacity + (curCapacity >= 75000 ? 10000 : 5000));
+    const fourthPromise: ElectoralPromise = (isDynasty && curTrain < 10)
+        ? {
+            id: `facility_train_${currentSeason}`,
+            description: `Elevar Ciudad Deportiva a Nivel ${curTrain + 1}`,
             type: 'stadium',
-            target: 5000,
+            baseline: curTrain,
+            target: `training:${curTrain + 1}`,
             deadline: currentSeason + 3,
             fulfilled: false,
             impact: 15
-        },
-        {
+        }
+        : (curAcademy < 10 && isSecondDiv)
+            ? {
+                id: `facility_academy_${currentSeason}`,
+                description: `Mejorar Predio de Cantera a Nivel ${curAcademy + 1}`,
+                type: 'stadium',
+                baseline: curAcademy,
+                target: `academy:${curAcademy + 1}`,
+                deadline: currentSeason + 3,
+                fulfilled: false,
+                impact: 15
+            }
+            : curCapacity < 115000
+                ? {
+                    id: `expand_stadium_${currentSeason}`,
+                    description: `Ampliar el estadio a ${nextCapTarget.toLocaleString()} localidades`,
+                    type: 'stadium',
+                    baseline: curCapacity,
+                    target: nextCapTarget,
+                    deadline: currentSeason + 3,
+                    fulfilled: false,
+                    impact: 15
+                }
+                : {
+                    id: `facility_academy_${currentSeason}`,
+                    description: `Elevar Predio de Cantera a Nivel ${Math.min(10, curAcademy + 1)}`,
+                    type: 'stadium',
+                    baseline: curAcademy,
+                    target: `academy:${Math.min(10, curAcademy + 1)}`,
+                    deadline: currentSeason + 3,
+                    fulfilled: false,
+                    impact: 15
+                };
+
+    // 5. Real Financial Objective relative to CURRENT balance
+    const surplusTarget = curBalance < 0
+        ? 0
+        : curBalance + Math.max(2_000_000, Math.round(curBalance * 0.15));
+    const fifthPromise: ElectoralPromise = isSecondDiv
+        ? {
             id: `financial_stability_${currentSeason}`,
-            description: 'Garantizar superávit y balance positivo',
+            description: 'Cerrar la temporada sin deuda bancaria y caja positiva',
             type: 'finances',
-            target: 0,
+            baseline: curBalance,
+            target: 'NO_DEBT',
             deadline: currentSeason + 1,
             fulfilled: false,
-            impact: 10
+            impact: 14
         }
-    ];
+        : {
+            id: `financial_surplus_${currentSeason}`,
+            description: curBalance < 0
+                ? 'Sanear las cuentas y volver a saldo positivo'
+                : `Superávit real: llevar la caja a ${formatCurrencyShort(surplusTarget)}`,
+            type: 'finances',
+            baseline: curBalance,
+            target: surplusTarget,
+            deadline: currentSeason + 2,
+            fulfilled: false,
+            impact: 14
+        };
+
+    return [leaguePromise, secondPromise, thirdPromise, fourthPromise, fifthPromise];
 };
 
 const isPromiseAlignedWithCampaign = (type: ElectoralPromise['type'], stance?: CampaignStance): boolean => {
@@ -84,6 +254,7 @@ const isPromiseAlignedWithCampaign = (type: ElectoralPromise['type'], stance?: C
 const getPromiseIcon = (type: string) => {
     switch (type) {
         case 'league_position':
+        case 'squad_value':
             return <TrendingUp className="w-4 h-4 text-emerald-400" />;
         case 'trophy':
             return <Trophy className="w-4 h-4 text-[var(--apex-gold)]" />;
@@ -93,6 +264,8 @@ const getPromiseIcon = (type: string) => {
             return <Landmark className="w-4 h-4 text-purple-400" />;
         case 'finances':
             return <Coins className="w-4 h-4 text-amber-400" />;
+        case 'youth':
+            return <GraduationCap className="w-4 h-4 text-cyan-400" />;
         default:
             return <ShieldCheck className="w-4 h-4 text-white/70" />;
     }
@@ -105,6 +278,8 @@ const getPromiseCategoryLabel = (type: string) => {
         case 'transfer': return 'Fichajes';
         case 'stadium': return 'Infraestructura';
         case 'finances': return 'Economía';
+        case 'youth': return 'Cantera';
+        case 'squad_value': return 'Patrimonio Plantel';
         default: return 'Directiva';
     }
 };

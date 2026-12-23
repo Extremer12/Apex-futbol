@@ -1,21 +1,41 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GameState, ElectoralPromise } from '../../types';
+import { GameState, ElectoralPromise, Team, PresidentialSalaryRegime } from '../../types';
 import { GameAction } from '../../state/reducer';
-import { formatCurrency } from '../../utils';
+import { formatCurrency, formatCurrencyShort } from '../../utils';
 import { TeamLogo } from '../../data/teams/helpers';
 import { calculatePresidentialScore, submitPresidentialScore } from '../../services/leaderboard';
 import { computeCanonicalCareerSummary } from '../../services/careerAnalytics';
 import { getDynastyExpectationPenalty } from '../../services/political';
-import { generateAssemblyQuestions, AssemblyOption } from '../../services/electionDebate';
+import {
+    generateAssemblyQuestions,
+    AssemblyOption,
+    buildOppositionCandidate,
+    calculateMandateElectionProjection,
+} from '../../services/electionDebate';
 import { buildMandatePromises } from '../gameflow/PromiseSelection';
+import { WorldPresidencyMarketModal, ClubAssumptionOptions } from '../gameflow/WorldPresidencyMarketModal';
+import {
+    applyCareerReputationExitPenalty,
+    getExitReputationDelta,
+    getInitialCareerReputation,
+} from '../../services/careerReputationEngine';
+import {
+    INITIAL_PERSONAL_WEALTH,
+    buildPresidentialContract,
+    getCampaignBoostCost,
+    getContractRegimeOptions,
+} from '../../services/presidentialContractEngine';
 import {
     CheckCircle2,
     X,
     RotateCcw,
     Globe,
     ArrowRight,
-    Check
+    Check,
+    Building2,
+    LogOut,
+    Megaphone
 } from 'lucide-react';
 
 interface ElectionScreenProps {
@@ -38,6 +58,12 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     onNewGame
 }) => {
     const [phase, setPhase] = useState<ElectionPhase>('REVIEW');
+    const [showWorldMarket, setShowWorldMarket] = useState(false);
+    const [marketOrigin, setMarketOrigin] = useState<'CLOSE_CYCLE' | 'DEFEAT'>('CLOSE_CYCLE');
+    const [useCampaignBoost, setUseCampaignBoost] = useState(false);
+    const [selectedRenewalRegime, setSelectedRenewalRegime] = useState<PresidentialSalaryRegime>(
+        gameState.presidentialContract?.regime || 'STANDARD'
+    );
     const [countedVotes, setCountedVotes] = useState(0);
     const [finalVoteShare, setFinalVoteShare] = useState(50);
     const [isSubmittingScore, setIsSubmittingScore] = useState(false);
@@ -50,10 +76,16 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     const [assemblyDelta, setAssemblyDelta] = useState(0);
     const [pickedAssemblyOpt, setPickedAssemblyOpt] = useState<AssemblyOption | null>(null);
 
-    // Next-mandate promises on victory
+    // Next-mandate promises on victory (context-aware against current stadium, balance & mandate count)
     const nextMandatePromisePool = useMemo(
-        () => buildMandatePromises(gameState.team, gameState.season),
-        [gameState.team, gameState.season]
+        () =>
+            buildMandatePromises(gameState.team, gameState.season, {
+                stadium: gameState.stadium,
+                balance: gameState.finances?.balance,
+                totalMandates: (gameState.mandate?.totalMandates || 1) + 1,
+                recentTrophiesCount: (gameState.team.trophyCabinet || []).length,
+            }),
+        [gameState.team, gameState.season, gameState.stadium, gameState.finances?.balance, gameState.mandate?.totalMandates]
     );
     const [selectedNextPromiseIds, setSelectedNextPromiseIds] = useState<string[]>(() =>
         nextMandatePromisePool.slice(0, 2).map(p => p.id)
@@ -88,54 +120,78 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
     const trophiesInMandate = (team.trophyCabinet || []).filter(
         t => t.season !== undefined && t.season >= mandateStartSeason
     );
+    const majorTrophiesCount = trophiesInMandate.filter(
+        t => t.type === 'league' || /libertadores|champions|mundial|intercontinental/i.test(t.name)
+    ).length;
+    const minorTrophiesCount = Math.max(0, trophiesInMandate.length - majorTrophiesCount);
 
     // Electoral promises calculation
     const promises = gameState.electoralPromises || [];
     const fulfilledPromises = promises.filter(p => p.fulfilled).length;
     const totalPromises = promises.length;
 
-    // Calculate election projection (win probability & projected vote share)
-    const calculateProjection = () => {
-        let base = fanApproval;
+    const opposition = useMemo(
+        () =>
+            buildOppositionCandidate({
+                team,
+                fanApproval,
+                boardConfidence,
+                balance,
+                fulfilledPromises,
+                totalPromises,
+                trophiesInMandateCount: trophiesInMandate.length,
+                totalMandates: mandate.totalMandates || 1,
+            }),
+        [team, fanApproval, boardConfidence, balance, fulfilledPromises, totalPromises, trophiesInMandate.length, mandate.totalMandates]
+    );
 
-        // Trophy bonus: +8% per title won during the mandate (capped at +24%)
-        const trophyBonus = Math.min(24, trophiesInMandate.length * 8);
+    const personalWealth = gameState.personalWealth ?? INITIAL_PERSONAL_WEALTH;
+    const campaignBoostCost = useMemo(() => getCampaignBoostCost(team), [team]);
+    const canAffordCampaignBoost = personalWealth >= campaignBoostCost;
+    const effectiveAssemblyDelta = assemblyDelta + (useCampaignBoost ? 8 : 0);
 
-        // Financial stability bonus
-        let financeBonus = 0;
-        if (balance > 15000000) financeBonus = 8;
-        else if (balance > 0) financeBonus = 4;
-        else if (balance < -10000000) financeBonus = -10;
-        else if (balance < 0) financeBonus = -5;
+    const dynastyPressure = useMemo(() => getDynastyExpectationPenalty({ team }), [team]);
+    const projection = calculateMandateElectionProjection({
+        team,
+        fanApproval,
+        boardConfidence,
+        balance,
+        fulfilledPromises,
+        totalPromises,
+        majorTrophiesCount,
+        minorTrophiesCount,
+        totalMandates: mandate.totalMandates || 1,
+        assemblyDelta: effectiveAssemblyDelta,
+        dynastyPressure,
+        oppositionStrengthBonus: opposition.oppositionStrengthBonus,
+    });
 
-        // Promises bonus
-        let promisesBonus = 0;
-        if (totalPromises > 0) {
-            const ratio = fulfilledPromises / totalPromises;
-            if (ratio >= 0.66) promisesBonus = 8;
-            else if (ratio >= 0.33) promisesBonus = 4;
-            else promisesBonus = -6;
-        }
+    const baseCareerRep = gameState.careerReputation ?? getInitialCareerReputation(team);
+    const inCrisisAtExit = (gameState.finances?.balance || 0) < 0 || boardConfidence < 45;
+    const marketExitType = marketOrigin === 'DEFEAT' ? 'ELECTORAL_DEFEAT' : 'RESIGN_END';
+    const effectiveMarketRep = applyCareerReputationExitPenalty(baseCareerRep, marketExitType, {
+        inCrisis: inCrisisAtExit,
+    });
+    const marketRepDelta = getExitReputationDelta(marketExitType, {
+        inCrisis: inCrisisAtExit,
+    });
 
-        // Board backing bonus
-        const boardBonus = boardConfidence >= 75 ? 5 : boardConfidence <= 30 ? -8 : 0;
-
-        // Opposition & dynasty pressure in election year
-        const dynastyPressure = getDynastyExpectationPenalty({ team });
-
-        const projected = Math.max(15, Math.min(95, base + trophyBonus + financeBonus + promisesBonus + boardBonus + assemblyDelta - dynastyPressure));
-        return {
-            projected,
-            trophyBonus,
-            financeBonus,
-            promisesBonus,
-            boardBonus,
-            assemblyDelta,
-            dynastyPressure
-        };
+    const handleAssumeNewClub = (club: Team, options?: ClubAssumptionOptions) => {
+        dispatch({
+            type: 'SWITCH_CLUB',
+            payload: {
+                clubId: club.id,
+                exitReason: marketOrigin === 'DEFEAT' ? 'DEFEATED' : 'RESIGNED',
+                reputationDelta: marketRepDelta,
+                salaryRegime: options?.salaryRegime,
+                personalRescueAmount: options?.personalRescueAmount,
+                personalWealthCost: options?.personalWealthCost,
+            },
+        });
+        setShowWorldMarket(false);
+        onElectionComplete();
+        if (onClose) onClose();
     };
-
-    const projection = calculateProjection();
 
     const handlePickAssemblyOption = (opt: AssemblyOption) => {
         if (pickedAssemblyOpt) return;
@@ -198,16 +254,24 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
         requestAnimationFrame(animateCount);
     };
 
+    const renewalContractOptions = useMemo(
+        () => getContractRegimeOptions(team, gameState.season),
+        [team, gameState.season]
+    );
+
     // Confirm victory and start new mandate
     const handleConfirmNewMandate = () => {
         const boostedApproval = Math.min(100, fanApproval + 10);
         const newPromises: ElectoralPromise[] = nextMandatePromisePool.filter(p => selectedNextPromiseIds.includes(p.id));
+        const newContract = buildPresidentialContract(team, selectedRenewalRegime, gameState.season);
         dispatch({
             type: 'ELECTION_RESULT',
             payload: {
                 won: true,
                 newApproval: boostedApproval,
-                newPromises: newPromises.length > 0 ? newPromises : undefined
+                newPromises: newPromises.length > 0 ? newPromises : undefined,
+                newContract,
+                personalWealthCost: useCampaignBoost ? campaignBoostCost : 0,
             }
         });
         onElectionComplete();
@@ -463,6 +527,29 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                     </div>
                                 </div>
 
+                                {/* Dynamic Opposition List Box */}
+                                <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div className="flex items-start gap-2.5 min-w-0">
+                                        <Megaphone className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className="text-xs font-black text-white">
+                                                    Oposición: {opposition.candidateName}
+                                                </span>
+                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/25">
+                                                    {opposition.listName} · {opposition.weakFlankLabel}
+                                                </span>
+                                            </div>
+                                            <p className="text-xs text-slate-300 mt-1 italic leading-snug">
+                                                {opposition.attackAngle}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="text-xs font-black text-rose-300 shrink-0 tabular-nums">
+                                        -{opposition.oppositionStrengthBonus}% voto opositor
+                                    </span>
+                                </div>
+
                                 {/* Key Influencing Factors */}
                                 <div className="flex flex-wrap gap-2 pt-1">
                                     {projection.trophyBonus > 0 && (
@@ -470,14 +557,22 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                             +{projection.trophyBonus}% Bonus por Títulos
                                         </span>
                                     )}
-                                    {projection.financeBonus > 0 && (
-                                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-400/10 border border-sky-400/20 text-sky-300 flex items-center gap-1">
-                                            +{projection.financeBonus}% Finanzas Saneadas
+                                    {projection.financeBonus !== 0 && (
+                                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1 ${
+                                            projection.financeBonus > 0
+                                                ? 'bg-sky-400/10 border-sky-400/20 text-sky-300'
+                                                : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                                        }`}>
+                                            {projection.financeBonus > 0 ? `+${projection.financeBonus}% Finanzas Saneadas` : `${projection.financeBonus}% Déficit en Caja`}
                                         </span>
                                     )}
-                                    {projection.promisesBonus > 0 && (
-                                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-purple-400/10 border border-purple-400/20 text-purple-300 flex items-center gap-1">
-                                            +{projection.promisesBonus}% Cumplimiento de Campaña
+                                    {projection.promisesBonus !== 0 && (
+                                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1 ${
+                                            projection.promisesBonus > 0
+                                                ? 'bg-purple-400/10 border-purple-400/20 text-purple-300'
+                                                : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                                        }`}>
+                                            {projection.promisesBonus > 0 ? `+${projection.promisesBonus}% Cumplimiento de Campaña` : `${projection.promisesBonus}% Promesas Incumplidas`}
                                         </span>
                                     )}
                                     {projection.boardBonus > 0 && (
@@ -485,27 +580,70 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                             +{projection.boardBonus}% Confianza de Junta
                                         </span>
                                     )}
+                                    {projection.mandateFatigue > 0 && (
+                                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-200 flex items-center gap-1">
+                                            -{projection.mandateFatigue}% Desgaste de Mandatos
+                                        </span>
+                                    )}
                                 </div>
+
+                                {/* Optional Personal Wealth Campaign Boost */}
+                                <button
+                                    type="button"
+                                    disabled={!canAffordCampaignBoost}
+                                    onClick={() => setUseCampaignBoost(v => !v)}
+                                    className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-xs font-bold transition-colors ${
+                                        useCampaignBoost
+                                            ? 'border-amber-400 bg-amber-500/20 text-white cursor-pointer'
+                                            : canAffordCampaignBoost
+                                            ? 'border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer'
+                                            : 'border-white/10 bg-white/[0.02] text-slate-500 opacity-60 cursor-not-allowed'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <Megaphone className="w-4 h-4 text-amber-300 shrink-0" />
+                                        <span>
+                                            {useCampaignBoost
+                                                ? 'Campaña de Alto Impacto Activa (+8% votos)'
+                                                : 'Invertir en Campaña Electoral (+8% votos)'}
+                                        </span>
+                                    </span>
+                                    <span className="font-black tabular-nums shrink-0">
+                                        {formatCurrencyShort(campaignBoostCost)} / {formatCurrencyShort(personalWealth)}
+                                    </span>
+                                </button>
                             </div>
 
-                            {/* Main Call to Action */}
+                            {/* Main Call to Action: Opción A (Reelección) vs Opción B (Cerrar Ciclo) */}
                             <div className="pt-2 flex flex-col sm:flex-row gap-3">
                                 {onClose && (
                                     <button
                                         onClick={onClose}
-                                        className="py-4 px-6 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer order-2 sm:order-1"
+                                        className="py-4 px-5 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer order-3 sm:order-1"
                                     >
                                         <RotateCcw className="w-4 h-4 text-slate-400" />
-                                        <span>Revisar Club antes de Votar</span>
+                                        <span>Revisar Club</span>
                                     </button>
                                 )}
 
                                 <button
                                     type="button"
-                                    onClick={() => setPhase('ASSEMBLY')}
-                                    className="flex-1 py-4 px-8 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-amber-500/20 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer order-1 sm:order-2"
+                                    onClick={() => {
+                                        setMarketOrigin('CLOSE_CYCLE');
+                                        setShowWorldMarket(true);
+                                    }}
+                                    className="py-4 px-5 rounded-2xl border border-sky-400/35 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer order-2"
                                 >
-                                    <span>Defender Gestión en Asamblea (3 Preguntas)</span>
+                                    <LogOut className="w-4 h-4 text-sky-300" />
+                                    <span>Cerrar Ciclo (No presentarse)</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPhase('ASSEMBLY')}
+                                    className="flex-1 py-4 px-8 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-slate-950 font-black text-sm uppercase tracking-widest transition-all shadow-xl shadow-amber-500/20 hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer order-1 sm:order-3"
+                                >
+                                    <span>Ir a Reelección (Asamblea)</span>
                                     <ArrowRight className="w-4 h-4 text-slate-950" />
                                 </button>
                             </div>
@@ -701,6 +839,39 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                 </div>
 
                                 <div className="space-y-2 pt-2 border-t border-white/10">
+                                    <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300 block">
+                                        Contrato Salarial · Mandato #{mandate.totalMandates + 1}
+                                    </span>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        {renewalContractOptions.map(opt => {
+                                            const active = selectedRenewalRegime === opt.regime;
+                                            return (
+                                                <button
+                                                    key={opt.regime}
+                                                    type="button"
+                                                    onClick={() => setSelectedRenewalRegime(opt.regime)}
+                                                    className={`text-left p-2.5 rounded-xl border text-[11px] transition-colors cursor-pointer ${
+                                                        active
+                                                            ? 'bg-amber-500/15 border-amber-400 text-white'
+                                                            : 'bg-white/[0.03] border-white/10 text-slate-300 hover:border-white/25'
+                                                    }`}
+                                                >
+                                                    <span className="font-black block">{opt.shortLabel}</span>
+                                                    <span className="text-xs font-bold text-emerald-300 block">
+                                                        {opt.weeklySalary === 0 ? '€0 / sem (+6% apoyo)' : `${formatCurrencyShort(opt.weeklySalary)} / sem`}
+                                                    </span>
+                                                    {opt.titleBonus > 0 && (
+                                                        <span className="text-[10px] text-amber-300 block">
+                                                            +{formatCurrencyShort(opt.titleBonus)} por título
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2 pt-2 border-t border-white/10">
                                     <div className="flex items-center justify-between">
                                         <span className="text-[10px] font-black uppercase tracking-widest text-amber-300">
                                             Nuevos Compromisos · Mandato #{mandate.totalMandates + 1}
@@ -847,10 +1018,22 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
 
                             {/* Continuation Navigation Options */}
                             <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMarketOrigin('DEFEAT');
+                                        setShowWorldMarket(true);
+                                    }}
+                                    className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                    <Building2 className="w-4 h-4" />
+                                    <span>Buscar Nuevo Club (Seguir en {gameState.season})</span>
+                                </button>
+
                                 {onQuitToMenu && (
                                     <button
                                         onClick={onQuitToMenu}
-                                        className="flex-1 py-3.5 px-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                        className="py-3.5 px-4 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                                     >
                                         <RotateCcw className="w-4 h-4 text-slate-400" />
                                         <span>Menú Principal</span>
@@ -860,16 +1043,35 @@ export const ElectionScreen: React.FC<ElectionScreenProps> = ({
                                 {onNewGame && (
                                     <button
                                         onClick={onNewGame}
-                                        className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-black text-xs uppercase tracking-widest transition-all shadow-lg hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+                                        className="py-3.5 px-5 rounded-xl border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
                                     >
-                                        <span>Comenzar Nueva Carrera</span>
+                                        <span>Nueva Carrera</span>
                                     </button>
                                 )}
                             </div>
                         </motion.div>
                     )}
+
                 </AnimatePresence>
             </main>
+
+            <WorldPresidencyMarketModal
+                open={showWorldMarket}
+                allTeams={gameState.allTeams || []}
+                currentTeamId={team.id}
+                currentClubName={team.name}
+                season={gameState.season}
+                careerReputation={effectiveMarketRep}
+                personalWealth={personalWealth}
+                headline={marketOrigin === 'DEFEAT' ? 'Mercado Mundial · Reconstrucción' : 'Cerrar Ciclo · Nuevo Destino'}
+                subtitle={
+                    marketOrigin === 'DEFEAT'
+                        ? `Tras la derrota electoral en ${team.name}, buscá un nuevo club para continuar tu carrera en ${gameState.season}.`
+                        : `Tu etapa en ${team.name} queda archivada con honores. Elegí tu próximo club según tu reputación actual.`
+                }
+                onSelectClub={handleAssumeNewClub}
+                onClose={() => setShowWorldMarket(false)}
+            />
 
             {/* Bottom Footer Details */}
             <footer className="w-full max-w-5xl mx-auto px-4 sm:px-6 py-4 text-center border-t border-white/5 text-[11px] text-slate-400 relative z-20">

@@ -57,12 +57,28 @@ const GameOverSlot: React.FC<{
     onBackToMenu?: () => void;
 }> = ({ playerProfile, onNewGame, onBackToMenu }) => {
     const gameState = useGameStore(s => s.gameState);
+    const dispatch = useGameStore(s => s.dispatch);
+    const setAppState = useGameStore(s => s.setAppState);
     return (
         <GameOverScreen
             gameState={gameState}
             playerProfile={playerProfile}
             onNewGame={onNewGame}
             onBackToMenu={onBackToMenu}
+            onContinueCareer={(club, options) => {
+                dispatch({
+                    type: 'SWITCH_CLUB',
+                    payload: {
+                        clubId: club.id,
+                        exitReason: 'SACKED',
+                        reputationDelta: -18,
+                        salaryRegime: options?.salaryRegime,
+                        personalRescueAmount: options?.personalRescueAmount,
+                        personalWealthCost: options?.personalWealthCost,
+                    }
+                });
+                setAppState('GAME_ACTIVE');
+            }}
         />
     );
 };

@@ -1,9 +1,9 @@
 import { GameState, Player, NewsItem } from '../../types';
 import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
 import { awardPresidentXp, getPresidentialStyleModifiers } from '../../services/presidentialProgression';
-import { canAddYouthProspect, canMoveToReserve, canPromoteToFirstTeam } from '../../services/squadRules';
+import { canAddYouthProspect, canMoveToReserve, canPromoteToFirstTeam, getMaxReserveCapacity } from '../../services/squadRules';
 import { calculateSquadPower } from '../../services/squadProgressionService';
-import { evaluateClubFfpSnapshot, appendLedgerEntry } from '../../services/economy';
+import { evaluateClubFfpSnapshot, appendLedgerEntry, resolveClubFacilities } from '../../services/economy';
 import type { GameAction } from '../reducer';
 
 // Actions handled by this reducer
@@ -176,7 +176,8 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
             const player = state.team.squad.find(p => p.id === playerId);
             if (!player) return state;
 
-            const check = canMoveToReserve(state.team.squad, state.youthAcademy);
+            const reserveCapacity = getMaxReserveCapacity(resolveClubFacilities(state.team, state.stadium).youthAcademy.level);
+            const check = canMoveToReserve(state.team.squad, state.youthAcademy, player, reserveCapacity);
             if (!check.allowed) return state;
 
             const updatedSquad = state.team.squad.filter(p => p.id !== playerId);
@@ -224,7 +225,8 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
         }
 
         case 'ADD_YOUTH_PLAYER': {
-            const check = canAddYouthProspect(state.team.squad, state.youthAcademy);
+            const reserveCapacity = getMaxReserveCapacity(resolveClubFacilities(state.team, state.stadium).youthAcademy.level);
+            const check = canAddYouthProspect(state.team.squad, state.youthAcademy, reserveCapacity);
             if (!check.allowed) return state;
             return {
                 ...state,

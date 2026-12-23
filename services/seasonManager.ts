@@ -36,7 +36,9 @@ import { isGuestConfederationLeagueId } from '../data/teams/worldCwcClubs';
 import { processFullSeasonSquadProgression, calculateSquadPower, generateRegenPlayer } from './squadProgressionService';
 import { processSeasonContractExpirations } from './freeAgentsService';
 import { getClubCountryCode, getRegenDestinationCountries, resolvePlayerNationality } from './nationalityService';
-import { MAX_FIRST_TEAM_SIZE, MAX_RESERVE_SIZE } from './squadRules';
+import { evolveCareerReputationForSeason, getInitialCareerReputation } from './careerReputationEngine';
+import { INITIAL_PERSONAL_WEALTH } from './presidentialContractEngine';
+import { MAX_FIRST_TEAM_SIZE, getMaxReserveCapacity } from './squadRules';
 import { advanceCwcCycleAtSeasonEnd } from './cwcCycleTracker';
 import { getCwcHostConfig, isClubWorldCupSeason } from './cwcCalendar';
 import {
@@ -111,8 +113,11 @@ export function startNewSeason(currentState: GameState): GameState {
     const updatedPlayerTeam = processedTeams.find(t => t.id === currentState.team.id)!;
     const homeCountry = getClubCountryCode(updatedPlayerTeam);
 
-    // 2. Refresh Reserve & Academy: first rebirth retired Free Agents, then add limited domestic youth up to soft cap
-    const updatedAcademy: Player[] = postExpiryReserve.slice(0, MAX_RESERVE_SIZE);
+    const academyLevel = resolveClubFacilities(updatedPlayerTeam, currentState.stadium).youthAcademy.level;
+    const reserveCapacity = getMaxReserveCapacity(academyLevel);
+
+    // 2. Refresh Reserve & Academy: preserve existing reserve players cleanly without deleting legacy saves
+    const updatedAcademy: Player[] = [...postExpiryReserve];
     let youthBlockedByFullRoster = false;
 
     for (const rfa of retiredFreeAgents) {
@@ -126,7 +131,7 @@ export function startNewSeason(currentState: GameState): GameState {
         );
         const destCountries = getRegenDestinationCountries(nat);
         const userMatches = nat === homeCountry || (destCountries as string[]).includes(homeCountry);
-        if (userMatches && updatedAcademy.length < MAX_RESERVE_SIZE && Math.random() < 0.25) {
+        if (userMatches && updatedAcademy.length < reserveCapacity && Math.random() < 0.25) {
             updatedAcademy.push(reborn);
             continue;
         }
@@ -150,15 +155,13 @@ export function startNewSeason(currentState: GameState): GameState {
     const directiveBonus = youthInvestment === 'high' ? 6 : youthInvestment === 'medium' ? 3 : 0;
     const styleYouthBonus = getPresidentialStyleModifiers(currentState.playerProfile?.style).youthBonus;
     const totalYouthBonus = youthBonus + globalScoutBonus + directiveBonus + styleYouthBonus;
-    const academyLevel = resolveClubFacilities(updatedPlayerTeam, currentState.stadium).youthAcademy.level;
     const desiredProspects = (youthInvestment === 'high' && academyLevel >= 8) ? 3 : (youthInvestment === 'high' || academyLevel >= 6) ? 2 : 1;
-    const genericSoftCap = 9;
 
-    if (updatedPlayerTeam.squad.length >= MAX_FIRST_TEAM_SIZE && updatedAcademy.length >= MAX_RESERVE_SIZE) {
+    if (updatedPlayerTeam.squad.length >= MAX_FIRST_TEAM_SIZE && updatedAcademy.length >= reserveCapacity) {
         youthBlockedByFullRoster = true;
     } else {
         for (let i = 0; i < desiredProspects; i++) {
-            if (updatedAcademy.length >= genericSoftCap || updatedAcademy.length >= MAX_RESERVE_SIZE) break;
+            if (updatedAcademy.length >= reserveCapacity) break;
             updatedAcademy.push(
                 generateYouthPlayer(
                     updatedPlayerTeam.tier,
@@ -317,6 +320,13 @@ export function startNewSeason(currentState: GameState): GameState {
     let approvalDelta = politicalImpact.fanApprovalDelta;
     const boardConfidenceDelta = politicalImpact.boardConfidenceDelta;
 
+    const qualifiedContinental = Boolean(
+        newSeasonCups.championsLeague?.swissTable?.some(r => r.teamId === updatedPlayerTeam.id) ||
+        newSeasonCups.europaLeague?.swissTable?.some(r => r.teamId === updatedPlayerTeam.id) ||
+        newSeasonCups.copaLibertadores?.groups?.some(g => g.teams.includes(updatedPlayerTeam.id)) ||
+        newSeasonCups.copaSudamericana?.groups?.some(g => g.teams.includes(updatedPlayerTeam.id))
+    );
+
     const {
         updatedPromises,
         promisesDelta,
@@ -325,21 +335,20 @@ export function startNewSeason(currentState: GameState): GameState {
     } = settleElectoralPromises({
         promises: currentState.electoralPromises,
         cups: currentState.cups,
+        workingCups,
         stadium: currentState.stadium,
-        updatedPlayerTeam,
+        updatedPlayerTeam: updatedPlayerTeamWithTrophies,
         playerPosition,
         currentSeason,
+        wasPromoted,
+        qualifiedContinental,
+        balance: currentState.finances?.balance ?? 0,
+        activeLoansCount: (currentState.finances?.activeLoans || []).length,
     });
     approvalDelta += promisesDelta;
 
     const prizeMoney = calculatePrizeMoney(currentState.team.leagueId, playerPosition);
     const wonAnyCup = Object.values(workingCups || {}).some(c => getCupWinnerId(c as CupCompetition) === currentState.team.id);
-    const qualifiedContinental = Boolean(
-        newSeasonCups.championsLeague?.swissTable?.some(r => r.teamId === updatedPlayerTeam.id) ||
-        newSeasonCups.europaLeague?.swissTable?.some(r => r.teamId === updatedPlayerTeam.id) ||
-        newSeasonCups.copaLibertadores?.groups?.some(g => g.teams.includes(updatedPlayerTeam.id)) ||
-        newSeasonCups.copaSudamericana?.groups?.some(g => g.teams.includes(updatedPlayerTeam.id))
-    );
     const reachedDomesticCupLateStage = [
         workingCups.faCup, workingCups.carabaoCup, workingCups.copaDelRey,
         workingCups.dfbPokal, workingCups.coppaItalia, workingCups.copaArgentina, workingCups.copaMx
@@ -447,7 +456,7 @@ export function startNewSeason(currentState: GameState): GameState {
         isCwcSeason,
         cwcHostCountryName: cwcHost.countryName,
         maxFirstTeamSize: MAX_FIRST_TEAM_SIZE,
-        maxReserveSize: MAX_RESERVE_SIZE,
+        maxReserveSize: reserveCapacity,
     });
 
     const newCinematicQueue = appendSeasonDrawCinematics({
@@ -552,16 +561,59 @@ export function startNewSeason(currentState: GameState): GameState {
         }]
         : [];
 
-    const finalNewsFeed = [...staffRenewalNews, ...prestigeNewsItems, ...trimmedNewsFeed].slice(0, 20);
+    const contract = currentState.presidentialContract;
+    const wonAnyOfficialTrophy = userSeasonTrophies.length > 0;
+    let contractBalanceDelta = 0;
+    let contractWealthDelta = 0;
+    let contractApprovalDelta = 0;
+    let contractBoardDelta = 0;
+    const contractNews: Array<{
+        id: string;
+        headline: string;
+        body: string;
+        date: string;
+        type: 'achievement' | 'institutional';
+        sourceName: string;
+    }> = [];
 
-    const newRating = Math.max(0, Math.min(100, currentState.fanApproval.rating + approvalDelta));
-    const newBoardConfidence = Math.max(0, Math.min(100, (currentState.boardConfidence ?? 70) + boardConfidenceDelta));
+    if (contract?.regime === 'HIGH_BONUS') {
+        if (wonAnyOfficialTrophy && contract.titleBonus > 0) {
+            contractBalanceDelta = -contract.titleBonus;
+            contractWealthDelta = contract.titleBonus;
+            contractNews.push({
+                id: `pres_title_bonus_${newSeasonYear}`,
+                headline: `Bono Presidencial por Título (+${formatCurrency(contract.titleBonus)})`,
+                body: `Por tu contrato Alto + Bono, la tesorería liquidó ${formatCurrency(contract.titleBonus)} a tu patrimonio personal tras consagrarte campeón.`,
+                date: formatDate(newDate),
+                type: 'achievement' as const,
+                sourceName: 'Contrato Presidencial',
+            });
+        } else if (!wonAnyOfficialTrophy && (updatedPlayerTeam.tier === 'Top' || updatedPlayerTeam.tier === 'Mid')) {
+            contractApprovalDelta = -4;
+            contractBoardDelta = -4;
+            contractNews.push({
+                id: `pres_no_trophy_${newSeasonYear}`,
+                headline: 'Presión por Contrato Alto sin Títulos',
+                body: `Los socios cuestionan percibir un sueldo ejecutivo alto sin haber conquistado trofeos en la temporada (-4% respaldo y Junta).`,
+                date: formatDate(newDate),
+                type: 'institutional' as const,
+                sourceName: 'Asamblea de Socios',
+            });
+        }
+    }
+
+    const adjustedSeasonBalance = newBalance + contractBalanceDelta;
+    const finalNewsFeed = [...contractNews, ...staffRenewalNews, ...prestigeNewsItems, ...trimmedNewsFeed].slice(0, 20);
+
+    const newRating = Math.max(0, Math.min(100, currentState.fanApproval.rating + approvalDelta + contractApprovalDelta));
+    const newBoardConfidence = Math.max(0, Math.min(100, (currentState.boardConfidence ?? 70) + boardConfidenceDelta + contractBoardDelta));
     const trend: 'rising' | 'stable' | 'falling' =
         approvalDelta > 5 ? 'rising' : approvalDelta < -5 ? 'falling' : 'stable';
 
     return {
         ...currentState,
         playerProfile: updatedProfileWithXp || currentState.playerProfile,
+        personalWealth: (currentState.personalWealth ?? INITIAL_PERSONAL_WEALTH) + contractWealthDelta,
         team: updatedPlayerTeamFinal,
         clubStaff: staffSeasonResult.nextClubStaff,
         scouts: staffSeasonResult.nextScouts,
@@ -603,7 +655,7 @@ export function startNewSeason(currentState: GameState): GameState {
             updatedPlayerTeamWithTrophies.squad = inflatedUserTeam.squad;
 
             const safetyReserve = computeBudgetSafetyReserve(updatedPlayerTeamWithTrophies);
-            const injectableCash = Math.max(0, newBalance - safetyReserve);
+            const injectableCash = Math.max(0, adjustedSeasonBalance - safetyReserve);
             const baseCap = isSouthAm
                 ? (updatedPlayerTeam.tier === 'Top' ? 18_000_000 : updatedPlayerTeam.tier === 'Mid' ? 7_000_000 : 3_000_000)
                 : isNorthAm
@@ -612,7 +664,7 @@ export function startNewSeason(currentState: GameState): GameState {
 
             const cashShare = isSouthAm ? 0.45 : 0.55;
             const boardTransferBudget = Math.max(
-                Math.min(baseCap, Math.max(500_000, newBalance)),
+                Math.min(baseCap, Math.max(500_000, adjustedSeasonBalance)),
                 Math.round(injectableCash * cashShare)
             );
 
@@ -621,7 +673,7 @@ export function startNewSeason(currentState: GameState): GameState {
             const nextWageBudget = Math.max(baseWageBudget, baseWageBudget + cashWeeklySupport);
 
             const nextClubValue = computeClubNetWorth({
-                balance: newBalance,
+                balance: adjustedSeasonBalance,
                 team: updatedPlayerTeamWithTrophies,
                 stadium: currentState.stadium,
                 activeLoans: currentState.finances.activeLoans || [],
@@ -629,7 +681,7 @@ export function startNewSeason(currentState: GameState): GameState {
 
             return {
                 ...currentState.finances,
-                balance: newBalance,
+                balance: adjustedSeasonBalance,
                 clubValue: nextClubValue,
                 transferBudget: boardTransferBudget,
                 wageBudget: nextWageBudget,
@@ -663,6 +715,19 @@ export function startNewSeason(currentState: GameState): GameState {
         achievements: updatedAchievements,
         seasonHistory: updatedSeasonHistory,
         worldTransferRecords: updatedWorldTransferRecords,
-        cwcCycle: updatedCwcCycle
+        cwcCycle: updatedCwcCycle,
+        careerReputation: evolveCareerReputationForSeason({
+            currentRep: currentState.careerReputation ?? getInitialCareerReputation(currentState.team),
+            wonLeague: playerPosition === 1,
+            wonCup: wonAnyCup,
+            wonContinental: Boolean(
+                politicalImpact.continentalCampaign?.stage === 'CHAMPION' &&
+                politicalImpact.continentalCampaign.isMajorContinental
+            ),
+            wasPromoted,
+            wasRelegated,
+            fulfilledPromisesCount: newlyFulfilledPromisesCount,
+            netBalancePositive: (currentState.finances?.balance ?? 0) >= 0,
+        }),
     };
 }

@@ -22,10 +22,11 @@ import { calculateSquadPower } from '../../services/squadProgressionService';
 import { getCountryMeta, resolvePlayerNationality } from '../../services/nationalityService';
 import {
     MAX_FIRST_TEAM_SIZE,
-    MAX_RESERVE_SIZE,
     canMoveToReserve,
-    canPromoteToFirstTeam
+    canPromoteToFirstTeam,
+    getMaxReserveCapacity
 } from '../../services/squadRules';
+import { resolveClubFacilities } from '../../services/economy';
 import { TacticalLineupView } from './squad/TacticalLineupView';
 import { BottomSheet, OvrBadge, StatCell, EmptyState, positionLabel } from './transfers/TransferUI';
 
@@ -91,8 +92,10 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
 
     const squad = gameState.team.squad || [];
     const reserve = gameState.youthAcademy || [];
+    const academyLevel = resolveClubFacilities(gameState.team, gameState.stadium).youthAcademy.level;
+    const reserveCapacity = getMaxReserveCapacity(academyLevel);
     const squadFull = squad.length >= MAX_FIRST_TEAM_SIZE;
-    const reserveFull = reserve.length >= MAX_RESERVE_SIZE;
+    const reserveFull = reserve.length >= reserveCapacity;
     const bothFull = squadFull && reserveFull;
 
     const squadPower = useMemo(
@@ -173,7 +176,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
     };
 
     const handleDemotePlayer = (player: Player) => {
-        const check = canMoveToReserve(squad, reserve);
+        const check = canMoveToReserve(squad, reserve, player, reserveCapacity);
         if (!check.allowed) {
             showToast(check.reason || 'No se puede enviar a Reserva.', 'warning');
             return;
@@ -229,7 +232,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                 <div className="px-3.5 py-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2.5 text-xs text-rose-200 font-semibold">
                     <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
                     <span>
-                        Primer Equipo ({MAX_FIRST_TEAM_SIZE}/{MAX_FIRST_TEAM_SIZE}) y Reserva ({MAX_RESERVE_SIZE}/{MAX_RESERVE_SIZE}) completos. Vende o libera jugadores para fichar o incorporar juveniles.
+                        Primer Equipo ({MAX_FIRST_TEAM_SIZE}/{MAX_FIRST_TEAM_SIZE}) y Reserva ({reserveCapacity}/{reserveCapacity}) completos. Vende o libera jugadores para fichar o incorporar juveniles.
                     </span>
                 </div>
             )}
@@ -240,7 +243,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                     {([
                         { id: 'FIRST_TEAM', label: 'Primer Equipo', countLabel: `${squad.length}/${MAX_FIRST_TEAM_SIZE}`, warn: squadFull },
                         { id: 'TACTICS', label: 'Táctica', countLabel: '', warn: false },
-                        { id: 'ACADEMY', label: 'Reserva', countLabel: `${reserve.length}/${MAX_RESERVE_SIZE}`, warn: reserveFull },
+                        { id: 'ACADEMY', label: 'Reserva', countLabel: `${reserve.length}/${reserveCapacity}`, warn: reserveFull },
                     ] as const).map(t => (
                         <button
                             key={t.id}
@@ -504,7 +507,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
                                         className="h-12 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
                                     >
                                         <ArrowDownLeft className="w-4 h-4 text-amber-400" />
-                                        A Reserva ({reserve.length}/{MAX_RESERVE_SIZE})
+                                        A Reserva ({reserve.length}/{reserveCapacity})
                                     </button>
                                     <button
                                         onClick={() => {
@@ -605,7 +608,7 @@ export const SquadScreen = React.memo(({ gameState, dispatch }: SquadScreenProps
 
                     {/* Summary Strip */}
                     <div className="flex items-center justify-between px-1 text-xs text-slate-300 font-semibold">
-                        <span>{filteredReserve.length} en Reserva/Cantera ({reserve.length}/{MAX_RESERVE_SIZE})</span>
+                        <span>{filteredReserve.length} en Reserva Sub-23 ({reserve.length}/{reserveCapacity} · Predio Nv.{academyLevel})</span>
                         <span className={squadFull ? 'text-amber-400 font-bold' : ''}>
                             Primer Equipo {squad.length}/{MAX_FIRST_TEAM_SIZE}
                         </span>
