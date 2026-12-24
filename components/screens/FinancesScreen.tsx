@@ -529,6 +529,7 @@ export const FinancesScreen: React.FC<FinancesScreenProps> = React.memo(({ gameS
                     balance={finances.balance}
                     activeMembers={activeMembership.activeMembers}
                     prestigeScore={prestigeScore}
+                    gameMode={gameState.gameMode}
                     onRequestExpand={handleExpandStadium}
                     onRequestUpgradeFacility={handleUpgradeFacility}
                     onRequestUnlockProject={handleUnlockStadiumProject}

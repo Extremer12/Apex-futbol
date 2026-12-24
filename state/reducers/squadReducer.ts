@@ -240,10 +240,12 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
         }
 
         case 'RENEW_PLAYER_CONTRACT': {
-            const { playerId, contractYearsBonus, wageMultiplier = 1.15, newWage: explicitWage, role, renewalBonus = 0 } = action.payload;
+            const { playerId, contractYearsBonus, wageMultiplier = 1.15, newWage: explicitWage, role, renewalBonus = 0, agentFee = 0, releaseClause } = action.payload;
             const normBonus = Math.max(0, normalizeMonetaryValue(renewalBonus, 0));
+            const normAgentFee = Math.max(0, normalizeMonetaryValue(agentFee, 0));
+            const totalUpfrontCost = normBonus + normAgentFee;
             const currentBalance = normalizeMonetaryValue(state.finances.balance, 0);
-            if (normBonus > 0 && currentBalance < normBonus) {
+            if (totalUpfrontCost > 0 && currentBalance < totalUpfrontCost) {
                 return state;
             }
 
@@ -257,7 +259,7 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 : Math.round(targetPlayer.wage * wageMultiplier);
             const wageDelta = inFirstTeam ? (nextWage - targetPlayer.wage) : 0;
 
-            if (state.gameMode !== 'FREE' && state.finances.ffp?.embargoActive && (wageDelta > 0 || normBonus > 0)) {
+            if (state.gameMode !== 'FREE' && state.finances.ffp?.embargoActive && (wageDelta > 0 || totalUpfrontCost > 0)) {
                 return state;
             }
 
@@ -273,6 +275,8 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 contractYears: Math.max(1, (p.contractYears || 0) + contractYearsBonus),
                 wage: nextWage,
                 preferredRole: role || p.preferredRole,
+                ...(releaseClause !== undefined ? { releaseClause } : {}),
+                requestedTransfer: false,
                 morale: 'Feliz' as const
             });
 
@@ -280,12 +284,12 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
             const updatedReserve = (state.youthAcademy || []).map(p => (p.id === playerId ? applyRenewal(p) : p));
             const updatedTeam = { ...state.team, squad: updatedSquad };
             const updatedAllTeams = state.allTeams.map(t => (t.id === updatedTeam.id ? updatedTeam : t));
-            const newBalance = currentBalance - normBonus;
+            const newBalance = currentBalance - totalUpfrontCost;
 
             const newsItem: NewsItem = {
                 id: `renew_${Date.now()}_${playerId}`,
                 headline: `Renovación Oficial: ${targetPlayer.name}`,
-                body: `${targetPlayer.name} extendió su vínculo por +${contractYearsBonus} año(s) con un salario semanal de ${formatCurrency(nextWage)}${normBonus > 0 ? ` y prima de firma de ${formatCurrency(normBonus)}` : ''}.`,
+                body: `${targetPlayer.name} extendió su vínculo por +${contractYearsBonus} año(s) con un salario semanal de ${formatCurrency(nextWage)}${normBonus > 0 ? ` y prima de firma de ${formatCurrency(normBonus)}` : ''}${normAgentFee > 0 ? ` (comisión agente: ${formatCurrency(normAgentFee)})` : ''}.`,
                 date: formatDate(state.currentDate),
                 type: 'institutional',
                 sourceName: 'Comunicado Oficial',
@@ -294,14 +298,14 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 playerPhoto: targetPlayer.photo
             };
 
-            const renewLedger = normBonus > 0
+            const renewLedger = totalUpfrontCost > 0
                 ? appendLedgerEntry(state.finances.ledger, {
                     id: `led_renew_${Date.now()}_${playerId}`,
                     week: state.currentWeek,
                     date: formatDate(state.currentDate),
                     category: 'contract',
-                    label: `Prima renovación: ${targetPlayer.name}`,
-                    amount: -normBonus,
+                    label: `Prima/agente renovación: ${targetPlayer.name}`,
+                    amount: -totalUpfrontCost,
                     balanceAfter: newBalance
                 })
                 : state.finances.ledger;
@@ -310,7 +314,7 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
                 ...state.finances,
                 balance: newBalance,
                 weeklyWages: updatedSquad.reduce((sum, p) => sum + (p.wage || 0), 0),
-                ...(normBonus > 0 ? { balanceHistory: [...(state.finances.balanceHistory || []), newBalance] } : {}),
+                ...(totalUpfrontCost > 0 ? { balanceHistory: [...(state.finances.balanceHistory || []), newBalance] } : {}),
                 ledger: renewLedger
             };
             const refreshedRenewFfp = evaluateClubFfpSnapshot({
@@ -340,11 +344,24 @@ export function handleSquadAction(state: GameState, action: SquadAction): GameSt
 
         case 'TALK_TO_PLAYER': {
             const { playerId } = action.payload;
+            const TALK_COOLDOWN_WEEKS = 6;
+            const targetPlayer = state.team.squad.find(p => p.id === playerId) || (state.youthAcademy || []).find(p => p.id === playerId);
+            if (!targetPlayer) return state;
+            if (
+                targetPlayer.lastMoraleTalkWeek !== undefined &&
+                state.currentWeek >= targetPlayer.lastMoraleTalkWeek &&
+                state.currentWeek - targetPlayer.lastMoraleTalkWeek < TALK_COOLDOWN_WEEKS
+            ) {
+                return state;
+            }
             const bumpMorale = (p: Player): Player => {
                 const betterMorale = p.morale === 'Enojado' ? 'Descontento' : p.morale === 'Descontento' ? 'Normal' : 'Contento';
+                const stillWantsOut = p.requestedTransfer && (betterMorale === 'Descontento' || betterMorale === 'Normal');
                 return {
                     ...p,
-                    morale: betterMorale as Player['morale']
+                    morale: betterMorale as Player['morale'],
+                    requestedTransfer: stillWantsOut ? true : false,
+                    lastMoraleTalkWeek: state.currentWeek,
                 };
             };
             const updatedSquad = state.team.squad.map(p => (p.id === playerId ? bumpMorale(p) : p));

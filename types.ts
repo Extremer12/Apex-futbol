@@ -54,6 +54,9 @@ export interface Player {
   isTransferListed?: boolean;
   isUntouchable?: boolean;
   isAcademyProduct?: boolean;
+  requestedTransfer?: boolean;
+  lastMoraleTalkWeek?: number;
+  futureSellOnPct?: number;
   nationality?: PlayerNationality;
   age?: number; // Added for Regens system
   photo?: string; // Optional player face photo URL
@@ -89,11 +92,15 @@ export interface ContractOffer {
 export interface ContractNegotiationResult {
   decision: 'accepted' | 'rejected' | 'counter';
   message: string;
+  patienceRemaining?: number;
+  agentFee?: number;
   counterOffer?: {
     wage: number;
     contractYears: number;
     role: SquadRole;
     signingBonus: number;
+    releaseClause?: number;
+    agentFee?: number;
   };
 }
 
@@ -1085,6 +1092,7 @@ export interface GameState {
   electoralPromises: ElectoralPromise[]; // Promesas electorales
 
   incomingOffers: Offer[];
+  negotiationLockouts?: Record<number, number>;
   cups: {
     faCup: CupCompetition;
     carabaoCup: CupCompetition;

@@ -42,7 +42,16 @@ export const simulateMacroMatch = (
         const active = team.squad.filter(p => !p.isInjured && !p.isSuspended);
         const pool = active.length >= 11 ? active : team.squad;
         const ranked = pool
-            .map(p => ({ p, eff: p.rating * getConditionMultiplier(p.condition ?? 100) }))
+            .map(p => {
+                const egoPenalty = p.requestedTransfer
+                    ? 3.5
+                    : p.morale === 'Enojado'
+                        ? 1.8
+                        : p.morale === 'Descontento'
+                            ? 0.8
+                            : 0;
+                return { p, eff: Math.max(25, p.rating * getConditionMultiplier(p.condition ?? 100) - egoPenalty) };
+            })
             .sort((a, b) => b.eff - a.eff);
         const top11 = ranked.length > 11 ? ranked.slice(0, 11) : ranked;
 

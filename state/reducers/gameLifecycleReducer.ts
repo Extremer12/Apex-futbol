@@ -632,7 +632,11 @@ export function handleGameLifecycleAction(state: GameState | null, action: GameL
                 finances: baseFinancesAfterTurn
             }, state.currentTurn === 'weekend', windowOpenNow);
 
-            const finalBoardConfidence = Math.max(0, Math.min(100, adjustedConfidence + ffpResult.boardConfidenceDelta));
+            const angryStarCount = state.currentTurn === 'weekend' && state.currentWeek % 2 === 0
+                ? updatedPlayerTeam.squad.filter(p => (p.rating >= 80 || p.preferredRole === 'Key') && p.morale === 'Enojado').length
+                : 0;
+            const dressingRoomPenalty = angryStarCount > 0 ? -1 : 0;
+            const finalBoardConfidence = Math.max(0, Math.min(100, adjustedConfidence + ffpResult.boardConfidenceDelta + dressingRoomPenalty));
 
             if (ffpResult.stageChanged) {
                 if (ffpResult.ffp.status === 'warning') {

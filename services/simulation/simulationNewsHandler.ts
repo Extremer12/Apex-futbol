@@ -32,7 +32,8 @@ import { checkDerbyMatch } from './derbyRegistry';
 import {
     formatDate,
     isExtraordinaryCwcTransferWindowOpen,
-    isTransferWindowOpen
+    isTransferWindowOpen,
+    normalizeMonetaryValue
 } from '../../utils';
 import { MAX_OFFERS_PER_PLAYER, MAX_TOTAL_ACTIVE_OFFERS, OFFER_EXPIRY_WEEKS } from '../squadRules';
 import { isGuestConfederationLeagueId } from '../../data/teams/worldCwcClubs';
@@ -603,17 +604,26 @@ export async function generateWeeklyNewsAndOffers(
             const { total, usedClubs } = countAndClubCheck(player.id);
             if (total >= MAX_OFFERS_PER_PLAYER) continue;
 
-            if (Math.random() < 0.50) {
+            if (Math.random() < (player.requestedTransfer || player.morale === 'Enojado' ? 0.72 : 0.50)) {
                 const eligibleBuyers = potentialBuyers.filter(b => !usedClubs.has(b.id));
                 const offer = await generateTransferOffer(player, gameState.team, eligibleBuyers);
                 if (offer) {
+                    const isOpportunistic = Boolean(player.requestedTransfer || player.morale === 'Enojado');
+                    const discountMult = isOpportunistic ? (0.72 + Math.random() * 0.14) : 1.0;
+                    const finalOfferValue = isOpportunistic
+                        ? Math.max(50_000, Math.round((normalizeMonetaryValue(player.value) * discountMult) / 50_000) * 50_000)
+                        : offer.offerValue;
                     listedGeneratedThisWeek++;
                     generatedOffers.push({
                         id: `offer_${Date.now()}_${Math.random().toString(36).substring(2, 6)}_${player.id}`,
                         playerId: player.id,
                         createdWeek: simulatedWeek,
                         expiresWeek: simulatedWeek + OFFER_EXPIRY_WEEKS,
-                        ...offer
+                        ...offer,
+                        offerValue: finalOfferValue,
+                        message: isOpportunistic
+                            ? `Ante el conflicto interno de ${player.name}, enviamos una oferta rápida para destrabar su salida.`
+                            : offer.message
                     });
                 }
             }

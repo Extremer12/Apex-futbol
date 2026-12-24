@@ -109,6 +109,12 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
 
     // Start Negotiation
     const startNegotiation = (player: Player) => {
+        const unlockWeek = gameState.negotiationLockouts?.[player.id] ?? 0;
+        if (unlockWeek > gameState.currentWeek) {
+            const weeksLeft = unlockWeek - gameState.currentWeek;
+            showToast(`Charlas rotas: el entorno de ${player.name} volverá a escuchar ofertas en ${weeksLeft} sem.`, 'warning');
+            return;
+        }
         const isClubTransfer = playerTeamMap.has(player.id);
         if (ffpEmbargoActive && isClubTransfer) {
             showToast('Embargo FFP activo: solo puedes incorporar Agentes Libres (€0 sin prima) hasta sanear las finanzas.', 'warning');
@@ -186,8 +192,11 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
         contractYears: number;
         role: SquadRole;
         signingBonus: number;
+        agentFee?: number;
+        releaseClause?: number;
+        sellOnPct?: number;
     }) => {
-        const totalCashNeeded = payload.fee + payload.signingBonus;
+        const totalCashNeeded = payload.fee + payload.signingBonus + (payload.agentFee || 0);
         const isFreeMode = gameState.gameMode === 'FREE';
 
         if (!isFreeMode && ffpEmbargoActive && totalCashNeeded > 0) {
@@ -228,6 +237,9 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                 contractYears: payload.contractYears,
                 role: payload.role,
                 signingBonus: payload.signingBonus,
+                agentFee: payload.agentFee,
+                releaseClause: payload.releaseClause,
+                sellOnPct: payload.sellOnPct,
                 forceReserve: regCheck.target === 'RESERVE'
             }
         });
@@ -467,6 +479,10 @@ export const TransfersScreen: React.FC<TransfersScreenProps> = ({
                     committedWages={committedWages}
                     onFinalizeSigning={handleFinalizeSigning}
                     onFinalizeLoan={handleFinalizeLoan}
+                    onLockout={(playerId, weeks = 4) => {
+                        dispatch({ type: 'RECORD_NEGOTIATION_LOCKOUT', payload: { playerId, weeks } });
+                        showToast(`Negociación rota. Reintento disponible en ${weeks} semanas.`, 'warning');
+                    }}
                     onClose={() => setNegotiatingPlayer(null)}
                 />
             )}

@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
-import { ClubComplexKey, Stadium, Team } from '../../../types';
+import { GameMode, ClubComplexKey, Stadium, Team } from '../../../types';
 import { formatCurrencyShort } from '../../../utils';
 import {
     CLUB_COMPLEX_META,
     CLUB_COMPLEX_PROP,
     ClubFacilityKey,
+    MAX_CONCURRENT_COMPLEX_WORKS,
     MAX_STADIUM_FACILITY_LEVEL,
     MAX_WORLD_STADIUM_CAPACITY,
     computeAllFacilitiesWeeklyMaintenance,
     computeCommercialComplexWeeklyRevenue,
     computeComplexWeeklyMaintenance,
     computeStadiumMaintenance,
+    countActiveComplexConstructions,
     evaluateStadiumExpansionPlan,
+    getComplexPrestigeRequirement,
     getComplexUpgradeBuildWeeks,
     getComplexUpgradeCost,
     getFacilityUpgradeBuildWeeks,
@@ -39,6 +42,7 @@ interface FinancesStadiumTabProps {
     balance: number;
     activeMembers: number;
     prestigeScore: number;
+    gameMode?: GameMode;
     onRequestExpand: () => void;
     onRequestUpgradeFacility: (cost: number) => void;
     onRequestUnlockProject: (project: 'land_acquisition' | 'coliseum_project', cost: number, label: string) => void;
@@ -123,6 +127,7 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
     balance,
     activeMembers,
     prestigeScore,
+    gameMode = 'REALISTIC',
     onRequestExpand,
     onRequestUpgradeFacility,
     onRequestUnlockProject,
@@ -138,6 +143,8 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
     });
 
     const facilities = resolveClubFacilities(team, stadium);
+    const activeComplexWorks = countActiveComplexConstructions(stadium, facilities);
+    const engineeringBusy = gameMode !== 'FREE' && activeComplexWorks >= MAX_CONCURRENT_COMPLEX_WORKS;
     const totalComplexesUpkeep = computeAllFacilitiesWeeklyMaintenance(team, stadium);
     const totalMaintenance = stadium.maintenanceCost + totalComplexesUpkeep;
 
@@ -242,9 +249,13 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
 
     const selectedTile = selectedComplex ? COMPLEX_TILES.find(t => t.key === selectedComplex) : null;
     const selectedDetails = selectedComplex ? getComplexDetails(selectedComplex) : null;
+    const selectedRequiredPrestige = selectedDetails && !selectedDetails.isMax ? getComplexPrestigeRequirement(selectedDetails.nextLevel) : 0;
+    const selectedPrestigeLocked = gameMode !== 'FREE' && selectedRequiredPrestige > 0 && prestigeScore < selectedRequiredPrestige;
+    const selectedEngineeringLocked = Boolean(selectedDetails && !selectedDetails.isBuilding && engineeringBusy);
+    const canStartSelectedUpgrade = Boolean(selectedDetails && !selectedDetails.isMax && !selectedDetails.isBuilding && !selectedPrestigeLocked && !selectedEngineeringLocked && balance >= selectedDetails.cost);
 
     const triggerUpgradeFromSheet = () => {
-        if (!selectedComplex || !selectedDetails || selectedDetails.isMax || selectedDetails.isBuilding) return;
+        if (!selectedComplex || !selectedDetails || !canStartSelectedUpgrade) return;
         const cost = selectedDetails.cost;
         const nextLevel = selectedDetails.nextLevel;
         const buildWeeks = selectedDetails.buildWeeks;
@@ -415,7 +426,9 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
             <section className="space-y-2.5">
                 <div className="flex items-center justify-between px-1">
                     <h2 className="text-xs font-black uppercase tracking-wider text-white">Complejos del Club</h2>
-                    <span className="text-xs text-slate-400">Toca un mosaico para ver impacto</span>
+                    <span className="text-xs text-slate-400">
+                        {engineeringBusy ? '1 obra activa · máx. 1 simultánea' : 'Toca un mosaico para ver impacto'}
+                    </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
@@ -502,18 +515,34 @@ export const FinancesStadiumTab: React.FC<FinancesStadiumTabProps> = React.memo(
                                 Complejo al nivel máximo (10/10)
                             </div>
                         ) : (
-                            <button
-                                type="button"
-                                onClick={triggerUpgradeFromSheet}
-                                disabled={balance < selectedDetails.cost}
-                                className={`w-full min-h-[48px] rounded-xl font-black text-xs uppercase tracking-wider transition-colors ${
-                                    balance >= selectedDetails.cost
-                                        ? `${selectedTile.btnClass} cursor-pointer`
-                                        : 'bg-white/5 text-slate-500 border border-white/10 cursor-not-allowed'
-                                }`}
-                            >
-                                Mejorar a Nivel {selectedDetails.nextLevel} ({formatCurrencyShort(selectedDetails.cost)})
-                            </button>
+                            <div className="space-y-2">
+                                {(selectedPrestigeLocked || selectedEngineeringLocked) && (
+                                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-bold text-amber-200">
+                                        <Lock className="w-4 h-4 shrink-0 text-amber-400" />
+                                        <span>
+                                            {selectedEngineeringLocked
+                                                ? 'Capacidad de ingeniería ocupada (máx. 1 complejo en obra simultánea)'
+                                                : `Requiere Prestigio Institucional ≥ ${selectedRequiredPrestige} (actual: ${prestigeScore})`}
+                                        </span>
+                                    </div>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={triggerUpgradeFromSheet}
+                                    disabled={!canStartSelectedUpgrade}
+                                    className={`w-full min-h-[48px] rounded-xl font-black text-xs uppercase tracking-wider transition-colors ${
+                                        canStartSelectedUpgrade
+                                            ? `${selectedTile.btnClass} cursor-pointer`
+                                            : 'bg-white/5 text-slate-400 border border-white/10 cursor-not-allowed'
+                                    }`}
+                                >
+                                    {selectedEngineeringLocked
+                                        ? 'Obra en curso'
+                                        : selectedPrestigeLocked
+                                            ? `Bloqueado · Prestigio ${selectedRequiredPrestige}+`
+                                            : `Mejorar a Nivel ${selectedDetails.nextLevel} (${formatCurrencyShort(selectedDetails.cost)})`}
+                                </button>
+                            </div>
                         )
                     ) : undefined
                 }

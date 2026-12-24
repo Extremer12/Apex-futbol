@@ -22,6 +22,7 @@ type TransferAction = Extract<GameAction,
     | { type: 'REJECT_PLAYER_OFFERS' }
     | { type: 'CLEAR_LOW_OFFERS' }
     | { type: 'REJECT_SPONTANEOUS_OFFERS' }
+    | { type: 'RECORD_NEGOTIATION_LOCKOUT' }
     | { type: 'COUNTER_OFFER' }
     | { type: 'UPDATE_OFFER' }
     | { type: 'SIGN_PLAYER' }
@@ -92,7 +93,10 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const currentBalance = normalizeMonetaryValue(state.finances.balance);
             const saleTaxRate = getTransferSaleTaxRate(state.team.leagueId, finalFee);
             const taxAndSolidarity = Math.round(finalFee * saleTaxRate);
-            const netProceeds = Math.max(0, finalFee - taxAndSolidarity);
+            const baseNetProceeds = Math.max(0, finalFee - taxAndSolidarity);
+            const sellOnPct = Math.max(0, Math.min(25, player.futureSellOnPct || 0));
+            const sellOnDeduction = sellOnPct > 0 ? Math.round(baseNetProceeds * (sellOnPct / 100)) : 0;
+            const netProceeds = Math.max(0, baseNetProceeds - sellOnDeduction);
 
             const playerTable = state.leagueTables[state.team.leagueId] || [];
             const playerPosition = playerTable.find(r => r.teamId === state.team.id)?.position || 10;
@@ -146,9 +150,10 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
 
             // Create news item
             const taxPctLabel = Math.round(saleTaxRate * 100);
+            const sellOnNote = sellOnDeduction > 0 ? ` y ${sellOnPct}% de plusvalía (${formatCurrency(sellOnDeduction)})` : '';
             const retentionNote = retentionRate < 1
-                ? ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% fiscal/federativo y retención del ${Math.round(retentionRate * 100)}% para fichajes (solvencia ${health.grade}).`
-                : ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% de impuestos, agencia y solidaridad.`;
+                ? ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% fiscal/federativo${sellOnNote} y retención del ${Math.round(retentionRate * 100)}% para fichajes (solvencia ${health.grade}).`
+                : ` Neto en caja: ${formatCurrency(netProceeds)} tras ${taxPctLabel}% de impuestos, agencia y solidaridad${sellOnNote}.`;
             const buyerTeamName = offeringTeam?.name || 'Club Exterior';
             const newsItem: NewsItem = {
                 id: `news_${Date.now()}_${player.id}`,
@@ -353,7 +358,7 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
         }
 
         case 'SIGN_PLAYER': {
-            const { player, fee, wage, contractYears, role, signingBonus, forceReserve } = action.payload;
+            const { player, fee, wage, contractYears, role, signingBonus, forceReserve, agentFee = 0, releaseClause, sellOnPct = 0 } = action.payload;
 
             const reserveCapacity = getMaxReserveCapacity(resolveClubFacilities(state.team, state.stadium).youthAcademy.level);
             const regCheck = canRegisterInFirstTeam(
@@ -372,12 +377,12 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
             const negotiatedWage = wage || player.wage || 10000;
             const negotiatedYears = contractYears || 3;
             const normalizedSigningBonus = normalizeMonetaryValue(signingBonus, 0);
-            const totalCashDeducted = fee + normalizedSigningBonus;
+            const normalizedAgentFee = Math.max(0, normalizeMonetaryValue(agentFee, 0));
 
             const sellingClub = state.allTeams.find(t => t.squad.some(p => p.id === player.id));
             const isFreeAgentSigning = !sellingClub && (state.freeAgents || []).some(fa => fa.id === player.id);
             const effectiveFee = isFreeAgentSigning ? 0 : fee;
-            const totalCashDeductedWithFree = effectiveFee + normalizedSigningBonus;
+            const totalCashDeductedWithFree = effectiveFee + normalizedSigningBonus + normalizedAgentFee;
 
             const currentTransferBudget = normalizeMonetaryValue(state.finances.transferBudget);
             const currentBalance = normalizeMonetaryValue(state.finances.balance);
@@ -413,6 +418,9 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 contractYears: negotiatedYears,
                 wage: negotiatedWage,
                 preferredRole: role || player.preferredRole || 'FirstTeam',
+                ...(releaseClause !== undefined ? { releaseClause } : {}),
+                ...(sellOnPct > 0 ? { futureSellOnPct: sellOnPct } : {}),
+                requestedTransfer: false,
                 isTransferListed: false,
                 isUntouchable: false,
                 loan: undefined
@@ -1056,6 +1064,17 @@ export function handleTransferAction(state: GameState, action: TransferAction): 
                 },
                 newsFeed: [newsItem, ...state.newsFeed].slice(0, 20),
                 cinematicQueue: [...(state.cinematicQueue || []), loanBuyCinematic],
+            };
+        }
+
+        case 'RECORD_NEGOTIATION_LOCKOUT': {
+            const { playerId, weeks = 4 } = action.payload;
+            return {
+                ...state,
+                negotiationLockouts: {
+                    ...(state.negotiationLockouts || {}),
+                    [playerId]: state.currentWeek + Math.max(1, weeks),
+                },
             };
         }
 

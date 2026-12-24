@@ -157,7 +157,7 @@ test('Phase 3 Economy — Audited Financial Ledger & Sale Lifting FFP Embargo Im
             id: 'ffp_lifter_sale',
             playerId: starToSell.id,
             offeringTeamId: buyer.id,
-            offerValue: 10_000_000,
+            offerValue: 15_000_000,
             message: 'Oferta salvadora',
         },
     })!;

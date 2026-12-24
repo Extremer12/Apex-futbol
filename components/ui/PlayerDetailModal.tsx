@@ -46,6 +46,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
     const { team: userTeam, squad, youthAcademy, leagueId } = useTeamSlice();
     const gameMode = useGameStore(s => s.gameState?.gameMode);
     const finances = useGameStore(s => s.gameState?.finances);
+    const currentWeek = useGameStore(s => s.gameState?.currentWeek ?? 0);
     const player = livePlayer || initialPlayer;
     const { showToast } = useToast();
 
@@ -90,14 +91,23 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
         setShowRenewalModal(true);
     };
 
+    const talkCooldownLeft = (player.lastMoraleTalkWeek !== undefined && currentWeek >= player.lastMoraleTalkWeek)
+        ? Math.max(0, 6 - (currentWeek - player.lastMoraleTalkWeek))
+        : 0;
+
     const handleMotivationalTalk = () => {
-        if (hasTalked || player.morale === 'Feliz') return;
+        if (hasTalked || talkCooldownLeft > 0 || player.morale === 'Feliz') return;
         dispatch({
             type: 'TALK_TO_PLAYER',
             payload: { playerId: player.id }
         });
         setHasTalked(true);
-        showToast(`Charla mantenida con ${player.name}. Su moral mejoró.`, 'success');
+        showToast(
+            player.requestedTransfer
+                ? `Charla mantenida con ${player.name}. Aún pide salir hasta recuperar protagonismo.`
+                : `Charla mantenida con ${player.name}. Su moral mejoró.`,
+            'success'
+        );
     };
 
     const reserveCapacity = getMaxReserveCapacity(userTeam?.facilities?.youthAcademy?.level ?? 2);
@@ -144,7 +154,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
     const countryMeta = getCountryMeta(nationalityCode);
 
     const canRenew = !hasRenewed && player.contractYears <= 3;
-    const canTalk = !hasTalked && player.morale !== 'Feliz';
+    const canTalk = !hasTalked && talkCooldownLeft === 0 && player.morale !== 'Feliz';
 
     const roleName = player.preferredRole === 'Key' ? 'Jugador Clave'
         : player.preferredRole === 'FirstTeam' ? 'Titular Habitual'
@@ -183,8 +193,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                                 </span>
                             )}
                         </div>
-                        <div className="flex items-center gap-2 mt-1.5 text-[11px]">
+                        <div className="flex items-center gap-2 mt-1.5 text-xs flex-wrap">
                             <span className={`font-bold ${MORALE_COLORS[player.morale]}`}>Moral: {player.morale}</span>
+                            {player.requestedTransfer && (
+                                <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-black uppercase text-xs">
+                                    Pidió salir
+                                </span>
+                            )}
                             <span className="text-slate-600">·</span>
                             <span className={condition >= 75 ? 'text-emerald-400 font-bold' : condition >= 50 ? 'text-amber-400 font-bold' : 'text-rose-400 font-bold'}>
                                 Físico: {condition}%
@@ -364,7 +379,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player: in
                                 }`}
                             >
                                 {hasTalked ? <Check className="w-3.5 h-3.5" /> : <MessageSquare className="w-3.5 h-3.5" />}
-                                <span>{hasTalked ? 'Charla Hecha' : 'Charla Moral'}</span>
+                                <span>
+                                    {hasTalked
+                                        ? 'Charla Hecha'
+                                        : talkCooldownLeft > 0
+                                            ? `Charla (${talkCooldownLeft} sem)`
+                                            : 'Charla Moral'}
+                                </span>
                             </button>
                         </div>
 

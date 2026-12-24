@@ -32,7 +32,7 @@ export type GameAction =
     | { type: 'REJECT_OFFER'; payload: { offerId: string } }
     | { type: 'COUNTER_OFFER'; payload: { offerId: string; counterAmount: number } }
     | { type: 'UPDATE_OFFER'; payload: Offer }
-    | { type: 'SIGN_PLAYER'; payload: { player: Player; fee: number; wage?: number; contractYears?: number; role?: import('../types').SquadRole; signingBonus?: number; forceReserve?: boolean } }
+    | { type: 'SIGN_PLAYER'; payload: { player: Player; fee: number; wage?: number; contractYears?: number; role?: import('../types').SquadRole; signingBonus?: number; forceReserve?: boolean; agentFee?: number; releaseClause?: number; sellOnPct?: number } }
     | { type: 'LOAN_IN_PLAYER'; payload: { player: Player; loanFee: number; wageSharePct: number; optionToBuyFee?: number; forceReserve?: boolean } }
     | { type: 'LOAN_OUT_PLAYER'; payload: { playerId: number; targetTeamId: number; loanFee: number; wageSharePct: number; optionToBuyFee?: number } }
     | { type: 'EXERCISE_LOAN_OPTION'; payload: { playerId: number } }
@@ -45,9 +45,10 @@ export type GameAction =
     | { type: 'REJECT_PLAYER_OFFERS'; payload: { playerId: number } }
     | { type: 'CLEAR_LOW_OFFERS' }
     | { type: 'REJECT_SPONTANEOUS_OFFERS' }
+    | { type: 'RECORD_NEGOTIATION_LOCKOUT'; payload: { playerId: number; weeks?: number } }
     | { type: 'SET_VIEWING_PLAYER'; payload: Player | null }
     | { type: 'SET_CUSTOM_LINEUP'; payload: { formation: string; starterIds: number[]; benchIds?: number[]; autoRotateTired?: boolean } }
-    | { type: 'RENEW_PLAYER_CONTRACT'; payload: { playerId: number; contractYearsBonus: number; wageMultiplier?: number; newWage?: number; role?: import('../types').SquadRole; renewalBonus?: number } }
+    | { type: 'RENEW_PLAYER_CONTRACT'; payload: { playerId: number; contractYearsBonus: number; wageMultiplier?: number; newWage?: number; role?: import('../types').SquadRole; renewalBonus?: number; agentFee?: number; releaseClause?: number } }
     | { type: 'TALK_TO_PLAYER'; payload: { playerId: number } }
     | { type: 'RESPOND_COACH_REQUEST'; payload: { requestId: string; decision: 'PROMISE' | 'DELEGATE' } }
     | { type: 'AWARD_TEAM_BONUS'; payload: { bonusPerPlayer: number } }
@@ -149,6 +150,7 @@ export function gameReducer(state: GameState | null, action: GameAction): GameSt
                 case 'TOGGLE_TRANSFER_LIST':
                 case 'TOGGLE_UNTOUCHABLE':
                 case 'OFFER_PLAYER_TO_CLUBS':
+                case 'RECORD_NEGOTIATION_LOCKOUT':
                     return handleTransferAction(state, action);
 
                 // Staff actions

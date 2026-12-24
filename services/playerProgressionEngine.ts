@@ -1,6 +1,7 @@
 import { LeagueId, Player, Team, TrainingRegime } from '../types';
 import { calculateIntrinsicPlayerValue } from './marketValuation';
 import { getTrainingRegimeMeta } from './trainingRegimeEngine';
+import { getExpectedWage } from '../utils/playerUtils';
 
 export interface PlayerProgressionContext {
     teamTier?: Team['tier'];
@@ -533,20 +534,25 @@ export function processMonthlySquadDevelopment(
 
             let nextMorale = player.morale;
             let nextTransferListed = player.isTransferListed;
+            let nextRequestedTransfer = player.requestedTransfer;
 
-            // Squad Ego & Playing-Time Pressure: high-OVR / Key players benched regularly lose morale & request a move
-            if (team.id === userTeamId && currentWeek >= 12 && !player.isInjured && !player.isSuspended && age <= 32) {
+            // Squad Ego, Wage Lag & Playing-Time Pressure
+            if (team.id === userTeamId && currentWeek >= 8 && !player.isInjured && !player.isSuspended && age <= 33) {
+                const curIdx = Math.max(0, MORALE_STEPS.indexOf(player.morale));
                 const isKeyEgo = player.preferredRole === 'Key' || player.rating >= 83;
                 const isStarterEgo = player.preferredRole === 'FirstTeam' || player.rating >= 79;
+
                 if (isKeyEgo || isStarterEgo) {
                     const expectedMins = currentWeek * (isKeyEgo ? 46 : 34);
-                    const curIdx = Math.max(0, MORALE_STEPS.indexOf(player.morale));
                     if (mins < expectedMins * 0.55) {
                         const dropSteps = mins < expectedMins * 0.30 ? 2 : 1;
                         nextMorale = MORALE_STEPS[Math.max(0, curIdx - dropSteps)];
                         const wantsOut = (nextMorale === 'Enojado' || nextMorale === 'Descontento') && mins < expectedMins * 0.40;
-                        if (wantsOut && !player.isTransferListed) {
-                            nextTransferListed = true;
+                        if (wantsOut) {
+                            if (!player.isTransferListed) nextTransferListed = true;
+                            if (nextMorale === 'Enojado' || mins < expectedMins * 0.25) {
+                                nextRequestedTransfer = true;
+                            }
                         }
                         if (nextMorale === 'Descontento' || nextMorale === 'Enojado') {
                             userBenchComplaints.push({
@@ -554,11 +560,36 @@ export function processMonthlySquadDevelopment(
                                 playerName: player.name,
                                 rating: nextRating,
                                 morale: nextMorale,
-                                requestedTransfer: Boolean(wantsOut && !player.isTransferListed),
+                                requestedTransfer: Boolean(nextRequestedTransfer && !player.requestedTransfer),
                             });
                         }
-                    } else if (mins >= expectedMins * 0.85 && curIdx < 3) {
-                        nextMorale = MORALE_STEPS[Math.min(3, curIdx + 1)];
+                    } else if (mins >= expectedMins * 0.85) {
+                        if (curIdx < 3) nextMorale = MORALE_STEPS[Math.min(3, curIdx + 1)];
+                        if (nextMorale === 'Normal' || nextMorale === 'Contento' || nextMorale === 'Feliz') {
+                            nextRequestedTransfer = false;
+                        }
+                    }
+                }
+
+                // Underpaid star friction (rating >= 80 paid < 58% of fair market wage)
+                if (nextRating >= 80) {
+                    const fairWage = getExpectedWage(player, team.tier, player.preferredRole || 'FirstTeam', team.leagueId);
+                    if ((player.wage || 0) < fairWage * 0.58) {
+                        const wageCurIdx = Math.max(0, MORALE_STEPS.indexOf(nextMorale));
+                        nextMorale = MORALE_STEPS[Math.max(0, wageCurIdx - 1)];
+                        if (nextMorale === 'Enojado') {
+                            nextRequestedTransfer = true;
+                            nextTransferListed = true;
+                        }
+                        if (!userBenchComplaints.some(c => c.playerId === player.id) && (nextMorale === 'Descontento' || nextMorale === 'Enojado')) {
+                            userBenchComplaints.push({
+                                playerId: player.id,
+                                playerName: player.name,
+                                rating: nextRating,
+                                morale: nextMorale,
+                                requestedTransfer: Boolean(nextRequestedTransfer && !player.requestedTransfer),
+                            });
+                        }
                     }
                 }
             }
@@ -568,7 +599,8 @@ export function processMonthlySquadDevelopment(
                 nextValue !== player.value ||
                 nextInSeasonGain !== inSeasonGain ||
                 nextMorale !== player.morale ||
-                nextTransferListed !== player.isTransferListed
+                nextTransferListed !== player.isTransferListed ||
+                nextRequestedTransfer !== player.requestedTransfer
             ) {
                 teamChanged = true;
                 if (team.id === userTeamId && nextRating > player.rating) {
@@ -590,15 +622,42 @@ export function processMonthlySquadDevelopment(
                     inSeasonOvrGain: nextInSeasonGain,
                     morale: nextMorale,
                     isTransferListed: nextTransferListed,
+                    requestedTransfer: nextRequestedTransfer,
                     peakRating: Math.max(player.peakRating ?? 0, nextRating),
                 };
             }
             return player;
         });
 
+        // Dressing room contagion: >= 2 angry players or 1 angry leader (Key / 82+) lowers teammates & team morale
+        let finalSquad = nextSquad;
+        let finalTeamMorale = team.teamMorale;
+        if (team.id === userTeamId) {
+            const angryPlayers = nextSquad.filter(p => p.morale === 'Enojado');
+            const hasAngryLeader = angryPlayers.some(p => p.preferredRole === 'Key' || p.rating >= 82);
+            if (angryPlayers.length >= 2 || hasAngryLeader) {
+                let impacted = 0;
+                finalSquad = nextSquad.map(p => {
+                    if (impacted >= 2) return p;
+                    if (p.morale === 'Feliz' || p.morale === 'Contento') {
+                        impacted++;
+                        teamChanged = true;
+                        const idx = MORALE_STEPS.indexOf(p.morale);
+                        return { ...p, morale: MORALE_STEPS[Math.max(0, idx - 1)] };
+                    }
+                    return p;
+                });
+                const teamIdx = MORALE_STEPS.indexOf(team.teamMorale);
+                if (teamIdx >= 3) {
+                    finalTeamMorale = MORALE_STEPS[teamIdx - 1];
+                    teamChanged = true;
+                }
+            }
+        }
+
         if (teamChanged) {
             modifiedTeamIds.push(team.id);
-            return { ...team, squad: nextSquad };
+            return { ...team, squad: finalSquad, teamMorale: finalTeamMorale };
         }
         return team;
     });

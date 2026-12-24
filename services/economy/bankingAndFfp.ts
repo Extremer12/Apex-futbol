@@ -125,25 +125,25 @@ export const applyDynastyWageInflation = (
     leagueId?: string
 ): { updatedTeam: Team; inflationPct: number } => {
     const scale = getRegionalFinancialScale(leagueId || team.leagueId);
-    const surplusThreshold = 60_000_000 * scale;
+    const surplusThreshold = 42_000_000 * scale;
     const trophiesCount = team.trophyCabinet?.length || 0;
 
     let inflationPct = 0;
     if (balance > surplusThreshold * 3) {
-        inflationPct += 0.08;
+        inflationPct += 0.09;
     } else if (balance > surplusThreshold * 1.5) {
-        inflationPct += 0.05;
+        inflationPct += 0.055;
     } else if (balance > surplusThreshold) {
-        inflationPct += 0.025;
+        inflationPct += 0.03;
     }
 
     if (trophiesCount >= 6) {
-        inflationPct += 0.05;
+        inflationPct += 0.06;
     } else if (trophiesCount >= 3) {
-        inflationPct += 0.025;
+        inflationPct += 0.03;
     }
 
-    inflationPct = Math.min(0.14, inflationPct);
+    inflationPct = Math.min(0.15, inflationPct);
     if (inflationPct <= 0 || !team.squad?.length) {
         return { updatedTeam: team, inflationPct: 0 };
     }

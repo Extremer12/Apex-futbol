@@ -621,6 +621,7 @@ export function startNewSeason(currentState: GameState): GameState {
         youthAcademy: updatedAcademy,
         freeAgents: updatedFreeAgents,
         incomingOffers: [],
+        negotiationLockouts: {},
         season: newSeasonYear,
         currentDate: newDate,
         currentWeek: 0,

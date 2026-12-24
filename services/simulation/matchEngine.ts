@@ -290,7 +290,7 @@ export const getTeamStatsFromSquad = (
         const condMult = getConditionMultiplier(p.condition ?? 100);
         const consecutive = p.consecutiveMatches ?? 0;
         const overloadPenalty = consecutive >= 5 ? 3.2 : consecutive >= 3 ? 1.5 : 0;
-        const egoPenalty = p.morale === 'Enojado' ? 2.2 : p.morale === 'Descontento' ? 1.0 : 0;
+        const egoPenalty = p.morale === 'Enojado' ? 3.8 : p.morale === 'Descontento' ? 1.8 : 0;
         const pEff = Math.max(25, baseFit * condMult - overloadPenalty - egoPenalty);
 
         if (slotPos === 'DEL') attRatings.push(pEff);

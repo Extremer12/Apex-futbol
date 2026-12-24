@@ -1,32 +1,23 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Player, Team, SquadRole, GameMode, GameState } from '../../../types';
+import React, { useMemo, useState } from 'react';
+import { GameMode, GameState, Player, SquadRole, Team } from '../../../types';
 import { Modal } from '../../ui/Modal';
-import { 
-    Check, 
-    Building2, 
-    FileText, 
-    PenTool, 
-    UserCheck, 
-    DollarSign, 
-    Calendar, 
-    Star, 
-    TrendingUp, 
-    AlertCircle,
-    ArrowRight
-} from 'lucide-react';
+import { AlertCircle, Check, Minus, PenTool, Plus } from 'lucide-react';
 import { PlayerPhoto, TeamLogo } from '../../../data/teams/helpers';
-import { 
-    formatCurrency, 
-    formatWeeklyWage, 
-    formatTransferFee, 
-    normalizeMonetaryValue 
-} from '../../../utils';
-import { getExpectedWage, getPlayerAge } from '../../../utils/playerUtils';
-import { 
-    generateTransferNegotiationResponse, 
-    generatePlayerContractNegotiationResponse,
-    getEstimatedClubDemand
-} from '../../../services/gameLogic';
+import { formatCurrency, formatTransferFee, formatWeeklyWage, normalizeMonetaryValue } from '../../../utils';
+import { getExpectedWage, getPlayerAge, getPlayerPotential, getPlayerReleaseClause } from '../../../utils/playerUtils';
+import { generatePlayerContractNegotiationResponse, generateTransferNegotiationResponse } from '../../../services/gameLogic';
+import {
+    RELEASE_CLAUSE_OPTIONS,
+    SELL_ON_OPTIONS,
+    type ReleaseClauseTier,
+    type SellOnOption,
+    computeAgentFee,
+    computeReleaseClauseAmount,
+    computeSellOnDiscountPct,
+    getClubStanceInfo,
+    getDynamicSigningBonusPresets,
+    getEstimatedClubDemandV2,
+} from '../../../services/negotiationEngine';
 import { computeSuggestedLoanTerms, evaluateLoanProposal } from '../../../services/loanService';
 import { evaluateTransferAttractiveness } from '../../../services/transferAttractiveness';
 
@@ -47,6 +38,9 @@ interface TransferNegotiationModalProps {
         contractYears: number;
         role: SquadRole;
         signingBonus: number;
+        agentFee?: number;
+        releaseClause?: number;
+        sellOnPct?: number;
     }) => void;
     onFinalizeLoan?: (payload: {
         player: Player;
@@ -54,14 +48,38 @@ interface TransferNegotiationModalProps {
         wageSharePct: number;
         optionToBuyFee?: number;
     }) => void;
+    onLockout?: (playerId: number, weeks?: number) => void;
     onClose: () => void;
 }
 
-const roleDetails: Record<SquadRole, { label: string; badge: string; desc: string }> = {
-    Key: { label: 'Jugador Clave', badge: 'Estrella', desc: 'Líder indiscutible del proyecto' },
-    FirstTeam: { label: 'Titular Habitual', badge: 'Titular', desc: 'Participación regular en el once inicial' },
-    Rotation: { label: 'Rotación', badge: 'Recambio', desc: 'Minutos repartidos y alternativas tácticas' },
-    Prospect: { label: 'Joven Promesa', badge: 'Futuro', desc: 'Desarrollo progresivo en el club' }
+const ROLE_LABELS: Array<{ id: SquadRole; label: string }> = [
+    { id: 'Key', label: 'Clave' },
+    { id: 'FirstTeam', label: 'Titular' },
+    { id: 'Rotation', label: 'Rotación' },
+    { id: 'Prospect', label: 'Promesa' },
+];
+
+const sliderStyle = (val: number, min: number, max: number, color = '#d4af37'): React.CSSProperties => ({
+    ['--attr-min' as string]: min,
+    ['--attr-max' as string]: max,
+    ['--control-value' as string]: Math.min(max, Math.max(min, val)),
+    ['--slider-fill-color' as string]: color,
+});
+
+const PatienceMeter: React.FC<{ value: number; label: string }> = ({ value, label }) => {
+    const tone = value >= 65 ? 'bg-emerald-400' : value >= 35 ? 'bg-amber-400' : 'bg-rose-500';
+    const textTone = value >= 65 ? 'text-emerald-300' : value >= 35 ? 'text-amber-300' : 'text-rose-300';
+    return (
+        <div className="flex flex-col items-end gap-1 shrink-0 min-w-[96px]">
+            <div className="flex items-center justify-between w-full gap-2 text-xs font-bold leading-none">
+                <span className="text-slate-400">{label}</span>
+                <span className={`tabular-nums font-black ${textTone}`}>{value}%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div className={`h-full rounded-full transition-all duration-300 ${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+            </div>
+        </div>
+    );
 };
 
 export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> = React.memo(({
@@ -76,32 +94,50 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     committedWages = 0,
     onFinalizeSigning,
     onFinalizeLoan,
-    onClose
+    onLockout,
+    onClose,
 }) => {
-    // Normalization
     const normPlayerValue = useMemo(() => normalizeMonetaryValue(negotiatingPlayer.value, 1_000_000), [negotiatingPlayer.value]);
     const normBudget = useMemo(() => normalizeMonetaryValue(transferBudget, 0), [transferBudget]);
     const normBalance = useMemo(() => normalizeMonetaryValue(clubBalance, 0), [clubBalance]);
     const isFreeMode = gameMode === 'FREE';
     const maxAvailableCash = isFreeMode ? normBalance : Math.min(normBudget, normBalance);
-
     const isFreeAgent = !sellingTeam;
 
-    // Target estimated fee from selling club
-    const estimatedDemand = useMemo(() => {
-        if (isFreeAgent) return 0;
-        return getEstimatedClubDemand(negotiatingPlayer, myTeam);
-    }, [negotiatingPlayer, myTeam, isFreeAgent]);
+    const releaseClauseValue = useMemo(() => normalizeMonetaryValue(getPlayerReleaseClause(negotiatingPlayer)), [negotiatingPlayer]);
+    const stanceInfo = useMemo(() => getClubStanceInfo(negotiatingPlayer, myTeam, sellingTeam), [negotiatingPlayer, myTeam, sellingTeam]);
+    const estimatedDemand = useMemo(() => (isFreeAgent ? 0 : getEstimatedClubDemandV2(negotiatingPlayer, myTeam, sellingTeam)), [negotiatingPlayer, myTeam, sellingTeam, isFreeAgent]);
 
-    // Mode: Transfer purchase vs 1-season Loan
+    const attractiveness = useMemo(() => evaluateTransferAttractiveness({
+        player: negotiatingPlayer,
+        buyingTeam: myTeam,
+        sellingTeam,
+        gameState,
+        gameMode,
+    }), [negotiatingPlayer, myTeam, sellingTeam, gameState, gameMode]);
+
     const [dealMode, setDealMode] = useState<'transfer' | 'loan'>('transfer');
-    const loanTerms = useMemo(
-        () => computeSuggestedLoanTerms(negotiatingPlayer, myTeam, sellingTeam),
-        [negotiatingPlayer, myTeam, sellingTeam]
-    );
+    const [step, setStep] = useState<1 | 2 | 3>(() => (isFreeAgent ? 2 : 1));
+
+    // Step 1: Club transfer
+    const [offerFee, setOfferFee] = useState<number>(() => (isFreeAgent ? 0 : Math.min(Math.max(100_000, maxAvailableCash), estimatedDemand)));
+    const [sellOnPct, setSellOnPct] = useState<SellOnOption>(0);
+    const [clubPatience, setClubPatience] = useState<number>(stanceInfo.startingPatience);
+    const [clubAttempts, setClubAttempts] = useState(0);
+    const [isClubEvaluating, setIsClubEvaluating] = useState(false);
+    const [agreedFee, setAgreedFee] = useState<number | null>(() => (isFreeAgent ? 0 : null));
+    const [clubFeedback, setClubFeedback] = useState<{
+        status: 'idle' | 'accepted' | 'counter' | 'rejected';
+        message: string;
+        counterFee?: number;
+        counterSellOnPct?: SellOnOption;
+    }>({ status: isFreeAgent ? 'accepted' : 'idle', message: '' });
+
+    // Step 1 (Loan)
+    const loanTerms = useMemo(() => computeSuggestedLoanTerms(negotiatingPlayer, myTeam, sellingTeam), [negotiatingPlayer, myTeam, sellingTeam]);
     const [loanFee, setLoanFee] = useState<number>(() => loanTerms.recommendedLoanFee);
     const [wageSharePct, setWageSharePct] = useState<number>(() => loanTerms.recommendedWageSharePct);
-    const [includeOptionClause, setIncludeOptionClause] = useState<boolean>(false);
+    const [includeOptionClause, setIncludeOptionClause] = useState(false);
     const [optionBuyFee, setOptionBuyFee] = useState<number>(() => loanTerms.recommendedOptionFee);
     const [loanFeedback, setLoanFeedback] = useState<{
         status: 'idle' | 'accepted' | 'counter' | 'rejected';
@@ -111,39 +147,27 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
         counterOptionFee?: number;
     }>({ status: 'idle', message: '' });
 
-    // Stage: 1 = Club Fee, 2 = Player Contract, 3 = Final Confirmation
-    const [step, setStep] = useState<1 | 2 | 3>(() => (isFreeAgent ? 2 : 1));
-
-    // Step 1: Club Fee State
-    const [offerFee, setOfferFee] = useState<number>(() => (isFreeAgent ? 0 : Math.min(maxAvailableCash, estimatedDemand)));
-    const [clubAttempts, setClubAttempts] = useState(0);
-    const [isClubEvaluating, setIsClubEvaluating] = useState(false);
-    const [clubFeedback, setClubFeedback] = useState<{
-        status: 'idle' | 'accepted' | 'counter' | 'rejected';
-        message: string;
-        counterFee?: number;
-    }>({ status: isFreeAgent ? 'accepted' : 'idle', message: isFreeAgent ? 'Agente libre sin club: negociación directa por €0 de traspaso.' : '' });
-    const [agreedFee, setAgreedFee] = useState<number | null>(() => (isFreeAgent ? 0 : null));
-
-    // Step 2: Contract State
-    const attractiveness = useMemo(() => evaluateTransferAttractiveness({
-        player: negotiatingPlayer,
-        buyingTeam: myTeam,
-        sellingTeam,
-        gameState,
-        gameMode,
-    }), [negotiatingPlayer, myTeam, sellingTeam, gameState, gameMode]);
-
-    const expectedWage = useMemo(() => {
-        const base = getExpectedWage(negotiatingPlayer, myTeam.tier, 'FirstTeam', myTeam.leagueId);
-        return Math.round((base * attractiveness.wageMultiplier) / 500) * 500;
-    }, [negotiatingPlayer, myTeam.tier, myTeam.leagueId, attractiveness.wageMultiplier]);
-
-    const [offeredWage, setOfferedWage] = useState<number>(() => expectedWage);
+    // Step 2: Contract terms
     const [offeredYears, setOfferedYears] = useState<number>(3);
-    const [offeredRole, setOfferedRole] = useState<SquadRole>('FirstTeam');
+    const [offeredRole, setOfferedRole] = useState<SquadRole>(attractiveness.requiresKeyRole ? 'FirstTeam' : 'FirstTeam');
+    const [releaseClauseTier, setReleaseClauseTier] = useState<ReleaseClauseTier>('standard');
+
+    const clauseOption = RELEASE_CLAUSE_OPTIONS.find(o => o.id === releaseClauseTier) || RELEASE_CLAUSE_OPTIONS[1];
+    const expectedWage = useMemo(() => {
+        const base = getExpectedWage(negotiatingPlayer, myTeam.tier, offeredRole, myTeam.leagueId);
+        return Math.max(1_000, Math.round((base * attractiveness.wageMultiplier * (1 + clauseOption.wageImpactPct)) / 500) * 500);
+    }, [negotiatingPlayer, myTeam.tier, myTeam.leagueId, offeredRole, attractiveness.wageMultiplier, clauseOption.wageImpactPct]);
+
+    const [offeredWage, setOfferedWage] = useState<number>(() => {
+        const base = getExpectedWage(negotiatingPlayer, myTeam.tier, 'FirstTeam', myTeam.leagueId);
+        return Math.max(1_000, Math.round((base * attractiveness.wageMultiplier) / 500) * 500);
+    });
+    const bonusPresets = useMemo(() => getDynamicSigningBonusPresets(expectedWage), [expectedWage]);
     const [offeredBonus, setOfferedBonus] = useState<number>(0);
+    const [agentPatience, setAgentPatience] = useState<number>(100);
+    const [agentAttempts, setAgentAttempts] = useState(0);
     const [isAgentEvaluating, setIsAgentEvaluating] = useState(false);
+    const [isContractAgreed, setIsContractAgreed] = useState(false);
     const [agentFeedback, setAgentFeedback] = useState<{
         status: 'idle' | 'accepted' | 'counter' | 'rejected';
         message: string;
@@ -151,26 +175,59 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
         counterYears?: number;
         counterBonus?: number;
     }>({ status: 'idle', message: '' });
-    const [isContractAgreed, setIsContractAgreed] = useState(false);
 
-    // Handle Club Offer Submission
+    const sellOnDiscountPct = computeSellOnDiscountPct(negotiatingPlayer, sellOnPct);
+    const discountedDemand = Math.round((estimatedDemand * (1 - sellOnDiscountPct / 100)) / 100_000) * 100_000;
+    const feeStep = normPlayerValue < 2_000_000 ? 100_000 : normPlayerValue < 15_000_000 ? 250_000 : 1_000_000;
+    const feeMin = Math.max(100_000, Math.round((normPlayerValue * 0.45) / 100_000) * 100_000);
+    const feeMax = Math.max(feeMin + feeStep * 2, Math.round(Math.max(maxAvailableCash, releaseClauseValue, estimatedDemand * 1.35) / 100_000) * 100_000);
+
+    const wageStep = expectedWage >= 50_000 ? 5_000 : expectedWage >= 12_000 ? 2_000 : 1_000;
+    const wageMin = Math.max(1_000, Math.round((expectedWage * 0.55) / 500) * 500);
+    const wageMax = Math.max(wageMin + wageStep * 4, Math.round((expectedWage * 1.65) / 500) * 500);
+    const wageMargin = wageBudget !== undefined ? Math.max(0, wageBudget - committedWages) : undefined;
+
+    const agentFee = useMemo(() => computeAgentFee({
+        player: negotiatingPlayer,
+        wage: offeredWage,
+        signingBonus: offeredBonus,
+        isFreeAgent,
+        isRenewal: false,
+    }), [negotiatingPlayer, offeredWage, offeredBonus, isFreeAgent]);
+
+    const releaseClauseAmount = useMemo(
+        () => computeReleaseClauseAmount(negotiatingPlayer, releaseClauseTier),
+        [negotiatingPlayer, releaseClauseTier]
+    );
+
+    const totalOutlay = (agreedFee ?? offerFee) + offeredBonus + agentFee;
+    const withinTransferCap = isFreeMode || totalOutlay <= normBudget;
+    const withinWageCap = isFreeMode || wageBudget === undefined || committedWages + offeredWage <= wageBudget;
+    const canAffordFee = offerFee <= normBalance && (isFreeMode || offerFee <= normBudget);
+    const canAffordTotal = totalOutlay <= normBalance && withinTransferCap && withinWageCap;
+
+    const activePatience = step === 1 ? clubPatience : agentPatience;
+    const activePatienceLabel = step === 1 ? 'Club' : 'Agente';
+
     const handleSendClubOffer = async () => {
         if (!sellingTeam) return;
         setIsClubEvaluating(true);
-        const newAttempts = clubAttempts + 1;
-        setClubAttempts(newAttempts);
+        const nextAttempts = clubAttempts + 1;
+        setClubAttempts(nextAttempts);
 
         const res = await generateTransferNegotiationResponse(
             negotiatingPlayer,
             offerFee,
             myTeam,
             sellingTeam,
-            newAttempts,
+            nextAttempts,
             gameMode,
-            gameState
+            gameState,
+            { sellOnPct, currentPatience: clubPatience }
         );
-
         setIsClubEvaluating(false);
+        const nextP = res.patienceRemaining ?? clubPatience;
+        setClubPatience(nextP);
 
         if (res.decision === 'accepted') {
             setAgreedFee(offerFee);
@@ -178,31 +235,31 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
             setStep(2);
         } else if (res.decision === 'rejected') {
             setClubFeedback({ status: 'rejected', message: res.message });
+            if (nextP <= 0) onLockout?.(negotiatingPlayer.id, 4);
         } else {
-            const counter = res.counterOffer || estimatedDemand;
             setClubFeedback({
                 status: 'counter',
                 message: res.message,
-                counterFee: counter
+                counterFee: res.counterOffer ?? discountedDemand,
+                counterSellOnPct: res.counterSellOnPct,
             });
         }
     };
 
-    // Quick Accept Club Counter
     const handleAcceptClubCounter = () => {
         if (!clubFeedback.counterFee) return;
-        setOfferFee(clubFeedback.counterFee);
-        setAgreedFee(clubFeedback.counterFee);
-        setClubFeedback({
-            status: 'accepted',
-            message: `Acuerdo alcanzado por ${formatCurrency(clubFeedback.counterFee)}.`
-        });
+        const cFee = clubFeedback.counterFee;
+        setOfferFee(cFee);
+        if (clubFeedback.counterSellOnPct !== undefined) setSellOnPct(clubFeedback.counterSellOnPct);
+        setAgreedFee(cFee);
+        setClubFeedback({ status: 'accepted', message: `Acuerdo por ${formatCurrency(cFee)}.` });
         setStep(2);
     };
 
-    // Handle Agent Contract Submission
     const handleSendAgentOffer = async () => {
         setIsAgentEvaluating(true);
+        const nextAttempts = agentAttempts + 1;
+        setAgentAttempts(nextAttempts);
 
         const res = await generatePlayerContractNegotiationResponse(
             negotiatingPlayer,
@@ -212,10 +269,16 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
             offeredBonus,
             myTeam,
             gameMode,
-            { gameState }
+            {
+                gameState,
+                releaseClauseTier,
+                currentPatience: agentPatience,
+                attempts: nextAttempts,
+            }
         );
-
         setIsAgentEvaluating(false);
+        const nextP = res.patienceRemaining ?? agentPatience;
+        setAgentPatience(nextP);
 
         if (res.decision === 'accepted') {
             setIsContractAgreed(true);
@@ -223,44 +286,35 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
             setStep(3);
         } else if (res.decision === 'rejected') {
             setAgentFeedback({ status: 'rejected', message: res.message });
+            if (nextP <= 0) onLockout?.(negotiatingPlayer.id, 4);
         } else {
-            const counter = res.counterOffer;
             setAgentFeedback({
                 status: 'counter',
                 message: res.message,
-                counterWage: counter?.wage,
-                counterYears: counter?.contractYears,
-                counterBonus: counter?.signingBonus
+                counterWage: res.counterOffer?.wage,
+                counterYears: res.counterOffer?.contractYears,
+                counterBonus: res.counterOffer?.signingBonus,
             });
         }
     };
 
-    // Quick Accept Agent Counter
     const handleAcceptAgentCounter = () => {
         if (!agentFeedback.counterWage) return;
         setOfferedWage(agentFeedback.counterWage);
         if (agentFeedback.counterYears) setOfferedYears(agentFeedback.counterYears);
         if (agentFeedback.counterBonus !== undefined) setOfferedBonus(agentFeedback.counterBonus);
         setIsContractAgreed(true);
-        setAgentFeedback({
-            status: 'accepted',
-            message: 'Términos del representante aceptados. Listos para la firma.'
-        });
+        setAgentFeedback({ status: 'accepted', message: 'Condiciones aceptadas.' });
         setStep(3);
     };
 
-    // Handle Loan Proposal Submission
     const handleSendLoanOffer = () => {
         if (!sellingTeam) return;
         const res = evaluateLoanProposal(
             negotiatingPlayer,
             myTeam,
             sellingTeam,
-            {
-                loanFee,
-                wageSharePct,
-                optionToBuyFee: includeOptionClause ? optionBuyFee : undefined
-            },
+            { loanFee, wageSharePct, optionToBuyFee: includeOptionClause ? optionBuyFee : undefined },
             gameMode,
             gameState
         );
@@ -274,16 +328,9 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
     };
 
     const handleConfirmLoan = (feeVal = loanFee, shareVal = wageSharePct, optVal = includeOptionClause ? optionBuyFee : undefined) => {
-        if (!onFinalizeLoan) return;
-        onFinalizeLoan({
-            player: negotiatingPlayer,
-            loanFee: feeVal,
-            wageSharePct: shareVal,
-            optionToBuyFee: optVal,
-        });
+        onFinalizeLoan?.({ player: negotiatingPlayer, loanFee: feeVal, wageSharePct: shareVal, optionToBuyFee: optVal });
     };
 
-    // Finalize
     const handleExecuteSigning = () => {
         if (agreedFee === null) return;
         onFinalizeSigning({
@@ -292,301 +339,241 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
             wage: offeredWage,
             contractYears: offeredYears,
             role: offeredRole,
-            signingBonus: offeredBonus
+            signingBonus: offeredBonus,
+            agentFee,
+            releaseClause: releaseClauseAmount,
+            sellOnPct,
         });
     };
 
-    // Probability & Gauge indicators
-    const clubFeeRatio = offerFee / Math.max(1, estimatedDemand);
-    const wageRatio = offeredWage / Math.max(1, expectedWage);
-    const totalOutlay = (agreedFee ?? offerFee) + offeredBonus;
-    const withinTransferCap = isFreeMode || totalOutlay <= normBudget;
-    const withinWageCap = isFreeMode || wageBudget === undefined || (committedWages + offeredWage <= wageBudget);
-    const canAffordFee = offerFee <= normBalance && (isFreeMode || offerFee <= normBudget);
-    const canAffordTotal = totalOutlay <= normBalance && withinTransferCap && withinWageCap;
+    const statusBadgeClass = attractiveness.status === 'interested'
+        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+        : attractiveness.status === 'convincible'
+            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+            : 'bg-rose-500/15 text-rose-300 border-rose-500/30';
 
     return (
-        <Modal
-            isOpen
-            onClose={onClose}
-            title={`Negociación: ${negotiatingPlayer.name}`}
-            maxWidth="max-w-2xl"
-            hideHeader
-        >
-            <div className="w-full bg-[#0B0F19] overflow-hidden flex flex-col select-none">
-                {/* 1. PRESIDENTIAL HEADER & PLAYER OVERVIEW */}
-                <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900/90 via-[#0E1424] to-slate-900/90 border-b border-white/10 flex items-center justify-between gap-3 pr-12">
+        <Modal isOpen onClose={onClose} title={`Negociación: ${negotiatingPlayer.name}`} maxWidth="max-w-xl" hideHeader>
+            <div className="w-full bg-[#0B0F19] text-white select-none">
+                {/* 1. Broadcast Scoreboard Header */}
+                <div className="px-4 sm:px-5 pt-4 pb-3.5 pr-12 border-b border-white/10 bg-[#0F1523] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                        <PlayerPhoto player={negotiatingPlayer} className="w-12 h-12 rounded-2xl border border-white/20 shrink-0 shadow-md" />
+                        <PlayerPhoto player={negotiatingPlayer} className="w-12 h-12 rounded-xl border border-white/15 shrink-0" />
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                                <h1 className="text-base sm:text-lg font-black text-white truncate">{negotiatingPlayer.name}</h1>
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-[var(--apex-gold)]/20 text-[var(--apex-gold)] border border-[var(--apex-gold)]/30 shrink-0">
-                                    {negotiatingPlayer.position}
+                                <h2 className="text-base font-black text-white truncate">{negotiatingPlayer.name}</h2>
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--apex-gold)]/20 text-[var(--apex-gold)] border border-[var(--apex-gold)]/30 text-xs font-black tabular-nums shrink-0">
+                                    {negotiatingPlayer.rating}
                                 </span>
                             </div>
-                            <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-400 truncate">
-                                <span>{getPlayerAge(negotiatingPlayer)} años</span>
-                                <span>•</span>
+                            <div className="flex items-center gap-1.5 text-xs text-slate-300 mt-0.5 truncate">
+                                <span className="font-bold">{negotiatingPlayer.position}</span>
+                                <span className="text-slate-600">·</span>
+                                <span className="tabular-nums">{getPlayerAge(negotiatingPlayer)}a</span>
+                                <span className="text-slate-600">·</span>
+                                <span className="tabular-nums text-sky-300 font-bold">POT {getPlayerPotential(negotiatingPlayer)}</span>
                                 {sellingTeam && (
                                     <>
-                                        <div className="w-3.5 h-3.5 shrink-0 inline-flex">
-                                            <TeamLogo team={sellingTeam} />
-                                        </div>
-                                        <span className="truncate">{sellingTeam.name}</span>
-                                        <span>•</span>
+                                        <span className="text-slate-600">·</span>
+                                        <span className="w-3.5 h-3.5 inline-flex shrink-0"><TeamLogo team={sellingTeam} /></span>
+                                        <span className="truncate">{sellingTeam.shortName || sellingTeam.name}</span>
                                     </>
                                 )}
-                                <span>Tasación: <strong className="text-emerald-400">{formatTransferFee(normPlayerValue)}</strong></span>
                             </div>
                         </div>
                     </div>
+
+                    {dealMode === 'transfer' && (
+                        <PatienceMeter value={activePatience} label={activePatienceLabel} />
+                    )}
                 </div>
 
-                {/* 2. PROGRESS STEPPER */}
-                <div className="px-4 py-2.5 bg-black/40 border-b border-white/5 flex items-center justify-between text-xs font-bold">
-                    <button
-                        onClick={() => { if (!isFreeAgent) setStep(1); }}
-                        disabled={isFreeAgent}
-                        className={`flex items-center gap-1.5 transition-colors ${
-                            isFreeAgent ? 'text-emerald-400 cursor-default' : step === 1 ? 'text-[var(--apex-gold)] font-black cursor-pointer' : agreedFee !== null ? 'text-emerald-400 cursor-pointer' : 'text-slate-500 cursor-pointer'
-                        }`}
-                    >
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                            agreedFee !== null ? 'bg-emerald-500/20 text-emerald-400' : step === 1 ? 'bg-[var(--apex-gold)] text-black' : 'bg-white/10'
-                        }`}>
-                            {agreedFee !== null ? <Check className="w-3 h-3 stroke-[3]" /> : '1'}
-                        </span>
-                        <span>{isFreeAgent ? '1. Libre (€0)' : '1. Traspaso Club'}</span>
-                    </button>
-
-                    <div className={`w-8 h-px ${agreedFee ? 'bg-emerald-500/50' : 'bg-white/10'}`} />
-
-                    <button
-                        onClick={() => { if (agreedFee !== null) setStep(2); }}
-                        disabled={agreedFee === null}
-                        className={`flex items-center gap-1.5 transition-colors ${
-                            agreedFee === null ? 'opacity-40 cursor-not-allowed' : step === 2 ? 'text-[var(--apex-gold)] font-black cursor-pointer' : isContractAgreed ? 'text-emerald-400 cursor-pointer' : 'text-slate-400 cursor-pointer'
-                        }`}
-                    >
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                            isContractAgreed ? 'bg-emerald-500/20 text-emerald-400' : step === 2 ? 'bg-[var(--apex-gold)] text-black' : 'bg-white/10'
-                        }`}>
-                            {isContractAgreed ? <Check className="w-3 h-3 stroke-[3]" /> : '2'}
-                        </span>
-                        <span>2. Contrato</span>
-                    </button>
-
-                    <div className={`w-8 h-px ${isContractAgreed ? 'bg-emerald-500/50' : 'bg-white/10'}`} />
-
-                    <button
-                        onClick={() => { if (agreedFee !== null && isContractAgreed) setStep(3); }}
-                        disabled={!isContractAgreed}
-                        className={`flex items-center gap-1.5 transition-colors ${
-                            !isContractAgreed ? 'opacity-40 cursor-not-allowed' : step === 3 ? 'text-emerald-400 font-black cursor-pointer' : 'text-slate-400 cursor-pointer'
-                        }`}
-                    >
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-                            step === 3 ? 'bg-emerald-500 text-black' : 'bg-white/10'
-                        }`}>
-                            <PenTool className="w-2.5 h-2.5" />
-                        </span>
-                        <span>3. Firma</span>
-                    </button>
+                {/* 2. Symmetrical 3-Step Bar */}
+                <div className="grid grid-cols-3 border-b border-white/10 bg-black/30 text-xs font-bold">
+                    {([
+                        { id: 1 as const, label: isFreeAgent ? 'Libre' : '1. Club', done: agreedFee !== null, disabled: isFreeAgent },
+                        { id: 2 as const, label: '2. Contrato', done: isContractAgreed, disabled: agreedFee === null },
+                        { id: 3 as const, label: '3. Cierre', done: false, disabled: !isContractAgreed },
+                    ]).map(item => {
+                        const active = step === item.id;
+                        return (
+                            <button
+                                key={item.id}
+                                type="button"
+                                disabled={item.disabled}
+                                onClick={() => !item.disabled && setStep(item.id)}
+                                className={`h-10 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                                    active
+                                        ? 'border-[var(--apex-gold)] text-[var(--apex-gold)] font-black'
+                                        : item.done
+                                            ? 'border-emerald-500/60 text-emerald-300 cursor-pointer'
+                                            : 'border-transparent text-slate-400 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed'
+                                }`}
+                            >
+                                {item.done && !active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                <span>{item.label}</span>
+                            </button>
+                        );
+                    })}
                 </div>
 
-                {/* 3. STEP CONTENT */}
-                <div className="p-4 sm:p-6 space-y-4">
-                    {/* Player Sporting Interest Banner */}
-                    <div className={`rounded-xl border px-3.5 py-2.5 flex items-start justify-between gap-3 ${
-                        attractiveness.status === 'interested'
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                            : attractiveness.status === 'convincible'
-                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                            : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                    }`}>
-                        <div className="space-y-0.5 min-w-0">
-                            <span className="text-xs font-black uppercase tracking-wider block">
-                                {attractiveness.badgeLabel}
-                            </span>
-                            <p className="text-xs text-slate-200 leading-relaxed">
-                                {attractiveness.reason}
-                            </p>
-                        </div>
-                        <span className="text-xs font-black px-2 py-0.5 rounded bg-black/30 border border-white/10 shrink-0 tabular-nums">
-                            Atractivo {attractiveness.projectAppeal}/100
+                {/* 3. Body */}
+                <div className="p-4 sm:p-5 space-y-4">
+                    {/* Compact Status Strip */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className={`px-2.5 py-1 rounded-lg border font-bold ${statusBadgeClass}`}>
+                            {attractiveness.badgeLabel} · {attractiveness.projectAppeal}/100
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-bold">
+                            {isFreeAgent ? 'Agente libre' : stanceInfo.label}
                         </span>
                     </div>
 
-                    {/* Deal Mode Switcher (Transfer vs 1-season Loan) */}
-                    {!isFreeAgent && onFinalizeLoan && (
-                        <fieldset className="p-1 rounded-xl bg-white/5 border border-white/10 grid grid-cols-2 gap-1">
-                            <legend className="sr-only">Modalidad de negociación</legend>
+                    {/* Deal Mode Switch (Transfer vs Loan) */}
+                    {!isFreeAgent && onFinalizeLoan && step === 1 && (
+                        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/5 border border-white/10">
                             <button
                                 type="button"
                                 onClick={() => setDealMode('transfer')}
-                                aria-pressed={dealMode === 'transfer'}
                                 className={`h-9 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer transition-colors ${
-                                    dealMode === 'transfer'
-                                        ? 'bg-white text-slate-950'
-                                        : 'text-slate-400 hover:text-white'
+                                    dealMode === 'transfer' ? 'bg-white text-slate-950' : 'text-slate-300 hover:text-white'
                                 }`}
                             >
-                                Compra Definitiva
+                                Traspaso
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setDealMode('loan')}
-                                aria-pressed={dealMode === 'loan'}
                                 className={`h-9 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer transition-colors ${
-                                    dealMode === 'loan'
-                                        ? 'bg-[var(--apex-gold)] text-slate-950'
-                                        : 'text-slate-400 hover:text-white'
+                                    dealMode === 'loan' ? 'bg-[var(--apex-gold)] text-slate-950' : 'text-slate-300 hover:text-white'
                                 }`}
                             >
-                                Pedir Cesión (1 Temp.)
+                                Cesión (1 año)
                             </button>
-                        </fieldset>
+                        </div>
                     )}
 
-                    {/* LOAN PROPOSAL VIEW */}
-                    {!isFreeAgent && dealMode === 'loan' ? (
+                    {/* LOAN VIEW */}
+                    {!isFreeAgent && dealMode === 'loan' && step === 1 ? (
                         <div className="space-y-4">
                             {!loanTerms.isLoanEligible ? (
-                                <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3">
-                                    <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
-                                    <p className="text-xs text-amber-200 font-semibold">{loanTerms.reason}</p>
+                                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs text-amber-200 font-semibold">
+                                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+                                    <span>{loanTerms.reason}</span>
                                 </div>
                             ) : (
                                 <>
-                                    <div className="grid grid-cols-3 gap-2.5 p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
-                                        <div>
-                                            <span className="text-[10px] text-slate-500 font-semibold uppercase block">Cargo Sugerido</span>
-                                            <span className="text-xs font-bold text-white">{formatCurrency(loanTerms.recommendedLoanFee)}</span>
+                                    <div className="grid grid-cols-3 gap-2 text-center">
+                                        <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                            <span className="text-xs text-slate-400 block">Cargo sug.</span>
+                                            <span className="text-sm font-black text-white tabular-nums">{formatTransferFee(loanTerms.recommendedLoanFee)}</span>
                                         </div>
-                                        <div>
-                                            <span className="text-[10px] text-slate-500 font-semibold uppercase block">Salario Sem. (100%)</span>
-                                            <span className="text-xs font-bold text-emerald-400">{formatWeeklyWage(negotiatingPlayer.wage || 10_000)}</span>
+                                        <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                            <span className="text-xs text-slate-400 block">Salario</span>
+                                            <span className="text-sm font-black text-emerald-300 tabular-nums">{wageSharePct}%</span>
                                         </div>
-                                        <div>
-                                            <span className="text-[10px] text-slate-500 font-semibold uppercase block">Opción Sugerida</span>
-                                            <span className="text-xs font-bold text-[var(--apex-gold)]">{formatTransferFee(loanTerms.recommendedOptionFee)}</span>
+                                        <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                            <span className="text-xs text-slate-400 block">Opción</span>
+                                            <span className="text-sm font-black text-[var(--apex-gold)] tabular-nums">
+                                                {includeOptionClause ? formatTransferFee(optionBuyFee) : 'Sin opción'}
+                                            </span>
                                         </div>
                                     </div>
 
-                                    <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-4">
+                                    <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
                                         <div>
-                                            <div className="flex items-center justify-between mb-1.5">
-                                                <label htmlFor="loan-fee-range" className="text-xs font-bold text-slate-300">Cargo por Cesión:</label>
-                                                <span className="text-sm font-black text-[var(--apex-gold)]">{formatCurrency(loanFee)}</span>
+                                            <div className="flex items-center justify-between text-xs mb-1">
+                                                <label htmlFor="neg-loan-fee" className="font-bold text-slate-300">Cargo por cesión</label>
+                                                <span className="text-sm font-black text-[var(--apex-gold)] tabular-nums">{formatCurrency(loanFee)}</span>
                                             </div>
                                             <input
-                                                id="loan-fee-range"
+                                                id="neg-loan-fee"
                                                 type="range"
                                                 min={0}
                                                 max={Math.max(1_000_000, loanTerms.recommendedLoanFee * 3)}
                                                 step={50_000}
                                                 value={loanFee}
-                                                onChange={(e) => setLoanFee(Number(e.target.value))}
-                                                className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
+                                                aria-valuetext={formatCurrency(loanFee)}
+                                                onChange={e => setLoanFee(Number(e.target.value))}
+                                                style={sliderStyle(loanFee, 0, Math.max(1_000_000, loanTerms.recommendedLoanFee * 3))}
+                                                className="apex-range"
                                             />
                                         </div>
 
-                                        <div>
-                                            <span className="text-xs font-bold text-slate-300 block mb-2">Porcentaje de Salario Asumido:</span>
-                                            <div className="grid grid-cols-3 gap-2">
-                                                {[50, 75, 100].map(pct => (
-                                                    <button
-                                                        key={pct}
-                                                        type="button"
-                                                        onClick={() => setWageSharePct(pct)}
-                                                        className={`h-9 rounded-xl text-xs font-black border cursor-pointer ${
-                                                            wageSharePct === pct
-                                                                ? 'bg-[var(--apex-gold)]/20 border-[var(--apex-gold)] text-[var(--apex-gold)]'
-                                                                : 'bg-white/5 border-white/10 text-slate-300'
-                                                        }`}
-                                                    >
-                                                        {pct}% ({formatWeeklyWage(Math.round(((negotiatingPlayer.wage || 10_000) * pct) / 100))})
-                                                    </button>
-                                                ))}
-                                            </div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {[50, 75, 100].map(pct => (
+                                                <button
+                                                    key={pct}
+                                                    type="button"
+                                                    onClick={() => setWageSharePct(pct)}
+                                                    className={`h-9 rounded-lg text-xs font-black border cursor-pointer tabular-nums ${
+                                                        wageSharePct === pct
+                                                            ? 'bg-[var(--apex-gold)]/20 border-[var(--apex-gold)] text-[var(--apex-gold)]'
+                                                            : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                                                    }`}
+                                                >
+                                                    {pct}% sal.
+                                                </button>
+                                            ))}
                                         </div>
 
                                         <div className="pt-2 border-t border-white/10 space-y-2">
-                                            <div className="flex items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2">
+                                            <label htmlFor="neg-loan-opt-toggle" className="flex items-center justify-between gap-2 text-xs font-bold text-slate-200 cursor-pointer">
+                                                <span className="flex items-center gap-2">
                                                     <input
-                                                        id="loan-buy-opt"
+                                                        id="neg-loan-opt-toggle"
                                                         type="checkbox"
                                                         checked={includeOptionClause}
-                                                        onChange={(e) => setIncludeOptionClause(e.target.checked)}
+                                                        onChange={e => setIncludeOptionClause(e.target.checked)}
                                                         className="w-4 h-4 accent-[var(--apex-gold)] cursor-pointer"
                                                     />
-                                                    <label htmlFor="loan-buy-opt" className="text-xs font-bold text-slate-200 cursor-pointer">
-                                                        Incluir Opción de Compra
-                                                    </label>
-                                                </div>
-                                                {includeOptionClause && (
-                                                    <span className="text-xs font-black text-emerald-400">{formatTransferFee(optionBuyFee)}</span>
-                                                )}
-                                            </div>
+                                                    Opción de compra
+                                                </span>
+                                                {includeOptionClause && <span className="font-black text-emerald-300 tabular-nums">{formatTransferFee(optionBuyFee)}</span>}
+                                            </label>
                                             {includeOptionClause && (
                                                 <input
-                                                    id="loan-option-range"
-                                                    aria-label="Valor de opción de compra"
+                                                    aria-label="Monto opción de compra"
                                                     type="range"
                                                     min={Math.max(250_000, Math.round(normPlayerValue * 0.7))}
                                                     max={Math.max(2_000_000, Math.round(normPlayerValue * 1.8))}
                                                     step={100_000}
                                                     value={optionBuyFee}
-                                                    onChange={(e) => setOptionBuyFee(Number(e.target.value))}
-                                                    className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
+                                                    aria-valuetext={formatTransferFee(optionBuyFee)}
+                                                    onChange={e => setOptionBuyFee(Number(e.target.value))}
+                                                    style={sliderStyle(optionBuyFee, Math.max(250_000, Math.round(normPlayerValue * 0.7)), Math.max(2_000_000, Math.round(normPlayerValue * 1.8)), '#34d399')}
+                                                    className="apex-range"
                                                 />
                                             )}
                                         </div>
                                     </div>
 
-                                    {loanFeedback.status === 'accepted' && (
-                                        <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3">
-                                            <p className="text-xs text-emerald-300 font-bold">{loanFeedback.message}</p>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleConfirmLoan()}
-                                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase shrink-0 cursor-pointer"
-                                            >
-                                                Confirmar Cesión
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {loanFeedback.status === 'counter' && (
-                                        <div className="p-3.5 rounded-2xl bg-yellow-500/10 border border-yellow-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                            <p className="text-xs text-yellow-200">{loanFeedback.message}</p>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    const cFee = loanFeedback.counterLoanFee ?? loanFee;
-                                                    const cWage = loanFeedback.counterWageSharePct ?? wageSharePct;
-                                                    const cOpt = loanFeedback.counterOptionFee;
-                                                    setLoanFee(cFee);
-                                                    setWageSharePct(cWage);
-                                                    if (cOpt) {
-                                                        setIncludeOptionClause(true);
-                                                        setOptionBuyFee(cOpt);
-                                                    }
-                                                    handleConfirmLoan(cFee, cWage, cOpt);
-                                                }}
-                                                className="px-3.5 py-2 rounded-xl bg-[var(--apex-gold)] hover:bg-yellow-400 text-black font-black text-xs uppercase shrink-0 cursor-pointer"
-                                            >
-                                                Aceptar y Ceder
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {loanFeedback.status === 'rejected' && (
-                                        <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2.5">
-                                            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-                                            <p className="text-xs text-rose-300 font-semibold">{loanFeedback.message}</p>
+                                    {loanFeedback.status !== 'idle' && (
+                                        <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                                            loanFeedback.status === 'accepted' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                                                : loanFeedback.status === 'counter' ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                                                    : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                                        }`}>
+                                            <span className="font-semibold">{loanFeedback.message}</span>
+                                            {loanFeedback.status === 'accepted' && (
+                                                <button type="button" onClick={() => handleConfirmLoan()} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-black uppercase text-xs shrink-0 cursor-pointer">
+                                                    Confirmar
+                                                </button>
+                                            )}
+                                            {loanFeedback.status === 'counter' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const cFee = loanFeedback.counterLoanFee ?? loanFee;
+                                                        const cWage = loanFeedback.counterWageSharePct ?? wageSharePct;
+                                                        const cOpt = loanFeedback.counterOptionFee;
+                                                        handleConfirmLoan(cFee, cWage, cOpt);
+                                                    }}
+                                                    className="px-3 py-1.5 rounded-lg bg-[var(--apex-gold)] text-slate-950 font-black uppercase text-xs shrink-0 cursor-pointer"
+                                                >
+                                                    Aceptar
+                                                </button>
+                                            )}
                                         </div>
                                     )}
 
@@ -595,231 +582,217 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                                             type="button"
                                             onClick={handleSendLoanOffer}
                                             disabled={!isFreeMode && (loanFee > normBalance || loanFee > normBudget)}
-                                            className="w-full py-3 bg-[var(--apex-gold)] hover:bg-yellow-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl disabled:opacity-40 cursor-pointer flex items-center justify-center gap-2"
+                                            className="w-full h-11 rounded-xl bg-[var(--apex-gold)] hover:brightness-105 text-slate-950 font-black text-xs uppercase tracking-wider disabled:opacity-40 cursor-pointer"
                                         >
-                                            <Building2 className="w-4 h-4" />
-                                            <span>Solicitar Cesión de {negotiatingPlayer.name}</span>
+                                            Solicitar Cesión
                                         </button>
                                     )}
                                 </>
                             )}
                         </div>
-                    ) : (
-                    <>
-                    {/* STEP 1: TRASPASO CLUB */}
-                    {step === 1 && (
+                    ) : step === 1 ? (
+                        /* STEP 1: CLUB TRANSFER */
                         <div className="space-y-4">
-                            {/* Intelligence Box */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-center">
-                                <div>
-                                    <span className="text-[10px] text-slate-500 font-semibold uppercase block">Valor Oficial</span>
-                                    <span className="text-xs font-bold text-white">{formatTransferFee(normPlayerValue)}</span>
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Tasación</span>
+                                    <span className="text-sm font-black text-white tabular-nums">{formatTransferFee(normPlayerValue)}</span>
                                 </div>
-                                <div>
-                                    <span className="text-[10px] text-slate-500 font-semibold uppercase block">Pretensión del Club</span>
-                                    <span className="text-xs font-bold text-[var(--apex-gold)]">{formatTransferFee(estimatedDemand)}</span>
+                                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Pretensión</span>
+                                    <span className="text-sm font-black text-[var(--apex-gold)] tabular-nums">{formatTransferFee(discountedDemand)}</span>
                                 </div>
-                                <div className="col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l border-white/5 pt-1.5 sm:pt-0">
-                                    <span className="text-[10px] text-slate-500 font-semibold uppercase block">Disponible Fichajes</span>
-                                    <span className="text-xs font-bold text-emerald-400">{formatTransferFee(maxAvailableCash)}</span>
+                                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Disponible</span>
+                                    <span className="text-sm font-black text-emerald-300 tabular-nums">{formatTransferFee(maxAvailableCash)}</span>
                                 </div>
                             </div>
 
-                            {/* Offer Amount Input & Stepper */}
-                            <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold text-slate-400">Tu Oferta de Traspaso:</span>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xl font-black text-[var(--apex-gold)]">
-                                            {formatCurrency(offerFee)}
-                                        </span>
-                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded ${
-                                            clubFeeRatio >= 0.98 
-                                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                                : clubFeeRatio >= 0.85
-                                                    ? 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30'
-                                                    : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                                        }`}>
-                                            {Math.round(clubFeeRatio * 100)}% de pretensión
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <input
-                                    type="range"
-                                    min={Math.max(100_000, Math.round(normPlayerValue * 0.4))}
-                                    max={Math.max(maxAvailableCash, estimatedDemand * 1.5)}
-                                    step={normPlayerValue < 2_000_000 ? 100_000 : 500_000}
-                                    value={offerFee}
-                                    onChange={e => setOfferFee(Number(e.target.value))}
-                                    className="w-full accent-[var(--apex-gold)] cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
-                                />
-
-                                {/* Quick Presets */}
-                                <div className="grid grid-cols-4 gap-1.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => setOfferFee(prev => Math.max(500_000, prev - 1_000_000))}
-                                        className="py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer"
-                                    >
-                                        -1M
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setOfferFee(normPlayerValue)}
-                                        className="py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer truncate px-1"
-                                    >
-                                        100% Valor
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setOfferFee(estimatedDemand)}
-                                        className="py-1.5 bg-[var(--apex-gold)]/10 hover:bg-[var(--apex-gold)]/20 rounded-lg text-xs font-black text-[var(--apex-gold)] border border-[var(--apex-gold)]/30 cursor-pointer truncate px-1"
-                                    >
-                                        Pretensión
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setOfferFee(prev => Math.min(maxAvailableCash, prev + 1_000_000))}
-                                        className="py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer"
-                                    >
-                                        +1M
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Feedback Banner */}
-                            {clubFeedback.status === 'accepted' && (
-                                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 animate-scale-in">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                                            <Check className="w-4 h-4" />
-                                        </div>
-                                        <p className="text-xs text-emerald-300 font-bold">{clubFeedback.message}</p>
-                                    </div>
-                                    <button
-                                        onClick={() => setStep(2)}
-                                        className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider shrink-0 cursor-pointer"
-                                    >
-                                        Continuar →
-                                    </button>
-                                </div>
-                            )}
-
-                            {clubFeedback.status === 'counter' && clubFeedback.counterFee && (
-                                <div className="p-3.5 rounded-2xl bg-yellow-500/10 border border-yellow-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-scale-in">
-                                    <div>
-                                        <span className="text-[10px] font-black uppercase text-yellow-400 block tracking-wider">Contraoferta del Club</span>
-                                        <p className="text-xs text-yellow-200 mt-0.5">{clubFeedback.message}</p>
-                                    </div>
-                                    <button
-                                        onClick={handleAcceptClubCounter}
-                                        className="px-3.5 py-2 rounded-xl bg-[var(--apex-gold)] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider shrink-0 cursor-pointer shadow-md"
-                                    >
-                                        Aceptar {formatCurrency(clubFeedback.counterFee)}
-                                    </button>
-                                </div>
-                            )}
-
-                            {clubFeedback.status === 'rejected' && (
-                                <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2.5 animate-scale-in">
-                                    <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-                                    <p className="text-xs text-rose-300 font-semibold">{clubFeedback.message}</p>
-                                </div>
-                            )}
-
-                            {/* Submit Club Offer Button */}
-                            {clubFeedback.status !== 'accepted' && (
-                                <button
-                                    onClick={handleSendClubOffer}
-                                    disabled={isClubEvaluating || !canAffordFee || clubFeedback.status === 'rejected'}
-                                    className="w-full py-3 bg-[var(--apex-gold)] hover:bg-yellow-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[var(--apex-gold)]/20 disabled:opacity-40 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
-                                >
-                                    <Building2 className="w-4 h-4" />
-                                    <span>
-                                        {isClubEvaluating
-                                            ? 'Consultando con la Directiva...'
-                                            : offerFee > normBalance
-                                                ? 'Fondos Insuficientes en Caja'
-                                                : !isFreeMode && offerFee > normBudget
-                                                    ? 'Supera Presupuesto de Fichajes'
-                                                    : `Presentar Oferta de ${formatCurrency(offerFee)}`}
-                                    </span>
-                                </button>
-                            )}
-                        </div>
-                    )}
-
-                    {/* STEP 2: CONTRATO DEL JUGADOR */}
-                    {step === 2 && (
-                        <div className="space-y-4">
-                            {/* Salario Semanal */}
-                            <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-2.5">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
-                                        <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
-                                        Ficha Salarial Semanal
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-xs font-bold text-slate-400">Esperado: {formatWeeklyWage(expectedWage)}</span>
-                                        <span className="text-base font-black text-emerald-400">
-                                            {formatWeeklyWage(offeredWage)}
-                                        </span>
-                                    </div>
+                            <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <label htmlFor="neg-club-fee" className="text-xs font-bold text-slate-300">Oferta inicial</label>
+                                    <span className="text-xl font-black text-[var(--apex-gold)] tabular-nums">{formatCurrency(offerFee)}</span>
                                 </div>
 
                                 <div className="flex items-center gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => setOfferedWage(prev => Math.max(2_000, prev - 5_000))}
-                                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer"
+                                        aria-label="Reducir oferta"
+                                        onClick={() => setOfferFee(prev => Math.max(feeMin, prev - feeStep))}
+                                        className="w-10 h-10 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center shrink-0 cursor-pointer"
                                     >
-                                        -5K
+                                        <Minus className="w-4 h-4" />
                                     </button>
                                     <input
+                                        id="neg-club-fee"
                                         type="range"
-                                        min={Math.max(2_000, Math.round(expectedWage * 0.5))}
-                                        max={Math.max(expectedWage * 2, 100_000)}
-                                        step={2_500}
-                                        value={offeredWage}
-                                        onChange={e => setOfferedWage(Number(e.target.value))}
-                                        className="flex-1 accent-emerald-400 cursor-pointer h-2 bg-white/10 rounded-lg appearance-none"
+                                        min={feeMin}
+                                        max={feeMax}
+                                        step={feeStep}
+                                        value={Math.min(feeMax, Math.max(feeMin, offerFee))}
+                                        aria-valuetext={formatCurrency(offerFee)}
+                                        onChange={e => setOfferFee(Number(e.target.value))}
+                                        style={sliderStyle(offerFee, feeMin, feeMax)}
+                                        className="apex-range flex-1"
                                     />
                                     <button
                                         type="button"
-                                        onClick={() => setOfferedWage(prev => prev + 5_000)}
-                                        className="px-3 py-1.5 bg-white/5 hover:bg-white/10 rounded-lg text-xs font-bold text-slate-300 border border-white/5 cursor-pointer"
+                                        aria-label="Aumentar oferta"
+                                        onClick={() => setOfferFee(prev => Math.min(feeMax, prev + feeStep))}
+                                        className="w-10 h-10 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center shrink-0 cursor-pointer"
                                     >
-                                        +5K
+                                        <Plus className="w-4 h-4" />
                                     </button>
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-2">
+                                    <button type="button" onClick={() => setOfferFee(normPlayerValue)} className="h-9 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 cursor-pointer">
+                                        Valor
+                                    </button>
+                                    <button type="button" onClick={() => setOfferFee(discountedDemand)} className="h-9 rounded-lg bg-[var(--apex-gold)]/15 hover:bg-[var(--apex-gold)]/25 border border-[var(--apex-gold)]/35 text-xs font-black text-[var(--apex-gold)] cursor-pointer">
+                                        Pretensión
+                                    </button>
+                                    <button type="button" onClick={() => setOfferFee(releaseClauseValue)} className="h-9 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-sky-300 cursor-pointer">
+                                        Cláusula
+                                    </button>
+                                </div>
+
+                                {/* Future Sell-On Clause */}
+                                <div className="pt-2.5 border-t border-white/10 space-y-2">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="font-bold text-slate-300">Plusvalía futura al club vendedor</span>
+                                        <span className="font-black text-emerald-300 tabular-nums">
+                                            {sellOnDiscountPct > 0 ? `-${sellOnDiscountPct}% efectivo hoy` : 'Sin cláusula'}
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-4 gap-1.5">
+                                        {SELL_ON_OPTIONS.map(opt => (
+                                            <button
+                                                key={opt.pct}
+                                                type="button"
+                                                onClick={() => setSellOnPct(opt.pct)}
+                                                className={`h-9 rounded-lg text-xs font-black border cursor-pointer transition-colors ${
+                                                    sellOnPct === opt.pct
+                                                        ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                                                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Concise 1-line feedback */}
+                            {clubFeedback.status !== 'idle' && (
+                                <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                                    clubFeedback.status === 'accepted' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                                        : clubFeedback.status === 'counter' ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                                            : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                                }`}>
+                                    <span className="font-semibold">{clubFeedback.message}</span>
+                                    {clubFeedback.status === 'counter' && clubFeedback.counterFee && (
+                                        <button
+                                            type="button"
+                                            onClick={handleAcceptClubCounter}
+                                            className="px-3 py-1.5 rounded-lg bg-[var(--apex-gold)] text-slate-950 font-black text-xs uppercase shrink-0 cursor-pointer"
+                                        >
+                                            Aceptar {formatTransferFee(clubFeedback.counterFee)}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button type="button" onClick={onClose} className="h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-bold text-xs uppercase tracking-wider cursor-pointer">
+                                    Salir
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleSendClubOffer}
+                                    disabled={isClubEvaluating || !canAffordFee || clubFeedback.status === 'rejected'}
+                                    className="h-11 rounded-xl bg-[var(--apex-gold)] hover:brightness-105 text-slate-950 font-black text-xs uppercase tracking-wider disabled:opacity-40 cursor-pointer"
+                                >
+                                    {isClubEvaluating ? 'Evaluando...' : !canAffordFee ? 'Sin fondos' : 'Enviar oferta'}
+                                </button>
+                            </div>
+                        </div>
+                    ) : step === 2 ? (
+                        /* STEP 2: CONTRACT TERMS */
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Esperado</span>
+                                    <span className="text-sm font-black text-white tabular-nums">{formatWeeklyWage(expectedWage)}</span>
+                                </div>
+                                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Margen sal.</span>
+                                    <span className={`text-sm font-black tabular-nums ${wageMargin === undefined || wageMargin >= offeredWage ? 'text-emerald-300' : 'text-rose-300'}`}>
+                                        {wageMargin !== undefined ? formatWeeklyWage(wageMargin) : 'Libre'}
+                                    </span>
+                                </div>
+                                <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                                    <span className="text-xs text-slate-400 block">Com. agente</span>
+                                    <span className="text-sm font-black text-amber-300 tabular-nums">{formatTransferFee(agentFee)}</span>
+                                </div>
+                            </div>
+
+                            {/* Wage Slider */}
+                            <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                    <label htmlFor="neg-wage" className="text-xs font-bold text-slate-300">Salario semanal</label>
+                                    <div className="flex items-center gap-2">
+                                        <button type="button" onClick={() => setOfferedWage(expectedWage)} className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black cursor-pointer">
+                                            Ideal
+                                        </button>
+                                        <span className="text-base font-black text-emerald-300 tabular-nums">{formatWeeklyWage(offeredWage)}</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => setOfferedWage(expectedWage)}
-                                        className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-lg text-xs font-black text-emerald-400 border border-emerald-500/30 cursor-pointer"
+                                        aria-label="Reducir salario"
+                                        onClick={() => setOfferedWage(prev => Math.max(wageMin, prev - wageStep))}
+                                        className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center shrink-0 cursor-pointer"
                                     >
-                                        Ideal
+                                        <Minus className="w-4 h-4" />
+                                    </button>
+                                    <input
+                                        id="neg-wage"
+                                        type="range"
+                                        min={wageMin}
+                                        max={wageMax}
+                                        step={wageStep}
+                                        value={Math.min(wageMax, Math.max(wageMin, offeredWage))}
+                                        aria-valuetext={formatWeeklyWage(offeredWage)}
+                                        onChange={e => setOfferedWage(Number(e.target.value))}
+                                        style={sliderStyle(offeredWage, wageMin, wageMax, '#34d399')}
+                                        className="apex-range flex-1"
+                                    />
+                                    <button
+                                        type="button"
+                                        aria-label="Aumentar salario"
+                                        onClick={() => setOfferedWage(prev => Math.min(wageMax, prev + wageStep))}
+                                        className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center shrink-0 cursor-pointer"
+                                    >
+                                        <Plus className="w-4 h-4" />
                                     </button>
                                 </div>
                             </div>
 
-                            {/* Duración y Rol Deportivo */}
+                            {/* Symmetrical 2x2 Term Matrix */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {/* Duración */}
-                                <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 space-y-2">
-                                    <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
-                                        <Calendar className="w-3.5 h-3.5 text-[var(--apex-gold)]" />
-                                        Duración del Contrato
-                                    </span>
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                                    <span className="text-xs font-bold text-slate-300 block">Duración</span>
                                     <div className="grid grid-cols-5 gap-1">
                                         {[1, 2, 3, 4, 5].map(yrs => (
                                             <button
                                                 key={yrs}
                                                 type="button"
                                                 onClick={() => setOfferedYears(yrs)}
-                                                className={`py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                                    offeredYears === yrs
-                                                        ? 'bg-[var(--apex-gold)] text-slate-950 font-black'
-                                                        : 'bg-white/5 text-slate-400 hover:text-white'
+                                                className={`h-9 rounded-lg text-xs font-black cursor-pointer ${
+                                                    offeredYears === yrs ? 'bg-[var(--apex-gold)] text-slate-950' : 'bg-white/5 text-slate-300 hover:text-white'
                                                 }`}
                                             >
                                                 {yrs}a
@@ -828,173 +801,140 @@ export const TransferNegotiationModal: React.FC<TransferNegotiationModalProps> =
                                     </div>
                                 </div>
 
-                                {/* Rol */}
-                                <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 space-y-2">
-                                    <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
-                                        <Star className="w-3.5 h-3.5 text-amber-400" />
-                                        Rol en el Plantel
-                                    </span>
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                                    <span className="text-xs font-bold text-slate-300 block">Rol</span>
                                     <div className="grid grid-cols-2 gap-1">
-                                        {(['Key', 'FirstTeam', 'Rotation', 'Prospect'] as SquadRole[]).map(r => (
+                                        {ROLE_LABELS.map(r => (
                                             <button
-                                                key={r}
+                                                key={r.id}
                                                 type="button"
-                                                onClick={() => setOfferedRole(r)}
-                                                className={`py-1.5 px-2 rounded-lg text-[10px] font-bold truncate transition-all cursor-pointer text-center ${
-                                                    offeredRole === r
-                                                        ? 'bg-[var(--apex-gold)] text-slate-950 font-black'
-                                                        : 'bg-white/5 text-slate-400 hover:text-white'
+                                                onClick={() => setOfferedRole(r.id)}
+                                                className={`h-8 rounded-lg text-xs font-bold cursor-pointer ${
+                                                    offeredRole === r.id ? 'bg-[var(--apex-gold)] text-slate-950 font-black' : 'bg-white/5 text-slate-300 hover:text-white'
                                                 }`}
                                             >
-                                                {roleDetails[r].badge}
+                                                {r.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                                    <span className="text-xs font-bold text-slate-300 block">Prima de firma</span>
+                                    <div className="grid grid-cols-4 gap-1">
+                                        {bonusPresets.map(b => (
+                                            <button
+                                                key={b.weeks}
+                                                type="button"
+                                                onClick={() => setOfferedBonus(b.value)}
+                                                className={`h-9 rounded-lg text-xs font-bold border cursor-pointer tabular-nums ${
+                                                    offeredBonus === b.value
+                                                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 font-black'
+                                                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                                                }`}
+                                            >
+                                                {b.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="font-bold text-slate-300">Cláusula</span>
+                                        <span className="text-slate-400 tabular-nums">{formatTransferFee(releaseClauseAmount)}</span>
+                                    </div>
+                                    <div className="grid grid-cols-4 gap-1">
+                                        {RELEASE_CLAUSE_OPTIONS.map(opt => (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                title={opt.hint}
+                                                onClick={() => setReleaseClauseTier(opt.id)}
+                                                className={`h-9 rounded-lg text-xs font-bold border cursor-pointer tabular-nums ${
+                                                    releaseClauseTier === opt.id
+                                                        ? 'bg-sky-500/20 border-sky-400/50 text-sky-200 font-black'
+                                                        : 'bg-white/5 border-white/10 text-slate-300 hover:text-white'
+                                                }`}
+                                            >
+                                                {opt.label}
                                             </button>
                                         ))}
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Prima de Fichaje Opcional */}
-                            <div className="p-3.5 rounded-2xl bg-black/40 border border-white/10 space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-bold text-slate-400">Prima de Fichaje (Bonus de Firma):</span>
-                                    <span className="text-xs font-black text-amber-400">
-                                        {offeredBonus > 0 ? formatCurrency(offeredBonus) : 'Sin prima adicional'}
-                                    </span>
-                                </div>
-                                <div className="grid grid-cols-4 gap-1.5">
-                                    {[
-                                        { label: '0', val: 0 },
-                                        { label: '250K', val: 250_000 },
-                                        { label: '500K', val: 500_000 },
-                                        { label: '1M', val: 1_000_000 },
-                                    ].map(b => (
+                            {agentFeedback.status !== 'idle' && (
+                                <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                                    agentFeedback.status === 'accepted' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                                        : agentFeedback.status === 'counter' ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                                            : 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                                }`}>
+                                    <span className="font-semibold">{agentFeedback.message}</span>
+                                    {agentFeedback.status === 'counter' && agentFeedback.counterWage && (
                                         <button
-                                            key={b.label}
                                             type="button"
-                                            onClick={() => setOfferedBonus(b.val)}
-                                            className={`py-1 rounded-lg text-xs font-bold border cursor-pointer ${
-                                                offeredBonus === b.val 
-                                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' 
-                                                    : 'bg-white/5 text-slate-400 border-white/5 hover:text-white'
-                                            }`}
+                                            onClick={handleAcceptAgentCounter}
+                                            className="px-3 py-1.5 rounded-lg bg-[var(--apex-gold)] text-slate-950 font-black text-xs uppercase shrink-0 cursor-pointer"
                                         >
-                                            {b.label}
+                                            Aceptar
                                         </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {/* Agent Feedback Banner */}
-                            {agentFeedback.status === 'accepted' && (
-                                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-3 animate-scale-in">
-                                    <div className="flex items-center gap-2.5">
-                                        <div className="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-                                            <Check className="w-4 h-4" />
-                                        </div>
-                                        <p className="text-xs text-emerald-300 font-bold">{agentFeedback.message}</p>
-                                    </div>
-                                    <button
-                                        onClick={() => setStep(3)}
-                                        className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-wider shrink-0 cursor-pointer"
-                                    >
-                                        Revisar Firma →
-                                    </button>
+                                    )}
                                 </div>
                             )}
 
-                            {agentFeedback.status === 'counter' && agentFeedback.counterWage && (
-                                <div className="p-3.5 rounded-2xl bg-yellow-500/10 border border-yellow-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-scale-in">
-                                    <div>
-                                        <span className="text-[10px] font-black uppercase text-yellow-400 block tracking-wider">Petición del Agente</span>
-                                        <p className="text-xs text-yellow-200 mt-0.5">{agentFeedback.message}</p>
-                                    </div>
-                                    <button
-                                        onClick={handleAcceptAgentCounter}
-                                        className="px-3.5 py-2 rounded-xl bg-[var(--apex-gold)] hover:bg-yellow-400 text-black font-black text-xs uppercase tracking-wider shrink-0 cursor-pointer shadow-md"
-                                    >
-                                        Aceptar {formatWeeklyWage(agentFeedback.counterWage)}
-                                    </button>
-                                </div>
-                            )}
-
-                            {agentFeedback.status === 'rejected' && (
-                                <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center gap-2.5 animate-scale-in">
-                                    <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-                                    <p className="text-xs text-rose-300 font-semibold">{agentFeedback.message}</p>
-                                </div>
-                            )}
-
-                            {/* Submit Agent Button */}
-                            {agentFeedback.status !== 'accepted' && (
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button type="button" onClick={onClose} className="h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-bold text-xs uppercase tracking-wider cursor-pointer">
+                                    Salir
+                                </button>
                                 <button
+                                    type="button"
                                     onClick={handleSendAgentOffer}
                                     disabled={isAgentEvaluating || agentFeedback.status === 'rejected'}
-                                    className="w-full py-3 bg-[var(--apex-gold)] hover:bg-yellow-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-[var(--apex-gold)]/20 disabled:opacity-40 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                                    className="h-11 rounded-xl bg-[var(--apex-gold)] hover:brightness-105 text-slate-950 font-black text-xs uppercase tracking-wider disabled:opacity-40 cursor-pointer"
                                 >
-                                    <UserCheck className="w-4 h-4" />
-                                    <span>
-                                        {isAgentEvaluating 
-                                            ? 'Negociando con el Agente...' 
-                                            : `Proponer Contrato (${formatWeeklyWage(offeredWage)}/sem)`}
-                                    </span>
+                                    {isAgentEvaluating ? 'Negociando...' : 'Proponer contrato'}
                                 </button>
-                            )}
+                            </div>
                         </div>
-                    )}
-
-                    {/* STEP 3: FIRMA Y CIERRE OFICIAL */}
-                    {step === 3 && (
+                    ) : (
+                        /* STEP 3: EXECUTIVE CLOSING SHEET */
                         <div className="space-y-4">
-                            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-1">
-                                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Acuerdo Total Alcanzado</span>
-                                <h3 className="text-lg font-black text-white">¡Listo para la Firma Oficial!</h3>
-                                <p className="text-xs text-slate-300">Revisa el resumen financiero del traspaso antes de oficializar la operación.</p>
-                            </div>
-
-                            {/* Financial Summary Dossier */}
-                            <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-3">
-                                <div className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
-                                    <span className="text-slate-400">Coste de Traspaso (al club):</span>
-                                    <span className="font-bold text-white">{isFreeAgent ? '€0 (Agente Libre)' : formatCurrency(agreedFee ?? offerFee)}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
-                                    <span className="text-slate-400">Prima de Fichaje:</span>
-                                    <span className="font-bold text-white">{formatCurrency(offeredBonus)}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
-                                    <span className="text-slate-400">Salario Semanal:</span>
-                                    <span className="font-bold text-emerald-400">{formatWeeklyWage(offeredWage)} ({offeredYears} temporadas)</span>
-                                </div>
-                                <div className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
-                                    <span className="text-slate-400">Rol en la Plantilla:</span>
-                                    <span className="font-bold text-[var(--apex-gold)]">{roleDetails[offeredRole].label}</span>
-                                </div>
-                                <div className="flex items-center justify-between text-sm pt-1">
-                                    <span className="font-bold text-slate-200">Desembolso Inicial en Caja:</span>
-                                    <span className="font-black text-emerald-400 text-base">{formatCurrency(totalOutlay)}</span>
+                            <div className="rounded-xl bg-white/[0.03] border border-white/10 divide-y divide-white/5 text-xs">
+                                {[
+                                    ['Traspaso', isFreeAgent ? '€0 (Libre)' : formatCurrency(agreedFee ?? offerFee)],
+                                    ['Plusvalía futura', sellOnPct > 0 ? `${sellOnPct}% club origen` : 'Ninguna'],
+                                    ['Prima + Comisión agente', `${formatCurrency(offeredBonus)} + ${formatCurrency(agentFee)}`],
+                                    ['Salario × Duración', `${formatWeeklyWage(offeredWage)} · ${offeredYears} años`],
+                                    ['Cláusula de rescisión', formatCurrency(releaseClauseAmount)],
+                                    ['Rol acordado', ROLE_LABELS.find(r => r.id === offeredRole)?.label || offeredRole],
+                                ].map(([k, v]) => (
+                                    <div key={k} className="flex items-center justify-between px-4 py-2.5">
+                                        <span className="text-slate-400 font-semibold">{k}</span>
+                                        <span className="text-white font-black tabular-nums">{v}</span>
+                                    </div>
+                                ))}
+                                <div className="flex items-center justify-between px-4 py-3 bg-emerald-500/10">
+                                    <span className="text-emerald-200 font-black uppercase tracking-wider">Desembolso inicial</span>
+                                    <span className="text-base text-emerald-300 font-black tabular-nums">{formatCurrency(totalOutlay)}</span>
                                 </div>
                             </div>
 
-                            {/* Execution Button */}
-                            <button
-                                onClick={handleExecuteSigning}
-                                disabled={!canAffordTotal}
-                                className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-500/20 disabled:opacity-40 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
-                            >
-                                <PenTool className="w-4 h-4" />
-                                <span>
-                                    {canAffordTotal
-                                        ? 'Firmar e Incorporar Jugador'
-                                        : !withinTransferCap
-                                            ? 'Supera Presupuesto de Fichajes'
-                                            : !withinWageCap
-                                                ? 'Supera Tope Salarial Semanal'
-                                                : 'Fondos Insuficientes en Tesorería'}
-                                </span>
-                            </button>
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button type="button" onClick={() => setStep(2)} className="h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 font-bold text-xs uppercase tracking-wider cursor-pointer">
+                                    Volver
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleExecuteSigning}
+                                    disabled={!canAffordTotal}
+                                    className="h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider disabled:opacity-40 cursor-pointer flex items-center justify-center gap-2"
+                                >
+                                    <PenTool className="w-4 h-4" />
+                                    <span>{canAffordTotal ? 'Firmar jugador' : !withinWageCap ? 'Tope salarial' : 'Sin presupuesto'}</span>
+                                </button>
+                            </div>
                         </div>
-                    )}
-                    </>
                     )}
                 </div>
             </div>

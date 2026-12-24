@@ -2,9 +2,12 @@ import { GameState, NewsItem } from '../../types';
 import { formatDate, formatCurrency, normalizeMonetaryValue } from '../../utils';
 import {
     MAX_STADIUM_FACILITY_LEVEL,
+    MAX_CONCURRENT_COMPLEX_WORKS,
     CLUB_COMPLEX_META,
     CLUB_COMPLEX_PROP,
     PRESEASON_TOURS,
+    countActiveComplexConstructions,
+    getComplexPrestigeRequirement,
     computePreseasonTourPayout,
     computeStadiumEventPayout,
     computeBudgetSafetyReserve,
@@ -467,6 +470,21 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
             if (state.stadium.facilityLevel >= MAX_STADIUM_FACILITY_LEVEL) return state;
             if ((state.stadium.facilityConstructionWeeks || 0) > 0) return state;
             const nextLevel = state.stadium.facilityLevel + 1;
+            const currentFacilities = resolveClubFacilities(state.team, state.stadium);
+            if (state.gameMode !== 'FREE') {
+                if (countActiveComplexConstructions(state.stadium, currentFacilities) >= MAX_CONCURRENT_COMPLEX_WORKS) {
+                    return state;
+                }
+                const requiredPrestige = getComplexPrestigeRequirement(nextLevel);
+                if (requiredPrestige > 0) {
+                    const livePrestige = getLiveClubPrestigeScore({
+                        team: state.team,
+                        seasonHistory: state.seasonHistory,
+                        leagueTables: state.leagueTables,
+                    });
+                    if (livePrestige < requiredPrestige) return state;
+                }
+            }
             const cost = getFacilityUpgradeCost(nextLevel, state.team.tier, state.team.leagueId);
             if (state.finances.balance < cost) return state;
 
@@ -643,6 +661,20 @@ export function handleEconomyAction(state: GameState, action: EconomyAction): Ga
             if ((slot.constructionWeeksRemaining || 0) > 0) return state;
 
             const nextLevel = slot.level + 1;
+            if (state.gameMode !== 'FREE') {
+                if (countActiveComplexConstructions(state.stadium, facilities) >= MAX_CONCURRENT_COMPLEX_WORKS) {
+                    return state;
+                }
+                const requiredPrestige = getComplexPrestigeRequirement(nextLevel);
+                if (requiredPrestige > 0) {
+                    const livePrestige = getLiveClubPrestigeScore({
+                        team: state.team,
+                        seasonHistory: state.seasonHistory,
+                        leagueTables: state.leagueTables,
+                    });
+                    if (livePrestige < requiredPrestige) return state;
+                }
+            }
             const cost = getComplexUpgradeCost(complex, nextLevel, state.team.tier, state.team.leagueId);
             if (state.finances.balance < cost) return state;
 

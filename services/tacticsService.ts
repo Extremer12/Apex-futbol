@@ -187,7 +187,8 @@ export function getEffectivePlayerRating(
 
     const conditionScaled = baseEff * getConditionMultiplier(player.condition ?? 100);
     const overloadPenalty = (player.consecutiveMatches ?? 0) >= 4 ? 2 : 0;
-    return Math.max(25, Math.round(conditionScaled - overloadPenalty));
+    const moralePenalty = player.morale === 'Enojado' ? 3.5 : player.morale === 'Descontento' ? 1.5 : 0;
+    return Math.max(25, Math.round(conditionScaled - overloadPenalty - moralePenalty));
 }
 
 /**

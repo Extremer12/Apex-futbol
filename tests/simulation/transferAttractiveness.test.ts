@@ -63,7 +63,7 @@ test('TRANSFER ATTRACTIVENESS (1): Deportivo La Coruña campeón de La Liga y en
     });
     assert.notEqual(att88.status, 'rejected', `88 OVR superstar must NOT be flatly rejected by La Liga champion in UCL, got ${att88.status}`);
 
-    const demand84 = getEstimatedClubDemand(star84, state.team);
+    const demand84 = getEstimatedClubDemand(star84, state.team, realMadrid);
     const clubRes = await generateTransferNegotiationResponse(star84, demand84, state.team, realMadrid, 1, 'REALISTIC', state);
     assert.equal(clubRes.decision, 'accepted', 'Selling club negotiates transfer fee cleanly');
 

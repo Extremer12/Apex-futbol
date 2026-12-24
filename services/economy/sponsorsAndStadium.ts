@@ -445,11 +445,44 @@ export interface StadiumExpansionPlan {
     projectPurchased?: boolean;
 }
 
+export const MAX_CONCURRENT_COMPLEX_WORKS = 1;
+
+export const getEliteInfrastructureScale = (baseScale: number, targetLevel: number): number => {
+    if (targetLevel <= 6) return baseScale;
+    const convergenceByLevel: Record<number, { floor: number; factor: number }> = {
+        7: { floor: 0.42, factor: 0.45 },
+        8: { floor: 0.58, factor: 0.65 },
+        9: { floor: 0.76, factor: 0.80 },
+        10: { floor: 0.92, factor: 0.90 },
+    };
+    const cfg = convergenceByLevel[Math.min(10, Math.max(7, targetLevel))];
+    return Math.max(baseScale, baseScale + (cfg.floor - baseScale) * cfg.factor);
+};
+
+export const getComplexPrestigeRequirement = (nextLevel: number): number => {
+    if (nextLevel >= 10) return 82;
+    if (nextLevel === 9) return 74;
+    return 0;
+};
+
+export const countActiveComplexConstructions = (
+    stadium: Stadium,
+    facilities: ClubFacilities
+): number => {
+    let active = 0;
+    if ((stadium.facilityConstructionWeeks || 0) > 0) active++;
+    if ((facilities.trainingCenter.constructionWeeksRemaining || 0) > 0) active++;
+    if ((facilities.youthAcademy.constructionWeeksRemaining || 0) > 0) active++;
+    if ((facilities.medicalCenter.constructionWeeksRemaining || 0) > 0) active++;
+    if ((facilities.commercialComplex.constructionWeeksRemaining || 0) > 0) active++;
+    return active;
+};
+
 export const getStadiumProjectCost = (
     project: 'land_acquisition' | 'coliseum_project',
     leagueId?: string
 ): number => {
-    const scale = Math.max(0.35, getRegionalFinancialScale(leagueId));
+    const scale = Math.max(0.50, getRegionalFinancialScale(leagueId));
     if (project === 'land_acquisition') {
         return Math.floor(18_000_000 * scale);
     }
@@ -964,8 +997,11 @@ export const calculateMatchdayRevenue = (
 
 export const getFacilityUpgradeBuildWeeks = (nextLevel: number): number => {
     if (nextLevel <= 4) return 6;
-    if (nextLevel <= 7) return 8;
-    return 10;
+    if (nextLevel <= 6) return 9;
+    if (nextLevel === 7) return 13;
+    if (nextLevel === 8) return 17;
+    if (nextLevel === 9) return 22;
+    return 28;
 };
 
 export const getFacilityUpgradeCost = (
@@ -973,10 +1009,12 @@ export const getFacilityUpgradeCost = (
     tier: Team['tier'] = 'Mid',
     leagueId?: string
 ): number => {
-    const scale = getRegionalFinancialScale(leagueId);
+    const baseScale = getRegionalFinancialScale(leagueId);
+    const scale = getEliteInfrastructureScale(baseScale, nextLevel);
     const basePerTier = tier === 'Top' ? 1_900_000 : tier === 'Mid' ? 1_100_000 : 550_000;
     const progressionFactor = 1 + Math.max(0, nextLevel - 2) * 0.16;
-    return Math.floor(nextLevel * basePerTier * progressionFactor * scale);
+    const eliteTierMult = nextLevel >= 10 ? 2.65 : nextLevel === 9 ? 2.05 : nextLevel === 8 ? 1.60 : nextLevel === 7 ? 1.28 : 1.0;
+    return Math.floor(nextLevel * basePerTier * progressionFactor * scale * eliteTierMult);
 };
 
 export const getStadiumExpansionCost = (
@@ -987,7 +1025,9 @@ export const getStadiumExpansionCost = (
     const isSouthAm = isSouthAmericanClubLeague(leagueId);
     const isNorthAm = isNorthAmericanClubLeague(leagueId);
     const isEuroMid = EUROPE_SECONDARY_FIRST_DIVS.has(leagueId as string);
-    const perSeat = isSouthAm ? 450 : isNorthAm ? 650 : isEuroMid ? 750 : 1100;
+    const perSeat = isSouthAm
+        ? (capacity >= 75_000 ? 780 : capacity >= 50_000 ? 620 : 450)
+        : isNorthAm ? 650 : isEuroMid ? 750 : 1100;
     const trancheMultiplier =
         capacity >= 95_000 ? 4.2 :
         capacity >= 75_000 ? 2.8 :
@@ -1068,7 +1108,8 @@ export const getComplexUpgradeCost = (
     tier: Team['tier'] = 'Mid',
     leagueId?: string
 ): number => {
-    const scale = getRegionalFinancialScale(leagueId);
+    const baseScale = getRegionalFinancialScale(leagueId);
+    const scale = getEliteInfrastructureScale(baseScale, nextLevel);
     const complexWeight: Record<ClubFacilityKey, number> = {
         training_center: 1.05,
         youth_academy: 0.95,
@@ -1077,13 +1118,17 @@ export const getComplexUpgradeCost = (
     };
     const basePerTier = tier === 'Top' ? 1_650_000 : tier === 'Mid' ? 950_000 : 480_000;
     const progressionFactor = 1 + Math.max(0, nextLevel - 2) * 0.17;
-    return Math.floor(nextLevel * basePerTier * progressionFactor * complexWeight[complex] * scale);
+    const eliteTierMult = nextLevel >= 10 ? 2.65 : nextLevel === 9 ? 2.05 : nextLevel === 8 ? 1.60 : nextLevel === 7 ? 1.28 : 1.0;
+    return Math.floor(nextLevel * basePerTier * progressionFactor * complexWeight[complex] * scale * eliteTierMult);
 };
 
 export const getComplexUpgradeBuildWeeks = (nextLevel: number): number => {
     if (nextLevel <= 4) return 6;
-    if (nextLevel <= 7) return 8;
-    return 10;
+    if (nextLevel <= 6) return 9;
+    if (nextLevel === 7) return 13;
+    if (nextLevel === 8) return 17;
+    if (nextLevel === 9) return 22;
+    return 28;
 };
 
 export const computeComplexWeeklyMaintenance = (

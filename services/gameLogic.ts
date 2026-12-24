@@ -29,10 +29,25 @@ export interface ElectionResponse {
     boardConfidenceDelta?: number;
 }
 
+import {
+    evaluateClubTransferOffer,
+    evaluateAgentContractOffer,
+    getEstimatedClubDemandV2,
+    type ClubStance,
+    type SellOnOption,
+    type ReleaseClauseTier,
+} from './negotiationEngine';
+
+export type { ClubStance, SellOnOption, ReleaseClauseTier };
+
 export interface NegotiationResponse {
     decision: 'accepted' | 'rejected' | 'counter';
     message: string;
     counterOffer?: number;
+    counterSellOnPct?: SellOnOption;
+    patienceRemaining?: number;
+    stanceLabel?: string;
+    clauseTriggered?: boolean;
 }
 
 export interface OfferResponse {
@@ -216,38 +231,8 @@ export const evaluateElectionPitch = async (pitch: string, team: Team, player: P
 import { getSportingDirectorEffect } from './staffService';
 import { evaluateTransferAttractiveness } from './transferAttractiveness';
 
-export const getEstimatedClubDemand = (player: Player, buyingTeam: Team): number => {
-    const value = normalizeMonetaryValue(player.value);
-    const { transferDiscountPct: discountPct } = getSportingDirectorEffect(buyingTeam.clubStaff?.sportingDirector);
-    const discountMultiplier = 1 - (discountPct / 100);
-
-    const age = player.age ?? 25;
-    const potential = Math.max(player.rating, player.potential ?? player.rating);
-    const contractYears = player.contractYears ?? 3;
-
-    let demandMultiplier = 1.15;
-    if (player.isTransferListed) demandMultiplier -= 0.18;
-    if (contractYears <= 1) demandMultiplier -= 0.22;
-
-    // Veteran flexibility (32+): clubs ask less for transfer fee; real barrier is wage
-    if (age >= 34) demandMultiplier -= 0.22;
-    else if (age >= 32) demandMultiplier -= 0.14;
-
-    // Wonderkid / Jewel Protection ("Blindaje de Joya") when under 2+ year contract
-    if (age <= 22 && potential >= 85 && contractYears >= 2 && !player.isTransferListed) {
-        if (player.rating >= 84 && potential >= 90) {
-            demandMultiplier += 0.45; // Generational star (e.g. Yamal / Bellingham) -> near release-clause
-        } else if (player.rating >= 80) {
-            demandMultiplier += 0.30;
-        } else if (player.rating >= 73) {
-            demandMultiplier += 0.20;
-        } else {
-            demandMultiplier += 0.12;
-        }
-    }
-
-    demandMultiplier = Math.max(0.65, demandMultiplier * discountMultiplier);
-    return Math.round((value * demandMultiplier) / 100_000) * 100_000;
+export const getEstimatedClubDemand = (player: Player, buyingTeam: Team, sellingTeam?: Team): number => {
+    return getEstimatedClubDemandV2(player, buyingTeam, sellingTeam);
 };
 
 export const generateTransferNegotiationResponse = async (
@@ -257,54 +242,29 @@ export const generateTransferNegotiationResponse = async (
     sellingTeam: Team,
     attempts: number = 0,
     gameMode: GameMode = 'REALISTIC',
-    gameState?: GameState
+    gameState?: GameState,
+    options?: { sellOnPct?: SellOnOption; currentPatience?: number }
 ): Promise<NegotiationResponse> => {
-    const attractiveness = evaluateTransferAttractiveness({
+    const res = evaluateClubTransferOffer({
         player,
+        offer,
         buyingTeam,
         sellingTeam,
-        gameState,
+        attempts,
         gameMode,
+        gameState,
+        sellOnPct: options?.sellOnPct,
+        currentPatience: options?.currentPatience,
     });
-
-    if (attractiveness.status === 'rejected') {
-        return {
-            decision: 'rejected',
-            message: attractiveness.reason
-        };
-    }
-
-    // 2. Paciencia del Club (3 intentos fallidos y se rompen las negociaciones)
-    if (attempts >= 3) {
-        return {
-            decision: 'rejected',
-            message: `La directiva de ${sellingTeam.name} ha perdido la paciencia tras varias propuestas insatisfactorias. Damos por concluidas las negociaciones por ${player.name}.`
-        };
-    }
-
-    const value = normalizeMonetaryValue(player.value);
-    const normOffer = normalizeMonetaryValue(offer);
-    const targetFee = getEstimatedClubDemand(player, buyingTeam);
-    const minAcceptFee = Math.round((targetFee * 0.95) / 100_000) * 100_000;
-    const rejectThreshold = Math.round((targetFee * 0.60) / 100_000) * 100_000;
-
-    if (normOffer >= minAcceptFee) {
-        return {
-            decision: 'accepted',
-            message: `El ${sellingTeam.name} ha aceptado vuestra propuesta de ${formatCurrency(normOffer)} por el traspaso de ${player.name}. ¡Autorizan iniciar el acuerdo contractual!`
-        };
-    } else if (normOffer < rejectThreshold) {
-        return {
-            decision: 'rejected',
-            message: `La directiva del ${sellingTeam.name} considera que ${formatCurrency(normOffer)} es una oferta insuficiente y ofensiva. Han decidido romper las negociaciones.`
-        };
-    } else {
-        return {
-            decision: 'counter',
-            message: `El ${sellingTeam.name} no acepta ${formatCurrency(normOffer)}, pero está dispuesto a cerrar el traspaso si eleváis la propuesta a ${formatCurrency(targetFee)}.`,
-            counterOffer: targetFee
-        };
-    }
+    return {
+        decision: res.decision,
+        message: res.message,
+        counterOffer: res.counterOffer,
+        counterSellOnPct: res.counterSellOnPct,
+        patienceRemaining: res.patienceRemaining,
+        stanceLabel: res.stanceLabel,
+        clauseTriggered: res.clauseTriggered,
+    };
 };
 
 // LÓGICA DE FASE 2: Negociación de contrato con el agente del jugador
@@ -316,75 +276,28 @@ export const generatePlayerContractNegotiationResponse = async (
     signingBonus: number,
     buyingTeam: Team,
     gameMode: GameMode = 'REALISTIC',
-    options?: { isRenewal?: boolean; gameState?: GameState }
+    options?: {
+        isRenewal?: boolean;
+        gameState?: GameState;
+        releaseClauseTier?: ReleaseClauseTier;
+        currentPatience?: number;
+        attempts?: number;
+    }
 ): Promise<ContractNegotiationResult> => {
-    const attractiveness = !options?.isRenewal
-        ? evaluateTransferAttractiveness({
-            player,
-            buyingTeam,
-            gameState: options?.gameState,
-            gameMode,
-        })
-        : null;
-
-    if (attractiveness?.status === 'rejected') {
-        return {
-            decision: 'rejected',
-            message: attractiveness.reason
-        };
-    }
-
-    const baseExpectedWage = getExpectedWage(player, buyingTeam.tier, role, buyingTeam.leagueId);
-    const expectedWage = Math.round((baseExpectedWage * (attractiveness?.wageMultiplier ?? 1)) / 500) * 500;
-    const normWage = Math.max(1, wageOffer);
-    const normBonus = normalizeMonetaryValue(signingBonus, 0);
-    const wageRatio = normWage / Math.max(1, expectedWage);
-    
-    // Rol incompatible para jugadores de alta valoración o convencibles
-    if (attractiveness?.requiresKeyRole && role !== 'Key' && role !== 'FirstTeam') {
-        return {
-            decision: 'rejected',
-            message: `${player.name} solo aceptará este desafío si le garantizás un rol de Titular Habitual o Jugador Clave.`
-        };
-    }
-    if (player.rating >= 82 && (role === 'Prospect' || (player.rating >= 86 && role === 'Rotation'))) {
-        return {
-            decision: 'rejected',
-            message: `Mi cliente (${player.name}) es un futbolista consagrado. No aceptará un rol secundario como "${role === 'Prospect' ? 'Joven Promesa' : 'Rotación'}". Exige ser titular habitual o jugador clave.`
-        };
-    }
-
-    // Evaluación económica
-    const sportingDirector = buyingTeam.clubStaff?.sportingDirector;
-    const directorWageHelp = sportingDirector && sportingDirector.power >= 75 ? 0.05 : 0;
-    const requiredBonusWeeks = attractiveness?.signingBonusWeeks ? attractiveness.signingBonusWeeks : 10;
-    const hasGoodBonus = normBonus >= (expectedWage * requiredBonusWeeks);
-
-    if (wageRatio >= (1.0 - directorWageHelp) || (wageRatio >= (0.90 - directorWageHelp) && hasGoodBonus)) {
-        return {
-            decision: 'accepted',
-            message: `¡Trato hecho! Las condiciones contractuales (${formatWeeklyWage(normWage)} por ${contractYears} año${contractYears > 1 ? 's' : ''}) satisfacen plenamente a ${player.name}. ¡Listos para firmar!`
-        };
-    } else if (wageRatio < 0.70) {
-        return {
-            decision: 'rejected',
-            message: `La propuesta salarial de ${formatWeeklyWage(normWage)} semanales está muy por debajo de las pretensiones de ${player.name}. El representante da por rotas las negociaciones.`
-        };
-    } else {
-        const targetWage = Math.round((expectedWage * 1.05) / 500) * 500;
-        const targetYears = contractYears < 2 ? 3 : contractYears;
-        const targetBonus = Math.round(expectedWage * 8);
-        return {
-            decision: 'counter',
-            message: `Estamos cerca de un acuerdo. ${player.name} solicita ${formatWeeklyWage(targetWage)} y una prima de fichaje de ${formatCurrency(targetBonus)} para comprometerse formalmente.`,
-            counterOffer: {
-                wage: targetWage,
-                contractYears: targetYears,
-                role: (role === 'Prospect' && player.rating >= 75) ? 'Rotation' : role,
-                signingBonus: targetBonus
-            }
-        };
-    }
+    return evaluateAgentContractOffer({
+        player,
+        wageOffer,
+        contractYears,
+        role,
+        signingBonus,
+        buyingTeam,
+        gameMode,
+        isRenewal: options?.isRenewal,
+        gameState: options?.gameState,
+        releaseClauseTier: options?.releaseClauseTier,
+        currentPatience: options?.currentPatience,
+        attempts: options?.attempts,
+    });
 };
 
 // LÓGICA DE CONTRAOFERTAS PARA OFERTAS RECIBIDAS DE OTROS CLUBES
