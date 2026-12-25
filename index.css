@@ -1526,3 +1526,53 @@ input[type="range"].apex-range:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ---- Dashboard Tabs, Accessible Underline & Reduced-Motion Animations ---- */
+.apex-tab-btn {
+  position: relative;
+}
+
+.apex-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.5rem 0;
+  border-block-end: 3px solid var(--apex-gold, #d4af37);
+  border-radius: 3px 3px 0 0;
+}
+
+.apex-details-panel::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.apex-details-panel:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .apex-tab-panel-enter {
+    animation: apex-tab-enter 0.15s ease-out both;
+  }
+
+  .apex-details-panel::details-content {
+    transition: block-size 0.24s ease-out, content-visibility 0.24s ease-out allow-discrete;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apex-tab-panel-enter {
+    animation: fade-in 0.12s ease-out both;
+  }
+}
+
+@keyframes apex-tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
